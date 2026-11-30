@@ -995,7 +995,47 @@ public class RenderFrame extends JFrame {
         mWindowMenu = new JMenu("Window");
         mWindowMenu.setMnemonic(KeyEvent.VK_W);
         menuBar.add(mWindowMenu);
+        menuHelp.add(new javax.swing.AbstractAction("Report a Bug…") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                BugReport.show(RenderFrame.this, null);
+            }
+        });
+        menuHelp.add(new javax.swing.AbstractAction("Documentation") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                BugReport.browse(RenderFrame.this, "https://starmade-community.github.io/SMEdit3/");
+            }
+        });
+        menuHelp.add(new javax.swing.AbstractAction("Check for Updates…") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                smc.smedit.util.Updater.checkNow(RenderFrame.this);
+            }
+        });
+        menuHelp.addSeparator();
+        menuHelp.add(new javax.swing.AbstractAction("About SMEdit") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                showAbout();
+            }
+        });
         menuBar.add(menuHelp);
+    }
+
+    private void showAbout() {
+        final Object[] options = {"GitHub", "Close"};
+        final int choice = JOptionPane.showOptionDialog(this,
+                GlobalConfiguration.NAME + " " + GlobalConfiguration.VERSION + "\n"
+                        + "A blueprint editor for StarMade.\n\n"
+                        + BugReport.environment() + "\n\n"
+                        + "Original SMEdit by bobbybighoof, tambry, and csnewman.\n"
+                        + "Licensed under the Apache License 2.0.",
+                "About SMEdit", JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE,
+                null, options, options[1]);
+        if (choice == 0) {
+            BugReport.browse(this, BugReport.REPO);
+        }
     }
 
     /**

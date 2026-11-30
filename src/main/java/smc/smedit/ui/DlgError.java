@@ -63,7 +63,10 @@ public class DlgError extends JDialog {
         JPanel buttonBar = new JPanel();
         client.add(BorderLayout.SOUTH, buttonBar);
         buttonBar.setLayout(new FlowLayout());
+        JButton report = new JButton("Report on GitHub");
+        report.addActionListener(ev -> BugReport.show(this, ex));
         buttonBar.add(ok);
+        buttonBar.add(report);
         buttonBar.add(doc);
         // link
         ok.addActionListener(new ActionListener() {

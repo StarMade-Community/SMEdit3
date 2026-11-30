@@ -48,32 +48,62 @@ public final class Updater {
 
     /** Checks in the background; prompts on the EDT if an update is available. */
     public static void checkAsync(final Component parent) {
+        if (!GlobalConfiguration.VERSION.equals("dev")) {
+            start(parent, false);
+        }
+    }
+
+    /** Help → Check for Updates: like {@link #checkAsync} but also reports "up to date" and errors. */
+    public static void checkNow(final Component parent) {
         if (GlobalConfiguration.VERSION.equals("dev")) {
+            JOptionPane.showMessageDialog(parent, "This is a development build, so it can't be updated.\n"
+                    + "Download a release from GitHub instead.", "Check for Updates", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
+        start(parent, true);
+    }
+
+    private static void start(final Component parent, final boolean manual) {
         Thread t = new Thread(() -> {
             try {
-                check(parent);
+                check(parent, manual);
             } catch (Exception e) {
                 log.log(Level.INFO, "Update check failed: {0}", e.toString());
+                if (manual) {
+                    tell(parent, "Couldn't check for updates: " + e.getMessage());
+                }
             }
         }, "update-check");
         t.setDaemon(true);
         t.start();
     }
 
-    private static void check(final Component parent) throws Exception {
+    private static void tell(final Component parent, final String msg) {
+        SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent, msg,
+                "Check for Updates", JOptionPane.INFORMATION_MESSAGE));
+    }
+
+    private static void check(final Component parent, final boolean manual) throws Exception {
         final String json = http.send(HttpRequest.newBuilder(URI.create(API))
                         .header("Accept", "application/vnd.github+json").build(),
                 HttpResponse.BodyHandlers.ofString()).body();
         final Matcher tag = Pattern.compile("\"tag_name\"\\s*:\\s*\"v?([^\"]+)\"").matcher(json);
-        if (!tag.find() || compare(tag.group(1), GlobalConfiguration.VERSION) <= 0) {
+        if (!tag.find()) {
+            throw new IllegalStateException("GitHub returned no release");
+        }
+        if (compare(tag.group(1), GlobalConfiguration.VERSION) <= 0) {
+            if (manual) {
+                tell(parent, "You're on the latest version (" + GlobalConfiguration.VERSION + ").");
+            }
             return;
         }
         final String latest = tag.group(1);
         final String asset = assetUrl(json, installerExtension());
         if (asset == null) {
             log.log(Level.INFO, "SMEdit {0} has no {1} asset; skipping update", new Object[]{latest, installerExtension()});
+            if (manual) {
+                tell(parent, "SMEdit " + latest + " is out, but has no download for this platform yet.");
+            }
             return;
         }
         SwingUtilities.invokeLater(() -> {

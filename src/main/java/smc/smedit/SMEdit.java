@@ -22,6 +22,7 @@ import java.util.logging.Logger;
 
 import javax.swing.SwingUtilities;
 
+import smc.smedit.ui.BugReport;
 import smc.smedit.ui.RenderFrame;
 import smc.smedit.util.GlobalConfiguration;
 import smc.smedit.util.GpuOffload;
@@ -49,6 +50,9 @@ public class SMEdit {
     private static final Logger log = Logger.getLogger(SMEdit.class.getName());
 
     public static void main(String[] args) {
+        // Log every uncaught exception and offer a bug report (all platforms).
+        BugReport.installCrashHandler();
+
         // On Linux hybrid-graphics systems, re-exec onto the discrete GPU before
         // any AWT/GL init (may exit this process). No-op elsewhere / with -igpu.
         // Must run on the main thread, before the toolkit starts.
@@ -69,6 +73,7 @@ public class SMEdit {
                 System.exit(0);
             }
             GlobalConfiguration.createDirectories();
+            BugReport.startFileLog(); // needs the Logs directory created above
             // preLoad() resolves the StarMade base dir into StarMadeLogic, then
             // opens the editor (this is exactly what the old "Start SMEdit" did).
             RenderFrame.main(args);
