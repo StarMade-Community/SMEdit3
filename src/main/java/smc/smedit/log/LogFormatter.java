@@ -48,7 +48,7 @@ public class LogFormatter extends Formatter {
                 .append(record.getLevel().getName()).append("] ")
                 .append(new Date(record.getMillis())).append(": ")
                 .append(record.getLoggerName()).append(": ")
-                .append(record.getMessage())
+                .append(super.formatMessage(record)) // fills in {0}-style parameters
                 .append(StringUtil.throwableToString(record.getThrown()));
         if (appendNewLine) {
             result.append(LogFormatter.LINE_SEPARATOR);

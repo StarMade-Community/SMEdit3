@@ -53,19 +53,7 @@ public class SplashScreen extends JDialog {
 
     private static void bootstrap() {
         Logger.getLogger("").addHandler(new SystemConsoleHandler());
-        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
-            private final Logger log = Logger.getLogger("EXCEPTION");
-
-            @Override
-            public void uncaughtException(final Thread t, final Throwable e) {
-                final String ex = "Exception", msg = t.getName() + ": ";
-                if (GlobalConfiguration.isRUNNING_FROM_JAR()) {
-                    Logger.getLogger(ex).logp(Level.SEVERE, "EXCEPTION", "", "Unhandled exception in thread " + t.getName() + ": ", e);
-                } else {
-                    log.logp(Level.SEVERE, ex, "", msg, e);
-                }
-            }
-        });
+        // Uncaught exceptions are handled by BugReport.installCrashHandler() (all platforms).
         if (!GlobalConfiguration.isRUNNING_FROM_JAR()) {
             System.setErr(new PrintStream(new LogOutputStream(Logger.getLogger("STDERR"), Level.SEVERE), true));
         }

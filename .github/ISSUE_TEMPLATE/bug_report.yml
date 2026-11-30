@@ -1,0 +1,47 @@
+name: Bug report
+description: Something crashed, broke, or didn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tip: in SMEdit, **Help → Report a Bug…** opens this form with your version and system details filled in.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open blueprint ...
+        2. Use tool ...
+        3. ...
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: SMEdit version, OS and Java. Filled in automatically when reporting from SMEdit.
+      placeholder: |
+        SMEdit: 3.0.1
+        OS: Windows 11 10.0 (amd64)
+        Java: 25 (Eclipse Adoptium)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message / stack trace
+      render: text
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Log file and screenshots
+      description: |
+        Drag `SMEdit0.log` (this session) or `SMEdit1.log` (the previous session) here. Find them with
+        **Open Log Folder** in SMEdit's report dialog, or in `<StarMade folder>/third-party/SMEdit/Logs`.
+        If the problem is with a specific blueprint, a zip of it helps a lot.

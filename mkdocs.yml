@@ -17,6 +17,7 @@ theme:
 
 nav:
   - Home: index.md
+  - Installing & updating: installing.md
   - Getting Started: getting-started.md
   - Tutorials:
       - Overview: tutorials/index.md
