@@ -23,6 +23,14 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 ./gradlew run
 ```
 
+## Releasing
+
+Push a `v`-prefixed version tag. [release.yml](.github/workflows/release.yml) then builds the fat jar plus `.dmg` / `.msi` / `.deb` installers (each bundling Java 25) and publishes them as a GitHub Release:
+
+```bash
+git tag v3.0.1 && git push origin v3.0.1
+```
+
 ## Roadmap
 
 ### Completed

@@ -140,7 +140,7 @@ public class SettingsDialog extends JDialog {
         textureCombo.setSelectedItem(props.getProperty("texture", "Default"));
         addRow(p, 1, "Texture pack:", textureCombo);
 
-        gpuCheck = new JCheckBox("Render on the discrete GPU (Linux hybrid graphics)",
+        gpuCheck = new JCheckBox("Render on the discrete GPU",
                 !"false".equalsIgnoreCase(props.getProperty("gpu.offload", "true")));
         addRow(p, 2, "", gpuCheck);
 

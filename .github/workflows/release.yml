@@ -1,0 +1,84 @@
+name: Release
+
+# Push a tag like v3.0.1 to build the fat jar plus native installers
+# (.dmg / .msi / .deb, each bundling a Java 25 runtime) and publish them
+# as a GitHub Release.
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            type: deb
+            extra: --linux-shortcut --linux-menu-group Development
+          - os: windows-latest
+            type: msi
+            extra: --win-menu --win-shortcut --win-dir-chooser
+          - os: macos-latest # Apple Silicon; Intel Macs can use the jar
+            type: dmg
+            extra: ''
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Version from tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Build fat jar
+        run: ./gradlew jar -PreleaseVersion="$VERSION" --no-daemon --stacktrace
+
+      # --jlink-options drops jpackage's default --strip-native-commands so the
+      # bundled runtime keeps bin/java (GpuOffload relaunches through it).
+      - name: jpackage
+        run: |
+          jpackage \
+            --type ${{ matrix.type }} \
+            --name SMEdit \
+            --app-version "$VERSION" \
+            --input build/libs \
+            --main-jar "SMEdit-$VERSION.jar" \
+            --main-class smc.smedit.SMEdit \
+            --java-options -Xmx8g \
+            --jlink-options "--strip-debug --no-man-pages --no-header-files" \
+            --dest dist \
+            ${{ matrix.extra }}
+
+      - name: Include jar (once)
+        if: matrix.os == 'ubuntu-latest'
+        run: cp "build/libs/SMEdit-$VERSION.jar" dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.type }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "SMEdit ${GITHUB_REF_NAME#v}" --generate-notes
