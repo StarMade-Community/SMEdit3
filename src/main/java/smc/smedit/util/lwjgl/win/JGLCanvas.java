@@ -20,7 +20,9 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingConstants;
 
 import org.lwjgl.opengl.awt.AWTGLCanvas;
 import org.lwjgl.opengl.awt.GLData;
@@ -62,6 +64,9 @@ public class JGLCanvas extends JPanel {
     private final Object mLock = new Object();
     private volatile Surface mSurface;
     private volatile Backend mActive;
+
+    /** fps + frame time, refreshed once a second. A strip under the canvas: Swing can't paint over a heavyweight surface. */
+    private final JLabel mFps = new JLabel(" ", SwingConstants.RIGHT);
 
     private BiConsumer<Backend, String> mFallbackListener = (b, reason) -> { };
     private Consumer<Throwable> mFatalHandler = t -> { };
@@ -115,6 +120,8 @@ public class JGLCanvas extends JPanel {
 
     public JGLCanvas() {
         super(new BorderLayout());
+        mFps.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 10));
+        add(mFps, BorderLayout.SOUTH);
     }
 
     /** Called once (on the EDT) if the requested backend couldn't start: (backend now in use, reason). */
@@ -167,6 +174,9 @@ public class JGLCanvas extends JPanel {
         boolean everDrew = false;
         java.awt.Dimension lastSize = null;
         int stableFrames = 0;
+        int fpsFrames = 0;
+        long fpsWindowStart = System.nanoTime();
+        long fpsWorkNanos = 0;
         while (!mCloseRequested) {
             long start = System.nanoTime();
             Surface s = mSurface;
@@ -216,7 +226,19 @@ public class JGLCanvas extends JPanel {
                 // e.g. a peer that vanished mid-frame during a dock reparent: retry.
                 log.log(Level.WARNING, "Viewport render error; retrying.", t);
             }
-            long sleep = FRAME_NANOS - (System.nanoTime() - start);
+            long work = System.nanoTime() - start;
+            fpsFrames++;
+            fpsWorkNanos += work;
+            long window = System.nanoTime() - fpsWindowStart;
+            if (window >= 1_000_000_000L) {
+                String text = String.format("%s  %.0f fps  %.1f ms/frame ",
+                        mActive == null ? "-" : mActive, fpsFrames * 1e9 / window, fpsWorkNanos / 1e6 / fpsFrames);
+                EventQueue.invokeLater(() -> mFps.setText(text));
+                fpsFrames = 0;
+                fpsWorkNanos = 0;
+                fpsWindowStart = System.nanoTime();
+            }
+            long sleep = FRAME_NANOS - work;
             try {
                 Thread.sleep(Math.max(1, sleep / 1_000_000L));
             } catch (InterruptedException e) {
