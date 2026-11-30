@@ -168,6 +168,7 @@ public class RenderFrame extends JFrame {
     public static void startup(String[] args) {
         final RenderFrame f = new RenderFrame(args);
         f.setVisible(true);
+        smc.smedit.util.Updater.checkAsync(f);
         try {
             // Load the first available default blueprint (e.g. an Isanth from the
             // install's blueprints-default) rather than a hardcoded name — the old

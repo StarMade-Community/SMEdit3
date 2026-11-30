@@ -232,6 +232,8 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
     private void setupTree() {
         blockTree.setRootVisible(false);
         blockTree.setShowsRootHandles(true);
+        blockTree.setToggleClickCount(1);          // single click on a category opens/closes it
+        blockTree.setExpandsSelectedPaths(false);  // re-syncing selection must not re-open categories
         blockTree.getSelectionModel().setSelectionMode(TreeSelectionModel.DISCONTIGUOUS_TREE_SELECTION);
         blockTree.setCellRenderer(new BlockTreeRenderer());
         blockTree.setToolTipText("Click a block to select · Shift-click to add · Ctrl-click to remove");
@@ -246,7 +248,7 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
                         || !(((DefaultMutableTreeNode) node).getUserObject() instanceof BlockRef)) {
                     // Category row (or empty) — let it expand/collapse, then restore
                     // the material highlight so a category doesn't look "selected".
-                    javax.swing.SwingUtilities.invokeLater(BrushPanel.this::syncTreeSelection);
+                    javax.swing.SwingUtilities.invokeLater(() -> syncTreeSelection(false));
                     return;
                 }
                 short id = ((BlockRef) ((DefaultMutableTreeNode) node).getUserObject()).id;
@@ -311,6 +313,11 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
 
     /** Mirrors the material set onto the tree selection (highlights all, scrolls to the primary). */
     private void syncTreeSelection() {
+        syncTreeSelection(true);
+    }
+
+    /** @param reveal expand/scroll to the primary block; false after a category toggle so it stays collapsed. */
+    private void syncTreeSelection(boolean reveal) {
         List<TreePath> paths = new ArrayList<>();
         for (Short id : tc.getMaterials()) {
             DefaultMutableTreeNode node = blockNodes.get(id);
@@ -320,7 +327,7 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
         }
         syncingTree = true;
         blockTree.setSelectionPaths(paths.toArray(new TreePath[0]));
-        if (!paths.isEmpty()) {
+        if (reveal && !paths.isEmpty()) {
             blockTree.scrollPathToVisible(paths.get(0));
         }
         syncingTree = false;

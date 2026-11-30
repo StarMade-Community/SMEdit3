@@ -20,7 +20,8 @@ jobs:
             extra: --linux-shortcut --linux-menu-group Development
           - os: windows-latest
             type: msi
-            extra: --win-menu --win-shortcut --win-dir-chooser
+            # Fixed upgrade UUID so a new .msi upgrades the old install in place (in-app updater).
+            extra: --win-menu --win-shortcut --win-dir-chooser --win-upgrade-uuid e5383064-7499-4406-ad95-d61d3acec1de
           - os: macos-latest # Apple Silicon; Intel Macs can use the jar
             type: dmg
             extra: ''

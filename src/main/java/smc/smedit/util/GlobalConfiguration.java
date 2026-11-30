@@ -44,7 +44,9 @@ import java.util.logging.Logger;
 public class GlobalConfiguration {
 
     public static final String NAME = "SMEdit";
-    public static final String VERSION = "3.0.0"; //Todo: Move to some sort of config file idk
+    /** From the jar manifest (set by Gradle from -PreleaseVersion); "dev" when run from classes. */
+    public static final String VERSION = java.util.Objects.requireNonNullElse(
+            GlobalConfiguration.class.getPackage().getImplementationVersion(), "dev");
     private static final Logger log = Logger.getLogger(GlobalConfiguration.class.getName());
     private static final OperatingSystem CURRENT_OS;
     private static boolean RUNNING_FROM_JAR;

@@ -168,28 +168,43 @@ public final class GpuOffload {
         }
     }
 
+    /**
+     * JVM arguments to carry into a relaunched SMEdit. Heap: prefer the Settings
+     * "memory" (GB) value; else carry over this JVM's -Xmx. Also carries the other
+     * -Xm*, -Xss, -XX tuning and -Dsmedit.* options, so the child doesn't silently
+     * drop to the default max heap. Debug/agent args are skipped so we don't
+     * re-bind their ports.
+     */
+    static List<String> jvmArgs() {
+        final List<String> out = new ArrayList<>();
+        final String memPref = pref("memory");
+        final boolean heapFromPref = memPref != null && memPref.matches("\\d+");
+        if (heapFromPref) {
+            out.add("-Xmx" + memPref + "g");
+        }
+        for (final String a : java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments()) {
+            if (a.startsWith("-Xmx")) {
+                if (!heapFromPref) {
+                    out.add(a);
+                }
+            } else if (a.startsWith("-Xm") || a.startsWith("-Xss") || a.startsWith("-XX") || a.startsWith("-Dsmedit.")) {
+                out.add(a);
+            }
+        }
+        return out;
+    }
+
     private static void relaunch(final Map<String, String> env, final String[] args) throws Exception {
         final String javaBin = System.getProperty("java.home")
                 + File.separator + "bin" + File.separator + "java";
         final List<String> cmd = new ArrayList<>();
         cmd.add(javaBin);
-        // Heap: prefer the Settings "memory" (GB) value; else carry over the parent
-        // JVM's -Xmx. Also carry the parent's other -Xm*/-Xss/-XX tuning, so the
-        // child doesn't silently drop to the default max heap. Debug/agent args are
-        // skipped so we don't re-bind their ports.
-        final String memPref = pref("memory");
-        final boolean heapFromPref = memPref != null && memPref.matches("\\d+");
-        if (heapFromPref) {
-            cmd.add("-Xmx" + memPref + "g");
-        }
-        for (final String a : java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments()) {
-            if (a.startsWith("-Xmx")) {
-                if (!heapFromPref) {
-                    cmd.add(a);
-                }
-            } else if (a.startsWith("-Xm") || a.startsWith("-Xss") || a.startsWith("-XX")) {
-                cmd.add(a);
-            }
+        cmd.addAll(jvmArgs());
+        // jpackage launchers set this; keep it so the child (e.g. Updater) still
+        // knows it's an installed app rather than a bare jar.
+        final String appPath = System.getProperty("jpackage.app-path");
+        if (appPath != null) {
+            cmd.add("-Djpackage.app-path=" + appPath);
         }
         cmd.add("-cp");
         cmd.add(System.getProperty("java.class.path"));

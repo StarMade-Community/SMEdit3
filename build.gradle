@@ -128,7 +128,8 @@ tasks.named('run') {
 jar {
     archiveBaseName = 'SMEdit'
     manifest {
-        attributes 'Main-Class': 'smc.smedit.SMEdit'
+        attributes 'Main-Class': 'smc.smedit.SMEdit',
+                'Implementation-Version': project.version
     }
     // Build a runnable "fat" jar so the app can be launched with `java -jar`:
     // bundle the runtime dependencies (FlatLaf, Modern Docking, LWJGL and its
