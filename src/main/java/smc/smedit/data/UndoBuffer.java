@@ -18,10 +18,18 @@
 package smc.smedit.data;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 
 import smc.smedit.logic.GridLogic;
+import smc.smedit.logic.PluginUtils;
+import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.data.ControllerEntry;
+import smc.smedit.ship.data.GroupEntry;
+import smc.smedit.ship.data.Logic;
+import smc.smedit.ship.logic.BlueprintMeta;
 
 /**
  * Undo/redo history for the block grid, as two stacks of serialized snapshots.
@@ -32,6 +40,10 @@ import smc.smedit.ship.data.Block;
  * the current (live) grid so the state being left can be banked onto the opposite
  * stack — that's what makes redo able to return to the most recent edit, which the
  * old single-pointer buffer could never do.
+ *
+ * <p>Each snapshot also carries the grid's wiring and meta text (as saved with it, see
+ * {@link PluginUtils#getLogic}), so undoing a template paste takes its links and text back out.
+ * Undo restores into the live grid in place, so those are restored into the live objects too.
  **/
 public class UndoBuffer {
 
@@ -40,8 +52,12 @@ public class UndoBuffer {
     /** Cap on retained history, so a long session doesn't grow memory without bound. */
     private static final int MAX_DEPTH = 64;
 
-    private final Deque<byte[]> mUndo = new ArrayDeque<>();
-    private final Deque<byte[]> mRedo = new ArrayDeque<>();
+    /** {@code controllers} null when the grid had no wiring; {@code meta} null when it had no meta. */
+    private record Snapshot(byte[] grid, List<ControllerEntry> controllers, BlueprintMeta meta) {
+    }
+
+    private final Deque<Snapshot> mUndo = new ArrayDeque<>();
+    private final Deque<Snapshot> mRedo = new ArrayDeque<>();
 
     public UndoBuffer() {
     }
@@ -51,7 +67,7 @@ public class UndoBuffer {
         if (grid == null || grid.size() > MAX_SNAPSHOT_BLOCKS) {
             return;
         }
-        mUndo.push(GridLogic.toBytes(grid));
+        mUndo.push(snapshot(grid));
         while (mUndo.size() > MAX_DEPTH) {
             mUndo.removeLast();
         }
@@ -67,9 +83,9 @@ public class UndoBuffer {
             return null;
         }
         if (current != null) {
-            mRedo.push(GridLogic.toBytes(current));
+            mRedo.push(snapshot(current));
         }
-        return GridLogic.fromBytes(mUndo.pop());
+        return apply(mUndo.pop(), current);
     }
 
     /**
@@ -81,9 +97,9 @@ public class UndoBuffer {
             return null;
         }
         if (current != null) {
-            mUndo.push(GridLogic.toBytes(current));
+            mUndo.push(snapshot(current));
         }
-        return GridLogic.fromBytes(mRedo.pop());
+        return apply(mRedo.pop(), current);
     }
 
     public boolean canUndo() {
@@ -97,5 +113,45 @@ public class UndoBuffer {
     public void clear() {
         mUndo.clear();
         mRedo.clear();
+    }
+
+    private static Snapshot snapshot(SparseMatrix<Block> grid) {
+        StarMade sm = StarMadeLogic.getInstance();
+        Logic logic = PluginUtils.getLogic(sm, grid, false);
+        BlueprintMeta meta = PluginUtils.getMeta(sm, grid);
+        return new Snapshot(GridLogic.toBytes(grid), logic == null ? null : copy(logic.getControllers()),
+                meta == null ? null : meta.copy());
+    }
+
+    /** Restores the snapshot's wiring and meta into what the live grid saves with; returns its blocks. */
+    private static SparseMatrix<Block> apply(Snapshot s, SparseMatrix<Block> live) {
+        if (live != null) {
+            StarMade sm = StarMadeLogic.getInstance();
+            Logic logic = PluginUtils.getLogic(sm, live, s.controllers() != null);
+            if (logic != null) {
+                logic.setControllers(s.controllers() == null ? new ArrayList<>() : copy(s.controllers()));
+            }
+            BlueprintMeta meta = PluginUtils.getMeta(sm, live);
+            if (meta != null && s.meta() != null) {
+                meta.restore(s.meta());
+            }
+        }
+        return GridLogic.fromBytes(s.grid());
+    }
+
+    private static List<ControllerEntry> copy(List<ControllerEntry> controllers) {
+        List<ControllerEntry> out = new ArrayList<>();
+        for (ControllerEntry c : controllers) {
+            ControllerEntry cc = new ControllerEntry();
+            cc.setPosition(c.getPosition());
+            for (GroupEntry g : c.getGroups()) {
+                GroupEntry gc = new GroupEntry();
+                gc.setBlockID(g.getBlockID());
+                gc.getBlocks().addAll(g.getBlocks());
+                cc.getGroups().add(gc);
+            }
+            out.add(cc);
+        }
+        return out;
     }
 }

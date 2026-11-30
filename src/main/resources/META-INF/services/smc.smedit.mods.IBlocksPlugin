@@ -26,12 +26,14 @@ smc.smedit.plugins.ship.edit.SoftenPlugin
 smc.smedit.plugins.ship.exp.ExportDAEPlugin
 smc.smedit.plugins.ship.exp.ExportImagesPlugin
 smc.smedit.plugins.ship.exp.ExportOBJPlugin
+smc.smedit.plugins.ship.exp.ExportTemplatePlugin
 smc.smedit.plugins.ship.fill.DeckPlugin
 smc.smedit.plugins.ship.fill.FillBlockPlugin
 smc.smedit.plugins.ship.fill.FillPlugin
 smc.smedit.plugins.ship.hull.HullPlugin
 smc.smedit.plugins.ship.imp.ImportModelPlugin
 smc.smedit.plugins.ship.imp.ImportSchematicPlugin
+smc.smedit.plugins.ship.imp.ImportTemplatePlugin
 smc.smedit.plugins.ship.move.MovePlugin
 smc.smedit.plugins.ship.reflect.DuplicatePlugin
 smc.smedit.plugins.ship.reflect.ReflectPlugin

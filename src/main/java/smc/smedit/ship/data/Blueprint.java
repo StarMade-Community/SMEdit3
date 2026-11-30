@@ -20,6 +20,7 @@ package smc.smedit.ship.data;
 import java.util.HashMap;
 import java.util.Map;
 
+import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.vecmath.Point3i;
 
 public class Blueprint {
@@ -27,7 +28,7 @@ public class Blueprint {
     private String mName;
     private Header mHeader;
     private Logic mLogic;
-    private Meta mMeta;
+    private BlueprintMeta mMeta;
     private Map<Point3i, Data> mData;
 
     public Blueprint() {
@@ -58,11 +59,11 @@ public class Blueprint {
         mLogic = logic;
     }
 
-    public Meta getMeta() {
+    public BlueprintMeta getMeta() {
         return mMeta;
     }
 
-    public void setMeta(Meta meta) {
+    public void setMeta(BlueprintMeta meta) {
         mMeta = meta;
     }
 

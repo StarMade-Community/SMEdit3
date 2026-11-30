@@ -194,7 +194,12 @@ public final class SceneModel {
             mScene.getObjects().add(o);
             mActiveId = o.getId();
         } else {
-            active.setGrid(grid);
+            if (active.getGrid() != grid) {
+                // A new grid (opened blueprint, or a plugin's result) carries only what was registered for
+                // it; the old wiring/meta would be stale or another ship's.
+                active.setGrid(grid);
+                adoptLoaded(active);
+            }
             if (newLoad && spec.getName() != null && !spec.getName().isEmpty()) {
                 active.setName(spec.getName()); // opening a blueprint into the active slot renames it
             }
@@ -230,6 +235,7 @@ public final class SceneModel {
         }
         o.setName(name == null || name.isEmpty() ? "Object " + mScene.getObjects().size() : name);
         o.setGrid(grid);
+        adoptLoaded(o);
         if (spec != null) {
             mStarMade.setCurrentModel(spec);
             mLastSpec = spec;
@@ -382,6 +388,13 @@ public final class SceneModel {
         SceneObject o = new SceneObject();
         o.setName(name);
         o.setGrid(grid);
+        adoptLoaded(o);
         return o;
+    }
+
+    /** Gives {@code o} the wiring and meta loaded with its grid, if it came from a blueprint, so saves keep them. */
+    private void adoptLoaded(SceneObject o) {
+        o.setLogic(mStarMade.getLogicFor(o.getGrid()));
+        o.setMeta(mStarMade.getMetaFor(o.getGrid()));
     }
 }

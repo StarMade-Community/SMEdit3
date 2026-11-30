@@ -25,8 +25,30 @@
   handled instead of the old byte-skipping hacks.
 - **Block table**: `block_types.properties` refreshed (ids up to 1962) and
   `Blocks` regenerated.
-- **Templates** (`.smtpl`, `CopyArea` now v8 with stencils): SMEdit has no
-  template support yet.
+- **Templates** (`.smtpl`, `CopyArea` v8 with stencils): `TemplateLogic` reads
+  v6–v8 and writes v8 — **blocks, logic connections and text**. The connection
+  map is keyed by the *controlled* block (relative `ElementCollection.getIndex`)
+  with a list of its controllers; SMEdit's `Logic` is the other way round
+  (controller → groups by controlled type), so it is inverted both ways. Text is
+  keyed by the plain relative index. Inventory filters and stencils are written
+  empty and skipped on read. v1–v5 (3-byte blocks) are rejected, and the pre-v7
+  ore-orientation fix-up is not applied. Surfaced as the `Paste template` (edit)
+  and `Export/Template` plugins; pasting text needs an entity loaded from a
+  blueprint (it lives in that blueprint's meta, below).
+- **`meta.smbpm` is now kept on save** (`BlueprintMeta`): v4+ files are read,
+  tied to the grid like the control map, and written back byte-for-byte — docks,
+  rails, AI, cargo, rail dockers and the manager tag (inventories, text, power,
+  …). Checked against 2140 real blueprints: all round-trip exactly. Dock/rail
+  sections are dropped when a child `ATTACHED_n` folder they name is missing
+  from the save folder (Save As), since the game would fail to load the parent.
+  Only the manager tag's text member (`container[6]`, a struct of
+  `{long getIndex4(pos, orientation), String}`) is ever rewritten; other
+  entries are copied as-is, including older builds' duplicates keyed by block
+  *type* instead of orientation. Text editing needs every manager member before
+  it to be skippable; `SERIALIZABLE` factories 3 (long set) and 6
+  (long→transform map) are, others make that blueprint's text read-only. Pre-v4
+  meta still gets the empty default on save. Manager state for blocks an edit
+  removed is left in place.
 - **LWJGL**: StarMade is now LWJGL 3 and no longer ships LWJGL 2 natives; see
   ARCHITECTURE.md.
 
@@ -45,6 +67,7 @@ metadata**. The fixes fall into five buckets, none individually huge:
 4. Block **metadata is fully data-driven** from `BlockConfig.xml`; SMEdit's
    hardcoded table is partly stale and mostly incomplete (200 vs 1824 IDs).
 5. **Docking** is now rail-based (in `meta.smbpm`); SMEdit drops meta on save.
+   *(2026-11: meta is now kept on save — see the update above.)*
 
 The good news: the block **ID field is still 11 bits (≤2047)** and current
 vanilla IDs top out at **1824**, so IDs need re-mapping in *meaning*, not

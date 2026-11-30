@@ -145,11 +145,13 @@ public class ShipTreeLogic {
                 // Keep the loaded control map so save can preserve the ship's
                 // wiring (tied to this exact grid — see StarMade#getLogicFor).
                 StarMadeLogic.getInstance().setLoadedLogic(blueprint.getLogic(), grid);
+                StarMadeLogic.getInstance().setLoadedMeta(blueprint.getMeta(), grid);
                 return grid;
             } else if (spec.getType() == ShipSpec.DEFAULT_BLUEPRINT) {
                 Blueprint blueprint = BlueprintLogic.readDefaultBlueprint(spec.getName(), cb);
                 SparseMatrix<Block> grid = ShipLogic.getBlocks(blueprint.getData());
                 StarMadeLogic.getInstance().setLoadedLogic(blueprint.getLogic(), grid);
+                StarMadeLogic.getInstance().setLoadedMeta(blueprint.getMeta(), grid);
                 return grid;
             } else if (spec.getType() == ShipSpec.ENTITY) {
                 Entity e = spec.getEntity();

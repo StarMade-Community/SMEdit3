@@ -122,8 +122,12 @@ public final class SceneLogic {
                 Smbp5Logic.writeLogic(logicOut);
             }
         }
-        try (OutputStream metaOut = new FileOutputStream(new File(dir, "meta.smbpm"))) {
-            Smbp5Logic.writeMeta(metaOut);
+        if (obj.getMeta() != null) {
+            obj.getMeta().write(dir);
+        } else {
+            try (OutputStream metaOut = new FileOutputStream(new File(dir, "meta.smbpm"))) {
+                Smbp5Logic.writeMeta(metaOut);
+            }
         }
         File dataDir = new File(dir, "DATA");
         dataDir.mkdirs();
@@ -240,6 +244,7 @@ public final class SceneLogic {
             Blueprint bp = BlueprintLogic.readBlueprint(objDir, cb);
             obj.setGrid(ShipLogic.getBlocks(bp.getData()));
             obj.setLogic(bp.getLogic());
+            obj.setMeta(bp.getMeta());
 
             scene.getObjects().add(obj);
         }

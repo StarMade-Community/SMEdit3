@@ -37,11 +37,10 @@ import smc.smedit.ship.data.Blueprint;
 import smc.smedit.ship.data.Data;
 import smc.smedit.ship.data.Header;
 import smc.smedit.ship.data.Logic;
-import smc.smedit.ship.data.Meta;
 import smc.smedit.ship.logic.DataLogic;
 import smc.smedit.ship.logic.HeaderLogic;
 import smc.smedit.ship.logic.LogicLogic;
-import smc.smedit.ship.logic.MetaLogic;
+import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.ship.logic.Smd3Logic;
@@ -131,10 +130,10 @@ public class BlueprintLogic {
         }
         File meta = new File(dir, "meta.smbpm");
         if (meta.isFile()) {
-            try (InputStream is = new FileInputStream(meta)) {
-                bp.setMeta(MetaLogic.readFile(is, true));
+            try {
+                bp.setMeta(BlueprintMeta.read(meta));
             } catch (Exception e) {
-                log.log(Level.WARNING, "Could not parse meta.smbpm (newer format?); continuing. {0}", e.toString());
+                log.log(Level.WARNING, "Could not parse meta.smbpm (pre-32³ format?); it won't be kept on save. {0}", e.toString());
             }
         }
     }
@@ -158,7 +157,7 @@ public class BlueprintLogic {
             // Preserve the ship's control map when we're saving the same grid we
             // loaded it with; otherwise (edited/imported/new grid) fall back to a
             // valid but empty map rather than risk writing a stale one.
-            Logic preservedLogic = StarMadeLogic.getInstance().getLogicFor(grid);
+            Logic preservedLogic = PluginUtils.getLogic(StarMadeLogic.getInstance(), grid, false);
             try (OutputStream logicOut = new FileOutputStream(new File(baseDir, "logic.smbpl"))) {
                 if (preservedLogic != null && !preservedLogic.getControllers().isEmpty()) {
                     LogicLogic.writeFile(preservedLogic, logicOut, false);
@@ -166,8 +165,15 @@ public class BlueprintLogic {
                     Smbp5Logic.writeLogic(logicOut);
                 }
             }
-            try (OutputStream metaOut = new FileOutputStream(new File(baseDir, "meta.smbpm"))) {
-                Smbp5Logic.writeMeta(metaOut);
+            // Keep rails, docks, AI, cargo and manager state (text, inventories, ...) from the loaded
+            // blueprint; a grid that didn't come from one gets a valid empty meta.
+            BlueprintMeta preservedMeta = PluginUtils.getMeta(StarMadeLogic.getInstance(), grid);
+            if (preservedMeta != null) {
+                preservedMeta.write(baseDir);
+            } else {
+                try (OutputStream metaOut = new FileOutputStream(new File(baseDir, "meta.smbpm"))) {
+                    Smbp5Logic.writeMeta(metaOut);
+                }
             }
             // data files: .smd3 (32³): v7, or v6 when overwriting a v6 blueprint. With the v5
             // header/meta and v0 logic written above, this is a full

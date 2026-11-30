@@ -29,6 +29,7 @@ import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IStarMadePluginFactory;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Logic;
+import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ui.logic.ShipSpec;
 import smc.smedit.vecmath.Point3i;
 
@@ -58,6 +59,9 @@ public class StarMade extends PCSBean {
     /** Control map from the loaded blueprint, and the exact grid it belongs to. */
     private Logic mLoadedLogic;
     private SparseMatrix<Block> mLoadedLogicModel;
+    /** meta.smbpm from the loaded blueprint, and the exact grid it belongs to. */
+    private BlueprintMeta mLoadedMeta;
+    private SparseMatrix<Block> mLoadedMetaModel;
 
     public StarMade() {
         mBlocksPlugins = new ArrayList<>();
@@ -224,6 +228,17 @@ public class StarMade extends PCSBean {
             return mLoadedLogic;
         }
         return null;
+    }
+
+    /** Records the meta loaded with a blueprint, tied to the exact grid it describes (see {@link #setLoadedLogic}). */
+    public void setLoadedMeta(BlueprintMeta meta, SparseMatrix<Block> model) {
+        mLoadedMeta = meta;
+        mLoadedMetaModel = model;
+    }
+
+    /** @return the loaded meta iff {@code model} is the very grid it was loaded with; otherwise {@code null}. */
+    public BlueprintMeta getMetaFor(SparseMatrix<Block> model) {
+        return mLoadedMeta != null && mLoadedMetaModel == model ? mLoadedMeta : null;
     }
 
     public List<IStarMadePluginFactory> getPluginFactories() {

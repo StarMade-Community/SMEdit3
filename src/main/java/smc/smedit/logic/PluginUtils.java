@@ -22,7 +22,10 @@ import java.util.Iterator;
 import smc.smedit.data.CubeIterator;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
+import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.data.Logic;
+import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.vecmath.Point3i;
 
 /**
@@ -62,5 +65,42 @@ public class PluginUtils {
             b.setOrientation((short) orientation);
             grid.set(i.next(), b);
         }
+    }
+
+    /**
+     * The control map that will be saved with {@code grid}: the owning scene object's, else the one
+     * registered as loaded with it. With {@code create}, makes an empty one when there is none and
+     * attaches it to the owner (or registers it when there's no scene object), so pasted wiring is saved.
+     */
+    public static Logic getLogic(StarMade sm, SparseMatrix<Block> grid, boolean create) {
+        SceneObject obj = owner(sm, grid);
+        Logic logic = obj == null ? null : obj.getLogic();
+        if (logic == null) {
+            logic = sm.getLogicFor(grid);
+        }
+        if (logic == null && create) {
+            logic = new Logic();
+        }
+        if (create) {
+            if (obj != null) {
+                obj.setLogic(logic);
+            } else {
+                sm.setLoadedLogic(logic, grid);
+            }
+        }
+        return logic;
+    }
+
+    /** The meta.smbpm that will be saved with {@code grid} (see {@link #getLogic}), or null when it has none. */
+    public static BlueprintMeta getMeta(StarMade sm, SparseMatrix<Block> grid) {
+        SceneObject obj = owner(sm, grid);
+        BlueprintMeta meta = obj == null ? null : obj.getMeta();
+        return meta != null ? meta : sm.getMetaFor(grid);
+    }
+
+    /** The scene object whose grid this is (only the active one can be edited), or null. */
+    private static SceneObject owner(StarMade sm, SparseMatrix<Block> grid) {
+        SceneObject obj = sm.getSceneModel() == null ? null : sm.getSceneModel().getActiveObject();
+        return obj != null && obj.getGrid() == grid ? obj : null;
     }
 }

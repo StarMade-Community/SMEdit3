@@ -22,6 +22,7 @@ import java.util.UUID;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Logic;
+import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.vecmath.Matrix4f;
 
 /**
@@ -49,6 +50,7 @@ public final class SceneObject {
     private SparseMatrix<Block> grid = new SparseMatrix<>();
     /** Preserved control map, when this object came from a blueprint. May be {@code null}. */
     private Logic logic;
+    private BlueprintMeta meta;
 
     /** Provenance (mirrors {@code ShipSpec}): where this object was imported from. */
     private String sourceType;
@@ -127,6 +129,14 @@ public final class SceneObject {
 
     public void setLogic(Logic logic) {
         this.logic = logic;
+    }
+
+    public BlueprintMeta getMeta() {
+        return meta;
+    }
+
+    public void setMeta(BlueprintMeta meta) {
+        this.meta = meta;
     }
 
     public String getSourceType() {
