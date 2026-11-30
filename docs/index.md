@@ -23,8 +23,10 @@ current StarMade format.
 
 ## Get started
 
-- [Getting Started](getting-started.md) — install, run, and point SMEdit at your
-  StarMade folder.
+- [Installing & updating](installing.md) — download, install and keep SMEdit
+  up to date.
+- [Getting Started](getting-started.md) — build from source and point SMEdit at
+  your StarMade folder.
 - [Tutorials](tutorials/index.md) — step-by-step guides.
 
 ## For contributors
