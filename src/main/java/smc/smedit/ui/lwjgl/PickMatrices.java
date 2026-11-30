@@ -1,12 +1,15 @@
 package smc.smedit.ui.lwjgl;
 
-import java.nio.FloatBuffer;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
- * Thread-safe handoff of the GL modelview/projection/viewport used to draw the
- * block group. The render thread {@link #capture}s them each frame; the EDT reads
- * an immutable {@link Snapshot} to unproject screen clicks into world-space rays
- * (see {@link RaycastPicker}) without needing a GL context.
+ * Thread-safe handoff of the modelview/projection/viewport used to draw the
+ * block group. The render thread {@link #capture}s them each frame from the CPU
+ * matrix stack in {@code DrawLogic}; the EDT reads an immutable {@link Snapshot}
+ * to project and unproject screen points (see {@link RaycastPicker}). The
+ * matrices use OpenGL clip conventions whichever backend draws, and the viewport
+ * is the canvas size in AWT pixels with a bottom-left origin.
  */
 public final class PickMatrices {
 
@@ -15,29 +18,41 @@ public final class PickMatrices {
         public final float[] modelview; // column-major, 16
         public final float[] projection; // column-major, 16
         public final int[] viewport; // x, y, width, height
+        private final Matrix4f mvp;
 
-        Snapshot(float[] modelview, float[] projection, int[] viewport) {
-            this.modelview = modelview;
-            this.projection = projection;
-            this.viewport = viewport;
+        Snapshot(Matrix4f modelview, Matrix4f projection, int[] viewport) {
+            this.modelview = modelview.get(new float[16]);
+            this.projection = projection.get(new float[16]);
+            this.viewport = viewport.clone();
+            this.mvp = new Matrix4f(projection).mul(modelview);
+        }
+
+        /**
+         * Projects a world point to window coordinates {winX, winY, winZ} (winZ in
+         * [0,1] inside the clip range), or null when it lies in the eye plane.
+         */
+        public float[] project(float x, float y, float z) {
+            org.joml.Vector4f clip = new org.joml.Vector4f(x, y, z, 1).mul(mvp);
+            if (clip.w == 0f) {
+                return null;
+            }
+            Vector3f out = mvp.project(x, y, z, viewport, new Vector3f());
+            return new float[]{out.x, out.y, out.z};
+        }
+
+        /** Unprojects window coordinates (winZ in [0,1]) to a world point, or null. */
+        public float[] unproject(float winX, float winY, float winZ) {
+            Vector3f out = mvp.unproject(winX, winY, winZ, viewport, new Vector3f());
+            return Float.isFinite(out.x) && Float.isFinite(out.y) && Float.isFinite(out.z)
+                    ? new float[]{out.x, out.y, out.z} : null;
         }
     }
 
     private volatile Snapshot mSnapshot;
 
-    /** Called on the render thread with freshly-read GL matrix buffers. */
-    public void capture(FloatBuffer modelview, FloatBuffer projection, FloatBuffer viewport) {
-        float[] mv = new float[16];
-        float[] proj = new float[16];
-        int[] vp = new int[4];
-        for (int i = 0; i < 16; i++) {
-            mv[i] = modelview.get(i);
-            proj[i] = projection.get(i);
-        }
-        for (int i = 0; i < 4; i++) {
-            vp[i] = (int) viewport.get(i);
-        }
-        mSnapshot = new Snapshot(mv, proj, vp);
+    /** Called on the render thread with the frame's matrices. */
+    public void capture(Matrix4f modelview, Matrix4f projection, int[] viewport) {
+        mSnapshot = new Snapshot(modelview, projection, viewport);
     }
 
     /** Latest snapshot, or {@code null} if nothing has been rendered yet. */

@@ -40,12 +40,12 @@ import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.ButtonGroup;
 import javax.swing.JMenu;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -233,29 +233,6 @@ public class RenderFrame extends JFrame {
         }
     }
 
-    /**
-     * Probes whether the LWJGL native libraries can load on the current JVM.
-     * Referencing {@code org.lwjgl.Sys} triggers its static initializer, which
-     * loads the native library from {@code org.lwjgl.librarypath} (set to the
-     * StarMade install's native/&lt;os&gt; folder in
-     * {@link smc.smedit.logic.StarMadeLogic#setBaseDir}). On failure — e.g. no
-     * StarMade install is configured, or its natives are stock LWJGL 2.x builds
-     * that link the removed libjawt {@code SUNWprivate_1.1} symbol — this throws
-     * an {@link Error}, and the editor falls back to the software renderer
-     * instead of a dead GL canvas.
-     */
-    private static boolean isOpenGlAvailable() {
-        try {
-            org.lwjgl.Sys.getVersion();
-            return true;
-        } catch (final Throwable t) {
-            log.log(Level.WARNING, "OpenGL/LWJGL natives unavailable "
-                    + "(is a StarMade install with native/<os> configured?); "
-                    + "using the software renderer. Pass -opengl to force. Cause: " + t);
-            return false;
-        }
-    }
-
     private boolean compactToolbars = true;
     private boolean borderedButtons = true;
     private RenderPanel mClient;
@@ -293,26 +270,27 @@ public class RenderFrame extends JFrame {
         outerToolPane.add(innerToolPane, BorderLayout.CENTER);
         innerToolPane.add(cp, BorderLayout.CENTER);
 
-        // Prefer the hardware (OpenGL / LWJGL) renderer for accuracy and
-        // performance. It needs the LWJGL natives (loaded from the StarMade
-        // install via org.lwjgl.librarypath, set in StarMadeLogic#setBaseDir), so
-        // we probe them first and fall back to the Java2D software renderer if
-        // they can't load (e.g. no StarMade install configured). Overrides:
-        // -software / -noopengl force software; -opengl forces OpenGL even if the
-        // probe fails.
+        // Hardware viewport: Vulkan first, OpenGL as the fallback (see JGLCanvas
+        // and docs/ARCHITECTURE.md), the Java2D software renderer as the last
+        // resort. -software / -noopengl force software; -vulkan / -opengl pick the
+        // backend for this run (same as -Dsmedit.renderer=...).
         boolean forceSoftware = false;
-        boolean forceOpenGl = false;
         for (final String a : mArgs) {
             if ("-software".equals(a) || "-noopengl".equals(a)) {
                 forceSoftware = true;
-            } else if ("-opengl".equals(a)) {
-                forceOpenGl = true;
+            } else if ("-opengl".equals(a) || "-vulkan".equals(a)) {
+                System.setProperty("smedit.renderer", a.substring(1));
             }
         }
-        if (!forceSoftware && (forceOpenGl || isOpenGlAvailable())) {
-            mClient = new LWJGLRenderPanel();
-        } else {
+        if (forceSoftware) {
             mClient = new AWTRenderPanel();
+        } else {
+            LWJGLRenderPanel hw = new LWJGLRenderPanel();
+            hw.getCanvas().setFallbackListener((backend, reason) -> JOptionPane.showMessageDialog(this,
+                    "Vulkan could not start, so the viewport is using " + backend + ".\n\n" + reason,
+                    "Renderer fallback", JOptionPane.WARNING_MESSAGE));
+            hw.getCanvas().setFatalHandler(this::switchToSoftwareRenderer);
+            mClient = hw;
         }
 
         setupMenus();
@@ -1088,6 +1066,27 @@ public class RenderFrame extends JFrame {
                 JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
         pass = result == JOptionPane.YES_OPTION;
         return pass;
+    }
+
+    /**
+     * Last-resort recovery when the hardware viewport dies (a lost Vulkan device,
+     * or an OpenGL canvas that can't render): swap in the software renderer,
+     * keeping the undo history, and tell the user why.
+     */
+    private void switchToSoftwareRenderer(Throwable cause) {
+        RenderPanel old = mClient;
+        old.setCloseRequested(true);
+        AWTRenderPanel sw = new AWTRenderPanel();
+        sw.setUndoer(old.getUndoer());
+        mClient = sw;
+        mViewportDock.remove(old);
+        mViewportDock.add(sw, BorderLayout.CENTER);
+        mViewportDock.revalidate();
+        sw.updateTiles();
+        JOptionPane.showMessageDialog(this,
+                "The 3D viewport stopped working and has switched to the software renderer.\n\n"
+                + cause.getClass().getSimpleName() + ": " + cause.getMessage(),
+                "Renderer error", JOptionPane.ERROR_MESSAGE);
     }
 
     /**

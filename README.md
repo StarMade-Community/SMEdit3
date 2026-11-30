@@ -29,7 +29,7 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 - ✅ Gradle build system
 - ✅ Java 25 upgrade (matches StarMade master)
 - ✅ Consolidated to standard Gradle structure (single module)
-- ✅ Consolidated library folders into Gradle/Maven dependencies (LWJGL 2.9.3, FlatLaf, JUnit); removed the vendored LWJGL SDK and other dead code
+- ✅ Consolidated library folders into Gradle/Maven dependencies (LWJGL 3.3.6, FlatLaf, JUnit); removed the vendored LWJGL SDK and other dead code
 - ✅ Builds and runs on Java 25 — **OpenGL renderer by default** (software fallback), with automatic discrete-GPU offload on hybrid-graphics laptops
 - ✅ StarMade install auto-discovery + manual folder picker
 - ✅ Reads **and writes** the current `.smd3` blueprint format (32³ / v6) plus v5 header/meta and v0 logic — opens and saves modern blueprints

@@ -941,6 +941,7 @@ public class LWJGLRenderLogic {
                 }
                 sb.position(0);
             }
+            obj.touch();
         }
     }
 }

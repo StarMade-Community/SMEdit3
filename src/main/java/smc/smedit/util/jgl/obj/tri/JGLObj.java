@@ -50,6 +50,8 @@ public class JGLObj extends JGLNode {
     protected int mVertices;
     protected int mIndices;
     protected int mColors;
+    /** Bumped when a buffer is edited in place, so devices re-upload the mesh. */
+    private volatile int mRevision;
 
     public JGLObj() {
         setInitialized(false);
@@ -78,6 +80,15 @@ public class JGLObj extends JGLNode {
                 mIndexIntBuffer.clear();
             }
         }
+    }
+
+    public int getRevision() {
+        return mRevision;
+    }
+
+    /** Marks the buffers as edited in place (e.g. re-sorted indices). */
+    public void touch() {
+        mRevision++;
     }
 
     public boolean isTextured() {

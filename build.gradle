@@ -36,18 +36,53 @@ tasks.register('generateBlocks') {
     }
 }
 
-// LWJGL 2.9.3 — the same version StarMade ships (previously SMEdit vendored the
-// older 2.9.1). Only the pure-Java jars are pulled from Maven; the *native*
-// libraries are loaded at runtime from the StarMade install's native/<os>
-// folder (see smc.smedit.logic.StarMadeLogic#setBaseDir). StarMade rebuilds its
-// LWJGL natives for Java 9+, whereas the stock LWJGL 2.x natives on Maven still
-// link the removed libjawt `SUNWprivate_1.1` symbol and fail to load on the
-// Java 25 toolchain -- so we deliberately do NOT depend on lwjgl-platform here.
-def lwjglVersion = '2.9.3'
+// LWJGL 3.3.6 -- the version StarMade master ships. The 3D viewport renders
+// through Vulkan (MoltenVK on macOS) with an OpenGL fallback; see
+// docs/ARCHITECTURE.md. Natives for every desktop platform are bundled in the
+// fat jar (LWJGL's SharedLibraryLoader extracts the right one at runtime), so
+// SMEdit no longer needs a StarMade install's native/ folder.
+def lwjglVersion = '3.3.6'
+def lwjglNatives = ['natives-windows', 'natives-linux', 'natives-macos', 'natives-macos-arm64']
+
+// Compiles the viewport's GLSL to the SPIR-V the Vulkan backend loads. Run
+// manually (needs glslc from the Vulkan SDK / shaderc) after editing a .vert or
+// .frag; the .spv output is committed, so normal builds need no shader compiler.
+tasks.register('compileShaders') {
+    description = 'Compiles src/main/resources/smc/smedit/shaders/*.{vert,frag} to SPIR-V.'
+    def dir = file('src/main/resources/smc/smedit/shaders')
+    doLast {
+        fileTree(dir).matching { include '*.vert', '*.frag' }.each { src ->
+            providers.exec {
+                commandLine 'glslc', '-O', src.absolutePath, '-o', "${src.absolutePath}.spv"
+            }.result.get()
+            logger.lifecycle("Compiled ${src.name}")
+        }
+    }
+}
 
 dependencies {
-    implementation "org.lwjgl.lwjgl:lwjgl:${lwjglVersion}"
-    implementation "org.lwjgl.lwjgl:lwjgl_util:${lwjglVersion}"
+    implementation platform("org.lwjgl:lwjgl-bom:${lwjglVersion}")
+    implementation 'org.lwjgl:lwjgl'
+    implementation 'org.lwjgl:lwjgl-opengl'
+    implementation 'org.lwjgl:lwjgl-vulkan'
+    // lwjgl3-awt embeds the GL context / Vulkan surface in a Swing-docked AWT
+    // Canvas. It needs the header-only jawt module; its own POM pins an older
+    // LWJGL, so exclude that and let the BOM above win (same as StarMade).
+    implementation 'org.lwjgl:lwjgl-jawt'
+    implementation('org.lwjglx:lwjgl3-awt:0.2.4') {
+        exclude group: 'org.lwjgl'
+    }
+    lwjglNatives.each { nat ->
+        runtimeOnly "org.lwjgl:lwjgl::${nat}"
+        runtimeOnly "org.lwjgl:lwjgl-opengl::${nat}"
+    }
+    // Windows/Linux load the system Vulkan loader; macOS has none, so LWJGL ships
+    // MoltenVK in the macOS vulkan natives.
+    ['natives-macos', 'natives-macos-arm64'].each { nat ->
+        runtimeOnly "org.lwjgl:lwjgl-vulkan::${nat}"
+    }
+    // CPU-side matrix stack + project/unProject (replaces LWJGL 2's GLU).
+    implementation 'org.joml:joml:1.10.7'
 
     // LZ4 block codec for .smd3 segment version 7 (same artifact StarMade uses).
     implementation 'at.yawk.lz4:lz4-java:1.11.1'
@@ -83,15 +118,20 @@ application {
     applicationDefaultJvmArgs = ['-Xmx8g']
 }
 
+// Pass -Dsmedit.* given to Gradle through to the app, e.g.
+// ./gradlew run -Dsmedit.renderer=opengl
+tasks.named('run') {
+    systemProperties System.getProperties().findAll { it.key.toString().startsWith('smedit.') }
+}
+
 jar {
     archiveBaseName = 'SMEdit'
     manifest {
         attributes 'Main-Class': 'smc.smedit.SMEdit'
     }
     // Build a runnable "fat" jar so the app can be launched with `java -jar`:
-    // bundle the runtime dependencies' classes (FlatLaf, Modern Docking, LWJGL).
-    // LWJGL *natives* are still loaded from the StarMade install at runtime, so
-    // they are deliberately not bundled.
+    // bundle the runtime dependencies (FlatLaf, Modern Docking, LWJGL and its
+    // per-platform natives).
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from {
         configurations.runtimeClasspath.findAll { it.name.endsWith('.jar') }

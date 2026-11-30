@@ -11,7 +11,7 @@
 > `smc.smedit.vecmath` trim (Phase 1), kept as-is for now because it is pure
 > LOC cleanup with no functional payoff (see §5.4).
 
-SMEdit3 is a legacy Java **Swing + LWJGL 2** desktop editor for StarMade
+SMEdit3 is a legacy Java **Swing + LWJGL 3** desktop editor for StarMade
 blueprints (ships, stations, planets). It reads/writes StarMade's on-disk
 blueprint folders and provides a 3D voxel editor plus a plugin-driven set of
 transforms (smooth, hull, fill, import/export, etc.).
@@ -38,7 +38,7 @@ transforms (smooth, hull, fill, import/export, etc.).
 | `smc.smedit.factories` | 18 | 4 data-driven plugin factories (definition XMLs packaged as resources) |
 | `smc.smedit.mods` | 5 | Plugin interfaces (`IBlocksPlugin`, `IStarMadePluginFactory`, …) |
 | `smc.smedit.util.jgl` | 34 | Bespoke OpenGL-agnostic scene-graph library |
-| `smc.smedit.util.lwjgl` | 13 | LWJGL 2 canvas/render thread — the only code touching `org.lwjgl.*` |
+| `smc.smedit.util.lwjgl` | 10 | Viewport host, render thread and the Vulkan/OpenGL `RenderDevice`s — the main code touching `org.lwjgl.*` |
 | `smc.smedit.util` | ~10 | `Paths`, `GlobalConfiguration`, `Update`/`HttpClient` (self-update), `OptionScreen` |
 | `smc.smedit.vecmath` | 41 | **Vendored copy of Sun `javax.vecmath` (Java 3D 1.2)** — ~30k LOC (Phase-1 dead-file trim done; deeper trim deferred, §5.4) |
 | `smc.smedit.log` | 5 | Custom `java.util.logging` handlers (routes logs to the Swing log tab) |
@@ -59,11 +59,10 @@ now launched directly:
    StarMade game folder), persisted to `~/.josm`. Its **"Start SMEdit"** button
    launches the editor directly.
 3. `smc.smedit.ui.RenderFrame` — the actual main editor window. `RenderFrame.main`
-   → `preLoad()` (`StarMadeLogic.setBaseDir()`: resolves the install, points LWJGL
-   at the install's natives via `org.lwjgl.librarypath`, registers the built-in
-   plugins and discovers any external plugin jars) →
-   `startup()` builds the UI. The renderer defaults to OpenGL, with a software
-   fallback (see §3). Auto-loads a hardcoded default blueprint `"Omen-Navy-Class"`
+   → `preLoad()` (`StarMadeLogic.setBaseDir()`: resolves the install, registers
+   the built-in plugins and discovers any external plugin jars) →
+   `startup()` builds the UI. The viewport renders through Vulkan, falling back
+   to OpenGL and then to a software renderer (see §3). Auto-loads a hardcoded default blueprint `"Omen-Navy-Class"`
    ([RenderFrame.java:141](../src/main/java/smc/smedit/ui/RenderFrame.java)).
 
 **Path conventions** (`smc.smedit.util.Paths`): everything hangs off
@@ -85,34 +84,103 @@ follow-up: the resolver still exists in two places — `Paths` and
 
 ## 3. Rendering — two independent paths
 
-**OpenGL is now the default renderer** (Phase 0). `RenderFrame` probes whether
-the LWJGL natives can load and falls back to the software renderer if not;
-`-software`/`-noopengl` force software, `-opengl` forces hardware.
+**The hardware viewport is the default.** `-software`/`-noopengl` force the
+software renderer; `-vulkan`/`-opengl` pick the hardware backend for one run.
 
 - **Hardware path (default)**: `LWJGLRenderPanel` → `LWJGLRenderLogic` → builds a
   scene graph in `smc.smedit.util.jgl` → rendered by
-  `smc.smedit.util.lwjgl.win.JGLCanvas`, which spawns its own "Render Thread" and
-  is the only code touching `org.lwjgl.opengl.GL11`/`Display`/`Keyboard`/`Mouse`.
+  `smc.smedit.util.lwjgl.win.JGLCanvas` on its own "Render Thread".
   `jgl` also feeds the OBJ/DAE exporters.
 - **Software path (fallback)**: `AWTRenderPanel` → `RenderPolyLogic` /
   `RenderLogic` → isometric polygons via plain Java2D + `smc.smedit.vecmath`
-  matrices. No OpenGL.
+  matrices. No GPU.
 
-**LWJGL versioning (important):** the Java classes come from **LWJGL 2.9.3** on
-Maven Central (matching StarMade). The **native** libraries are loaded at
-runtime from the **StarMade install's** `native/<os>` folder (via
-`org.lwjgl.librarypath`, set in `StarMadeLogic#setBaseDir`) — because StarMade
-rebuilds its LWJGL natives for Java 9+, whereas the stock LWJGL 2.x natives
-(including Maven's `lwjgl-platform`) still link the removed libjawt
-`SUNWprivate_1.1` symbol and fail to load on Java 21. So the editor's GL
-renderer always matches the game's, and no natives are vendored.
+### LWJGL 3 backends: Vulkan first, OpenGL fallback
 
-> ⚠️ **StarMade master (2026-11) moved to LWJGL 3.3.6** and no longer ships
-> LWJGL 2 natives in `native/<os>`. Against a current install the GL renderer
-> can't load its natives and SMEdit falls back to the software renderer. The fix
-> is the LWJGL 3 migration (bundle LWJGL 3 natives from Maven, replace
-> `Display.setParent` with `lwjgl3-awt`'s `AWTGLCanvas`, and route input through
-> AWT instead of `Mouse`/`Keyboard`).
+SMEdit uses **LWJGL 3.3.6**, the version StarMade master ships. Natives for
+Windows, Linux, macOS and macOS-arm64 (`lwjgl`, `lwjgl-opengl`, plus MoltenVK
+from the macOS `lwjgl-vulkan` natives) are bundled in the fat jar, so a
+StarMade install's `native/` folder is no longer used. The 3D surface is
+embedded in the Swing dock with
+[`lwjgl3-awt`](https://github.com/LWJGLX/lwjgl3-awt) 0.2.4 (its `org.lwjgl`
+deps excluded so the BOM wins, as in StarMade).
+
+Backend selection mirrors StarMade's `GraphicsContext.setupGLFW`:
+
+- [`Backend`](../src/main/java/smc/smedit/util/lwjgl/win/Backend.java) is
+  `{OPENGL, VULKAN}`, default `VULKAN`, read from the `renderer` pref
+  (Preferences → Performance → *Viewport renderer*, applied on restart) and
+  overridden by `-Dsmedit.renderer=vulkan|opengl` (`./gradlew run` forwards
+  `-Dsmedit.*`). It is a *request*; `JGLCanvas#getActiveBackend()` says what
+  actually runs.
+- [`JGLCanvas`](../src/main/java/smc/smedit/util/lwjgl/win/JGLCanvas.java) tries
+  the requested backend once. Any `Throwable` while bringing Vulkan up (a
+  missing loader is an `UnsatisfiedLinkError`) swaps in the GL canvas and shows a
+  one-time *Renderer fallback* notice with the reason.
+  `-Dsmedit.debugForceVulkanFailure=true` exercises that path.
+- There is **no live backend switch**. A lost Vulkan device
+  (`RenderDevice.DeviceLostException`), or a GL canvas that can't render, hands
+  off to `RenderFrame#switchToSoftwareRenderer`, which swaps in the software view
+  (keeping undo history) and shows the error. StarMade exits on device loss
+  instead; an editor shouldn't lose the user's work.
+
+The draw code talks to a small
+[`RenderDevice`](../src/main/java/smc/smedit/util/lwjgl/win/RenderDevice.java)
+seam (`beginFrame` / `draw(JGLObj, mvp)` / `endFrame` / `dispose`):
+
+- [`DrawLogic`](../src/main/java/smc/smedit/util/lwjgl/win/DrawLogic.java) walks
+  the scene graph with a CPU JOML matrix stack (like StarMade's `GlUtil`) in GL
+  clip conventions. It also publishes the block group's matrices to
+  `PickMatrices`, so picking, marquee and gizmo hit tests
+  (`RaycastPicker`, JOML `project`/`unproject` in place of GLU) don't depend on
+  the backend. The pick viewport is the canvas size in AWT pixels with a
+  bottom-left origin; `JGLCanvas` re-fires AWT mouse events with Y flipped to
+  match.
+- [`MeshData`](../src/main/java/smc/smedit/util/lwjgl/win/MeshData.java) flattens
+  a `JGLObj` into one interleaved layout (pos, uv, rgba) with 32-bit indices.
+  GL_QUADS become triangle pairs and wireframe becomes a line list of polygon
+  edges. It also derives the old fixed-function state (tint = the old `glColor`,
+  blend, on-top/no depth test). Its `Cache` re-uploads when an object's buffers
+  change or it's `touch()`ed (the in-place glass sort does this), and frees
+  meshes that haven't been drawn for 120 frames.
+- One unlit shader, colour = texel × vertex colour × tint (GL_MODULATE). The
+  editor never enabled GL lighting or fog, so neither is emulated. Lines are 1px
+  (wide lines aren't available in GL core or MoltenVK).
+- [`GLRenderDevice`](../src/main/java/smc/smedit/util/lwjgl/win/GLRenderDevice.java):
+  GL 3.3 core (4.1 core on macOS), VAO/VBO per mesh, inline GLSL.
+- [`VulkanRenderDevice`](../src/main/java/smc/smedit/util/lwjgl/win/VulkanRenderDevice.java):
+  instance extensions are `VK_KHR_surface` + `AWTVK.getSurfaceExtensionName()`,
+  plus `VK_KHR_portability_enumeration` / `get_physical_device_properties2` when
+  available. A device needs the swapchain extension and a graphics+present queue
+  (`vkGetPhysicalDeviceSurfaceSupportKHR` and `AWTVK.checkSupport`); discrete
+  GPUs are preferred, and rejected devices are listed in the error. Pipelines are
+  cached per {triangles/lines, blend, depth}. Push constants carry the mvp, with
+  GL→Vulkan clip correction applied, plus the tint. Meshes live in host-visible
+  buffers and are freed after the frames in flight. Textures get a blitted
+  5-level mip chain. Shaders live in `src/main/resources/smc/smedit/shaders/`;
+  the compiled `.spv` files are committed, so after editing the GLSL run
+  `./gradlew compileShaders` (needs `glslc`). `OUT_OF_DATE`/`SUBOPTIMAL` and size
+  changes rebuild the swapchain.
+
+**Docking:** moving dock panels reparents the heavyweight canvas, which destroys
+its native peer. The Vulkan device is torn down in `removeNotify` (holding the
+render lock until the peer is gone) and rebuilt on the next frame. The GL canvas
+gets a new context from `AWTGLCanvas`. A device is only created once the canvas
+size has held for ~100 ms, so a transient mid-layout size isn't baked in.
+
+**macOS specifics** (verified on Apple M4, MoltenVK and GL 4.1 Metal):
+- Vulkan presents into a bare `CAMetalLayer` that SMEdit sets on AWT's
+  per-component JAWT layer. lwjgl3-awt's `MTKView`-backed surface went blank
+  after a few seconds because AppKit kept managing it. The render thread has no
+  run loop, so `MacOSX.caFlush()` runs after each present; without it the layer
+  never shows.
+- lwjgl3-awt's GL view sits in an intermediate layer whose content doesn't follow
+  resizes, so it overhung neighbouring panels. `JGLCanvas` hands AWT the GL layer
+  directly instead.
+- AWT only positions these layers on a reshape, so `JGLCanvas` nudges the
+  canvas bounds after creating a device.
+- Known ceiling: the Metal layer's `contentsScale` stays 1 (not set), so on a
+  Retina display the Vulkan view renders at 1× and is upscaled.
 
 **Discrete-GPU offload:** on Linux hybrid-graphics ("Optimus") systems the
 editor re-execs itself onto the dedicated GPU at startup
@@ -180,9 +248,8 @@ drives an auto-generated Swing dialog).
 2. ✅ **RESOLVED (Phase 0) — `sys_paths` hack + native loading.** The reflective
    `ClassLoader.sys_paths` mutation (threw on Java 9+) was removed from
    [StarMadeLogic.java](../src/main/java/smc/smedit/logic/StarMadeLogic.java);
-   LWJGL natives now load from the StarMade install via `org.lwjgl.librarypath`
-   (read lazily by LWJGL, so runtime-settable). Verified: LWJGL 2.9.3 + the
-   install's Java-9+-compatible natives create a GL 4.6 context on Java 21.
+   LWJGL 3 natives are now bundled in the jar (see §3), so the
+   `org.lwjgl.librarypath` install-natives workaround is gone too.
 3. ✅ **RESOLVED (Phase 2) — plugin registration.** The in-tree plugins are now
    wired into the menus via `BuiltinPlugins.register()` (see §4). The stringly-typed
    discovery (`int[][]`, `Class.newInstance()`, manifest attrs) remains as an
@@ -214,10 +281,8 @@ drives an auto-generated Swing dialog).
    `SparseMatrix`), `*Action`/`*Action1` menu-vs-toolbar duplicate pairs,
    `ent.cmd` CLI tools bundled into the GUI jar, ~294 commented-out statements.
 9. ✅ **RESOLVED (Phase 0) — LWJGL dependency.** The vendored LWJGL 2.9.1 SDK
-   (`jo_sm/lwjgl-2.9.1/`) was deleted; the Java classes now come from **LWJGL
-   2.9.3** on Maven Central, natives from the install. **Reopened 2026-11:**
-   StarMade master is now LWJGL 3 and no longer ships LWJGL 2 natives, so the
-   LWJGL 3 migration is needed for the GL renderer on current installs.
+   (`jo_sm/lwjgl-2.9.1/`) was deleted. **2026-11:** migrated to LWJGL 3.3.6 with
+   bundled natives and a Vulkan-first viewport (see §3).
 10. **Pervasive legacy provenance** — 207 files carry a misspelled
     `@Auther Jo Jaquinta`; scattered deprecated APIs (`new Integer/Double`,
     `Class.newInstance`, `java.util.Date`). Cosmetic, but signals a tree that

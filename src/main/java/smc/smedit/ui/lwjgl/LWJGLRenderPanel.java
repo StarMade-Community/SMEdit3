@@ -23,16 +23,11 @@ import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseListener;
-import java.nio.FloatBuffer;
-import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
-
-import org.lwjgl.BufferUtils;
-import org.lwjgl.util.glu.GLU;
 
 import smc.smedit.data.Blocks;
 import smc.smedit.data.BlockGroups;
@@ -141,12 +136,9 @@ public class LWJGLRenderPanel extends RenderPanel {
         mCanvas.addMouseListener(ma);
         mCanvas.addMouseMotionListener(ma);
         mCanvas.addMouseWheelListener(ma);
-        // Fly-camera keys. JGLCanvas polls the LWJGL keyboard on its render thread
-        // (the embedded LWJGL Display captures input, so AWT's KeyboardFocusManager
-        // never sees these keys) and forwards them — plus any AWT key events — to its
-        // KeyListeners. So register here as a listener. LWJGL only reports keys while
-        // the Display has focus, which we grab on a viewport click (see requestViewportFocus).
-        // Also a focus listener, so held keys are cleared when the viewport loses focus.
+        // Fly-camera keys and tool shortcuts: plain AWT key events on the focused
+        // viewport surface (a click on the viewport claims focus). Also a focus
+        // listener, so held keys are cleared when the viewport loses focus.
         LWJGLKeyEventDispatcher keys = new LWJGLKeyEventDispatcher(this);
         mCanvas.addKeyListener(keys);
         mCanvas.addFocusListener(keys);
@@ -954,8 +946,8 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     /**
      * Selects every block whose centre projects inside the screen rectangle spanned
-     * by (x0,y0)-(x1,y1) — LWJGL window coords (origin bottom-left, matching the
-     * synthesized mouse events). Selects through occluders, so the marquee grabs the
+     * by (x0,y0)-(x1,y1) — window coords (origin bottom-left, matching the
+     * canvas's mouse events). Selects through occluders, so the marquee grabs the
      * whole framed region, not just the visible skin.
      */
     public void updateMarquee(int x0, int y0, int x1, int y1) {
@@ -966,23 +958,18 @@ public class LWJGLRenderPanel extends RenderPanel {
         }
         int minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
         int minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
-        FloatBuffer mv = wrap16(snap.modelview);
-        FloatBuffer proj = wrap16(snap.projection);
-        IntBuffer vp = BufferUtils.createIntBuffer(16);
-        vp.put(snap.viewport).flip();
-        FloatBuffer win = BufferUtils.createFloatBuffer(3);
         LinkedHashSet<Point3i> inside = new LinkedHashSet<>(mMarqueeBase);
         for (Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
             Point3i p = it.next();
-            win.clear();
-            if (!GLU.gluProject(p.x, p.y, p.z, mv, proj, vp, win)) {
+            float[] win = snap.project(p.x, p.y, p.z);
+            if (win == null) {
                 continue;
             }
-            float wz = win.get(2);
+            float wz = win[2];
             if (wz < 0f || wz > 1f) {
                 continue; // behind the eye or past the far plane
             }
-            float wx = win.get(0), wy = win.get(1);
+            float wx = win[0], wy = win[1];
             if (wx >= minX && wx <= maxX && wy >= minY && wy <= maxY) {
                 inside.add(new Point3i(p));
             }
@@ -993,12 +980,6 @@ public class LWJGLRenderPanel extends RenderPanel {
     /** Ends a drag-box selection, releasing the captured base selection. */
     public void endMarquee() {
         mMarqueeBase = Collections.emptyList();
-    }
-
-    private static FloatBuffer wrap16(float[] a) {
-        FloatBuffer b = BufferUtils.createFloatBuffer(16);
-        b.put(a).flip();
-        return b;
     }
 
     /**
@@ -1133,6 +1114,11 @@ public class LWJGLRenderPanel extends RenderPanel {
     public void setDontDraw(boolean dontDraw) {
         mDontDraw = dontDraw;
         updateTiles();
+    }
+
+    /** The 3D surface host (backend selection, fallback and fatal-error hooks). */
+    public JGLCanvas getCanvas() {
+        return mCanvas;
     }
 
     @Override

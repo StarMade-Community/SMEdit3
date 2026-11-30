@@ -1,11 +1,6 @@
 package smc.smedit.ui.lwjgl;
 
-import java.nio.FloatBuffer;
-import java.nio.IntBuffer;
 import java.util.List;
-
-import org.lwjgl.BufferUtils;
-import org.lwjgl.util.glu.GLU;
 
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.scene.SceneObject;
@@ -17,7 +12,7 @@ import smc.smedit.vecmath.Point3i;
 
 /**
  * Screen-click to block picking. Unprojects the click into a world-space ray
- * (pure {@link GLU#gluUnProject} math — no GL context needed) and walks the voxel
+ * (pure CPU unproject math — no graphics context needed) and walks the voxel
  * grid with Amanatides &amp; Woo traversal to the first occupied cell.
  */
 public final class RaycastPicker {
@@ -45,7 +40,7 @@ public final class RaycastPicker {
 
     /**
      * Picks the first block along the ray through screen pixel (screenX, screenY),
-     * in LWJGL/GL window space (origin bottom-left — matches {@code Mouse.getEventX/Y}).
+     * in window space (origin bottom-left — matches the canvas's mouse events).
      *
      * @return the hit grid position, or {@code null} on a miss.
      */
@@ -80,12 +75,8 @@ public final class RaycastPicker {
         if (snap == null || targets == null || targets.isEmpty()) {
             return null;
         }
-        FloatBuffer mv = wrap16(snap.modelview);
-        FloatBuffer proj = wrap16(snap.projection);
-        IntBuffer vp = BufferUtils.createIntBuffer(16);
-        vp.put(snap.viewport).flip();
-        float[] nearW = unproject(screenX, screenY, 0f, mv, proj, vp);
-        float[] farW = unproject(screenX, screenY, 1f, mv, proj, vp);
+        float[] nearW = snap.unproject(screenX, screenY, 0f);
+        float[] farW = snap.unproject(screenX, screenY, 1f);
         if (nearW == null || farW == null) {
             return null;
         }
@@ -135,12 +126,8 @@ public final class RaycastPicker {
         if (snap == null || grid == null) {
             return null;
         }
-        FloatBuffer mv = wrap16(snap.modelview);
-        FloatBuffer proj = wrap16(snap.projection);
-        IntBuffer vp = BufferUtils.createIntBuffer(16);
-        vp.put(snap.viewport).flip();
-        float[] near = unproject(screenX, screenY, 0f, mv, proj, vp);
-        float[] far = unproject(screenX, screenY, 1f, mv, proj, vp);
+        float[] near = snap.unproject(screenX, screenY, 0f);
+        float[] far = snap.unproject(screenX, screenY, 1f);
         if (near == null || far == null) {
             return null;
         }
@@ -157,12 +144,8 @@ public final class RaycastPicker {
         if (snap == null) {
             return null;
         }
-        FloatBuffer mv = wrap16(snap.modelview);
-        FloatBuffer proj = wrap16(snap.projection);
-        IntBuffer vp = BufferUtils.createIntBuffer(16);
-        vp.put(snap.viewport).flip();
-        float[] near = unproject(sx, sy, 0f, mv, proj, vp);
-        float[] far = unproject(sx, sy, 1f, mv, proj, vp);
+        float[] near = snap.unproject(sx, sy, 0f);
+        float[] far = snap.unproject(sx, sy, 1f);
         if (near == null || far == null) {
             return null;
         }
@@ -179,29 +162,7 @@ public final class RaycastPicker {
         if (snap == null) {
             return null;
         }
-        FloatBuffer mv = wrap16(snap.modelview);
-        FloatBuffer proj = wrap16(snap.projection);
-        IntBuffer vp = BufferUtils.createIntBuffer(16);
-        vp.put(snap.viewport).flip();
-        FloatBuffer out = BufferUtils.createFloatBuffer(3);
-        if (!GLU.gluProject(wx, wy, wz, mv, proj, vp, out)) {
-            return null;
-        }
-        return new float[]{out.get(0), out.get(1), out.get(2)};
-    }
-
-    private static FloatBuffer wrap16(float[] a) {
-        FloatBuffer b = BufferUtils.createFloatBuffer(16);
-        b.put(a).flip();
-        return b;
-    }
-
-    private static float[] unproject(float x, float y, float z, FloatBuffer mv, FloatBuffer proj, IntBuffer vp) {
-        FloatBuffer out = BufferUtils.createFloatBuffer(3);
-        if (!GLU.gluUnProject(x, y, z, mv, proj, vp, out)) {
-            return null;
-        }
-        return new float[]{out.get(0), out.get(1), out.get(2)};
+        return snap.project(wx, wy, wz);
     }
 
     /**

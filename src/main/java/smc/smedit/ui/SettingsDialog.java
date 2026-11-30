@@ -53,12 +53,14 @@ public class SettingsDialog extends JDialog {
     private JSpinner heapSpinner;
     private JComboBox<String> textureCombo;
     private JCheckBox gpuCheck;
+    private JComboBox<smc.smedit.util.lwjgl.win.Backend> rendererCombo;
 
     // Baseline for restart-only fields, to decide whether to show the restart note.
     private String baseHome;
     private String baseHeap;
     private String baseTexture;
     private boolean baseGpu;
+    private Object baseRenderer;
 
     public SettingsDialog(RenderFrame owner) {
         super(owner, "Preferences", true);
@@ -141,7 +143,14 @@ public class SettingsDialog extends JDialog {
         gpuCheck = new JCheckBox("Render on the discrete GPU (Linux hybrid graphics)",
                 !"false".equalsIgnoreCase(props.getProperty("gpu.offload", "true")));
         addRow(p, 2, "", gpuCheck);
-        addNote(p, 3, "These take effect after a restart.");
+
+        // Like StarMade's G_RENDER_BACKEND: a request, tried once at startup;
+        // Vulkan falls back to OpenGL if it can't start.
+        rendererCombo = new JComboBox<>(smc.smedit.util.lwjgl.win.Backend.values());
+        rendererCombo.setSelectedItem(smc.smedit.util.lwjgl.win.Backend.parse(
+                props.getProperty(smc.smedit.util.lwjgl.win.Backend.PROP)));
+        addRow(p, 3, "Viewport renderer:", rendererCombo);
+        addNote(p, 4, "These take effect after a restart.");
         return p;
     }
 
@@ -173,7 +182,8 @@ public class SettingsDialog extends JDialog {
                 !homeField.getText().equals(baseHome)
                 || !heapSpinner.getValue().toString().equals(baseHeap)
                 || !String.valueOf(textureCombo.getSelectedItem()).equals(baseTexture)
-                || gpuCheck.isSelected() != baseGpu;
+                || gpuCheck.isSelected() != baseGpu
+                || rendererCombo.getSelectedItem() != baseRenderer;
 
         props.setProperty("theme", selectedThemeId());
         props.setProperty("layout.default",
@@ -182,6 +192,8 @@ public class SettingsDialog extends JDialog {
         props.setProperty("memory", heapSpinner.getValue().toString());
         props.setProperty("texture", String.valueOf(textureCombo.getSelectedItem()));
         props.setProperty("gpu.offload", String.valueOf(gpuCheck.isSelected()));
+        props.setProperty(smc.smedit.util.lwjgl.win.Backend.PROP,
+                String.valueOf(rendererCombo.getSelectedItem()).toLowerCase(java.util.Locale.ROOT));
         StarMadeLogic.saveProps();
 
         themeCommitted = true;
@@ -189,7 +201,7 @@ public class SettingsDialog extends JDialog {
 
         if (restartNeeded) {
             JOptionPane.showMessageDialog(this,
-                    "Some changes (StarMade folder, heap, texture pack, GPU) take effect after restarting SMEdit.",
+                    "Some changes (StarMade folder, heap, texture pack, GPU, renderer) take effect after restarting SMEdit.",
                     "Restart required", JOptionPane.INFORMATION_MESSAGE);
         }
     }
@@ -214,6 +226,7 @@ public class SettingsDialog extends JDialog {
         baseHeap = heapSpinner != null ? heapSpinner.getValue().toString() : props.getProperty("memory", "8");
         baseTexture = textureCombo != null ? String.valueOf(textureCombo.getSelectedItem()) : props.getProperty("texture", "Default");
         baseGpu = gpuCheck != null ? gpuCheck.isSelected() : !"false".equalsIgnoreCase(props.getProperty("gpu.offload", "true"));
+        baseRenderer = rendererCombo != null ? rendererCombo.getSelectedItem() : null;
     }
 
     private String selectedThemeId() {

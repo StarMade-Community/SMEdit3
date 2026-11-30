@@ -64,35 +64,6 @@ public class StarMadeLogic {
         }
         getInstance().setBaseDir(bd);
 
-        File ntive = new File(bd, "native");
-        File libs = null;
-        String os = System.getProperty("os.name").toLowerCase();
-        if (os.contains("windows")) {
-            libs = new File(ntive, "windows");
-        } else if (!os.contains("mac")) if (os.contains("linux")) {
-            libs = new File(ntive, "linux");
-        } else if (os.contains("solaris")) {
-            libs = new File(ntive, "solaris");
-        } else {
-            libs = new File(ntive, "macosx");
-        }
-        if (libs != null && libs.isDirectory()) {
-            // Point LWJGL at StarMade's native libraries via org.lwjgl.librarypath
-            // -- LWJGL's own property, read lazily when the native is first
-            // loaded, so setting it here (before the renderer initializes) works.
-            // We deliberately do NOT touch java.library.path: the JVM parses that
-            // once at startup and it cannot be changed at runtime (the old code's
-            // ClassLoader.sys_paths reflection hack for that threw on Java 9+).
-            //
-            // Using the install's natives is both correct and necessary: StarMade
-            // ships LWJGL 2.9.3 natives rebuilt for Java 9+, while the stock
-            // LWJGL 2.x natives still link the removed libjawt SUNWprivate_1.1
-            // symbol and fail to load on the Java 21 toolchain. This also
-            // guarantees the editor's OpenGL renderer matches the game exactly.
-            System.setProperty("org.lwjgl.librarypath", libs.getAbsolutePath());
-            log.log(Level.INFO, "LWJGL native path -> {0}", libs.getAbsolutePath());
-        }
-
         // Register the plugins that ship inside SMEdit itself (edit/import/
         // export/generate tools). Historically only external plugin JARs were
         // discovered, so none of the built-in tools ever reached the menus.
