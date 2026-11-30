@@ -169,7 +169,7 @@ public class BlueprintLogic {
             try (OutputStream metaOut = new FileOutputStream(new File(baseDir, "meta.smbpm"))) {
                 Smbp5Logic.writeMeta(metaOut);
             }
-            // data files: modern .smd3 (32³, v6). Together with the v5
+            // data files: .smd3 (32³): v7, or v6 when overwriting a v6 blueprint. With the v5
             // header/meta and v0 logic written above, this is a full
             // StarMade-loadable blueprint.
             File dataDir = new File(baseDir, "DATA");

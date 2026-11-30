@@ -12,7 +12,7 @@ repositories {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
@@ -42,12 +42,15 @@ tasks.register('generateBlocks') {
 // folder (see smc.smedit.logic.StarMadeLogic#setBaseDir). StarMade rebuilds its
 // LWJGL natives for Java 9+, whereas the stock LWJGL 2.x natives on Maven still
 // link the removed libjawt `SUNWprivate_1.1` symbol and fail to load on the
-// Java 21 toolchain -- so we deliberately do NOT depend on lwjgl-platform here.
+// Java 25 toolchain -- so we deliberately do NOT depend on lwjgl-platform here.
 def lwjglVersion = '2.9.3'
 
 dependencies {
     implementation "org.lwjgl.lwjgl:lwjgl:${lwjglVersion}"
     implementation "org.lwjgl.lwjgl:lwjgl_util:${lwjglVersion}"
+
+    // LZ4 block codec for .smd3 segment version 7 (same artifact StarMade uses).
+    implementation 'at.yawk.lz4:lz4-java:1.11.1'
 
     // Modern Swing look-and-feel (3.7.1 to match what modern-docking-ui pulls in).
     implementation 'com.formdev:flatlaf:3.7.1'

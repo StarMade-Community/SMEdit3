@@ -5,7 +5,7 @@ Open a blueprint, view and edit its blocks in 2D/3D, and save it back in the
 current StarMade format.
 
 !!! note "Project status"
-    SMEdit3 is being modernized. It builds and runs on **Java 21** with an OpenGL
+    SMEdit3 is being modernized. It builds and runs on **Java 25** with an OpenGL
     renderer, reads and writes the current **`.smd3`** blueprint format, and saves
     modern `header`/`logic`/`meta` metadata. See the
     [reference docs](ARCHITECTURE.md) for architecture and StarMade-format details.

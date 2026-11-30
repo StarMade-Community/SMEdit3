@@ -29,6 +29,8 @@ public final class Block {
     /** -1 = unset; fall back to the block-type default in {@link #getHitPoints()}. */
     private short mHitPoints = -1;
     private boolean mActive;
+    /** StarMade v7 "extra" bits (26–31): ore-resource index etc. Carried through verbatim. */
+    private byte mExtra;
 
     public Block() {
     }
@@ -43,6 +45,7 @@ public final class Block {
         mOrientation = b.mOrientation;
         mHitPoints = b.mHitPoints;
         mActive = b.mActive;
+        mExtra = b.mExtra;
     }
 
     public short getBlockID() {
@@ -82,5 +85,13 @@ public final class Block {
 
     public void setOrientation(short orientation) {
         mOrientation = (byte) orientation;
+    }
+
+    public byte getExtra() {
+        return mExtra;
+    }
+
+    public void setExtra(byte extra) {
+        mExtra = extra;
     }
 }

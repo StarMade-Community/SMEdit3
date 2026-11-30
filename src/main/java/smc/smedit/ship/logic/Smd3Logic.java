@@ -34,6 +34,8 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
+import net.jpountz.lz4.LZ4Factory;
+
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Chunk;
@@ -42,31 +44,42 @@ import smc.smedit.ship.data.Smd3Segment;
 import smc.smedit.vecmath.Point3i;
 
 /**
- * Reader for StarMade's current {@code .smd3} region/segment file format
- * (serialization <b>version 6</b>, 32³ segments). The legacy {@code .smd2}
- * (16³) format is still handled by {@link DataLogic}.
+ * Reader/writer for StarMade's {@code .smd3} region files (32³ segments). The
+ * legacy {@code .smd2} (16³) format is still handled by {@link DataLogic}.
  *
- * <p>Layout (all container/record scalars big-endian; per-block values inside
- * the deflate payload little-endian):
+ * <p>Container (all scalars big-endian):
  * <pre>
- * byte  version (=6)
+ * byte  version (6 or 7)
  * 3     padding
  * 4096× { short offsetBiased; short size }     // index table (16388 bytes total)
  * then fixed 49152-byte sectors, one per present segment:
- *   byte version; long timestamp; int x; int y; int z;
- *   byte dataType (1=int-array blocks, 2=empty); int zipSize; byte[zipSize] zlib
+ *   byte version; long timestamp; int x; int y; int z; byte dataType; payload
  * </pre>
- * A stored {@code offsetBiased} of 0 means "absent"; otherwise the sector index
- * is {@code offsetBiased - 1}. A {@code size} of 0 means "empty". The zlib
- * payload inflates to exactly {@code 32768 * 3 = 98304} bytes.
+ * {@code offsetBiased} 0 = absent, -1 = "empty, no slot" (v7), otherwise the
+ * sector index + 1. A {@code size} of 0 means empty.
  *
- * <p>Per-block 24-bit value: type = bits 0–10, hitpoints = bits 11–17,
- * active = bit 18, orientation = bits 19–23.
+ * <p>Record {@code dataType}: 1 = full block array, 2 = empty, 3 = SINGLE
+ * ({@code int} block value filling the segment), 4 = BITMAP (palette + packed
+ * indices), 5 = SINGLE_SIDE_EDGE (planet-only, skipped).
+ *
+ * <p>Full block array payload:
+ * <ul>
+ * <li><b>v6</b>: {@code int zipSize; zlib[zipSize]} inflating to 32768×3
+ * little-endian bytes; type 0–10, hp 11–17, active 18, orientation 19–23.</li>
+ * <li><b>v7</b>: {@code int} (StarMade writes a meaningless value here; the
+ * real length is the index-table size − 26), then an LZ4 block decompressing
+ * to 32768 little-endian ints; type 0–12, hp 13–19, active 20, orientation
+ * 21–25, extra 26–31.</li>
+ * </ul>
+ * Both versions are read; {@link #writeFiles} writes v7 unless it is replacing
+ * a v6 blueprint, which it keeps at v6 so older game builds can still load it.
  */
 public final class Smd3Logic {
 
-    /** Container/serialization version this reader understands. */
-    public static final int VERSION = 6;
+    /** Current StarMade segment serialization version (written by default). */
+    public static final int VERSION = 7;
+    /** Previous version (3-byte blocks, zlib); still read and, for v6 blueprints, written. */
+    public static final int VERSION_6 = 6;
 
     static final int REGION_DIM = 16;
     static final int SLOT_COUNT = REGION_DIM * REGION_DIM * REGION_DIM;   // 4096
@@ -76,10 +89,17 @@ public final class Smd3Logic {
     static final int SEG_DIM = Smd3Segment.DIM;                          // 32
     static final int BLOCKS_PER_SEGMENT = SEG_DIM * SEG_DIM * SEG_DIM;   // 32768
     static final int BYTES_PER_BLOCK = 3;
-    static final int INFLATED_SIZE = BLOCKS_PER_SEGMENT * BYTES_PER_BLOCK; // 98304
+    static final int INFLATED_SIZE = BLOCKS_PER_SEGMENT * BYTES_PER_BLOCK; // 98304 (v6)
+    static final int V7_SIZE = BLOCKS_PER_SEGMENT * Integer.BYTES;        // 131072 (v7)
+    static final int EMPTY_NO_SLOT = 0xFFFF;
 
     static final int DATA_TYPE_INT_ARRAY = 1;
     static final int DATA_TYPE_EMPTY = 2;
+    static final int DATA_TYPE_SINGLE = 3;
+    static final int DATA_TYPE_BITMAP = 4;
+
+    // Pure-Java LZ4 (bounds-checked; these files are user-supplied).
+    private static final LZ4Factory LZ4 = LZ4Factory.safeInstance();
 
     private Smd3Logic() {
     }
@@ -142,9 +162,9 @@ public final class Smd3Logic {
         }
         final ByteBuffer buf = ByteBuffer.wrap(file); // big-endian by default
         final int version = buf.get() & 0xFF;
-        if (version != VERSION) {
+        if (version != VERSION && version != VERSION_6) {
             throw new IOException("Unsupported .smd3 container version " + version
-                    + " (expected " + VERSION + ")");
+                    + " (expected " + VERSION_6 + " or " + VERSION + ")");
         }
         buf.position(Integer.BYTES); // skip the 3 padding bytes after the version byte
 
@@ -159,11 +179,11 @@ public final class Smd3Logic {
         final Inflater inflater = new Inflater();
         try {
             for (int i = 0; i < SLOT_COUNT; i++) {
-                if (offsetBiased[i] == 0 || size[i] == 0) {
+                if (offsetBiased[i] == 0 || offsetBiased[i] == EMPTY_NO_SLOT || size[i] == 0) {
                     continue; // absent or empty
                 }
                 final int sectorPos = HEADER_SIZE + (offsetBiased[i] - 1) * SECTOR_SIZE;
-                final Smd3Segment seg = readRecord(file, sectorPos, inflater);
+                final Smd3Segment seg = readRecord(file, sectorPos, size[i], inflater);
                 if (seg != null) {
                     segments.add(seg);
                 }
@@ -183,6 +203,7 @@ public final class Smd3Logic {
      */
     public static void writeFiles(SparseMatrix<Block> grid, File dataDir, String baseName) throws IOException {
         final File[] existing = dataDir.listFiles();
+        final int version = existingVersion(existing, baseName);
         if (existing != null) {
             for (final File f : existing) {
                 if (f.getName().startsWith(baseName)
@@ -199,9 +220,29 @@ public final class Smd3Logic {
             final Point3i f = e.getKey();
             final File out = new File(dataDir, baseName + "." + f.x + "." + f.y + "." + f.z + ".smd3");
             try (OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
-                writeRegionFile(e.getValue(), os);
+                writeRegionFile(e.getValue(), os, version);
             }
         }
+    }
+
+    /**
+     * The version to save as: {@link #VERSION_6} if the {@code .smd3} files being
+     * replaced are v6 (keeps old blueprints loadable by older game builds),
+     * otherwise {@link #VERSION}.
+     */
+    static int existingVersion(File[] files, String baseName) {
+        if (files != null) {
+            for (final File f : files) {
+                if (f.getName().startsWith(baseName) && f.getName().endsWith(".smd3")) {
+                    try (InputStream in = new java.io.FileInputStream(f)) {
+                        return in.read() == VERSION_6 ? VERSION_6 : VERSION;
+                    } catch (final IOException e) {
+                        return VERSION;
+                    }
+                }
+            }
+        }
+        return VERSION;
     }
 
     /** Groups the grid's blocks into 32³ segments keyed by segment origin. */
@@ -223,8 +264,16 @@ public final class Smd3Logic {
         return segments;
     }
 
-    /** Writes one region file (up to 4096 segments sharing a region index). */
+    /** Writes one region file at the current {@link #VERSION}. */
     public static void writeRegionFile(List<Smd3Segment> segments, OutputStream os) throws IOException {
+        writeRegionFile(segments, os, VERSION);
+    }
+
+    /** Writes one region file (up to 4096 segments sharing a region index) as v6 or v7. */
+    public static void writeRegionFile(List<Smd3Segment> segments, OutputStream os, int version) throws IOException {
+        if (version != VERSION && version != VERSION_6) {
+            throw new IOException("Cannot write .smd3 version " + version);
+        }
         if (segments.size() > SLOT_COUNT) {
             throw new IOException("too many segments for one .smd3 region: " + segments.size());
         }
@@ -232,15 +281,19 @@ public final class Smd3Logic {
         final int[] slotSize = new int[SLOT_COUNT];
         final List<byte[]> records = new ArrayList<>();
         for (final Smd3Segment seg : segments) {
-            final byte[] record = buildRecord(seg);
+            final byte[] record = buildRecord(seg, version);
             final int slot = localSlotIndex(seg.x, seg.y, seg.z);
             slotOffset[slot] = records.size() + 1; // sector index + OFFSET_SHIFT
             slotSize[slot] = record.length;        // 26 + zipSize
+            if (record.length > SECTOR_SIZE) {
+                throw new IOException("segment at " + seg.x + "," + seg.y + "," + seg.z
+                        + " does not fit a " + SECTOR_SIZE + "-byte sector: " + record.length);
+            }
             records.add(record);
         }
 
         final ByteBuffer header = ByteBuffer.allocate(HEADER_SIZE);
-        header.put((byte) VERSION); // then 3 padding bytes (already zero)
+        header.put((byte) version); // then 3 padding bytes (already zero)
         header.position(Integer.BYTES);
         for (int i = 0; i < SLOT_COUNT; i++) {
             header.putShort((short) slotOffset[i]);
@@ -256,28 +309,74 @@ public final class Smd3Logic {
         }
     }
 
-    private static byte[] buildRecord(Smd3Segment seg) throws IOException {
-        final byte[] raw = new byte[INFLATED_SIZE];
+    private static byte[] buildRecord(Smd3Segment seg, int version) throws IOException {
         final Block[][][] b = seg.getBlocks();
+        final ByteBuffer raw = ByteBuffer.allocate(version == VERSION ? V7_SIZE : INFLATED_SIZE)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN);
         for (int index = 0; index < BLOCKS_PER_SEGMENT; index++) {
             final Block blk = b[index & 0x1F][(index >> 5) & 0x1F][(index >> 10) & 0x1F];
-            int v = 0;
-            if (blk != null && blk.getBlockID() > 0) {
-                int hp = blk.getHitPoints();
-                if (hp < 0) {
-                    hp = 0;
-                } else if (hp > 0x7F) {
-                    hp = 0x7F;
-                }
-                v = (blk.getBlockID() & 0x7FF) | ((hp & 0x7F) << 11)
-                        | ((blk.isActive() ? 1 : 0) << 18) | ((blk.getOrientation() & 0x1F) << 19);
+            final int v = blk == null ? 0 : encode(blk, version);
+            if (version == VERSION) {
+                raw.putInt(v);
+            } else {
+                raw.put((byte) v).put((byte) (v >> 8)).put((byte) (v >> 16));
             }
-            final int di = index * BYTES_PER_BLOCK;
-            raw[di] = (byte) v;
-            raw[di + 1] = (byte) (v >> 8);
-            raw[di + 2] = (byte) (v >> 16);
         }
+        final byte[] zip = version == VERSION ? LZ4.fastCompressor().compress(raw.array()) : deflate(raw.array());
 
+        final ByteBuffer rec = ByteBuffer.allocate(RECORD_HEADER_SIZE + zip.length);
+        rec.put((byte) version);
+        rec.putLong(seg.timestamp);
+        rec.putInt(seg.x);
+        rec.putInt(seg.y);
+        rec.putInt(seg.z);
+        rec.put((byte) DATA_TYPE_INT_ARRAY);
+        rec.putInt(zip.length);
+        rec.put(zip);
+        return rec.array();
+    }
+
+    /** Packs a block into the per-version bit layout (0 for air). */
+    static int encode(Block blk, int version) throws IOException {
+        final int id = blk.getBlockID() & 0xFFFF;
+        if (id == 0) {
+            return 0;
+        }
+        final int hp = Math.max(0, Math.min(0x7F, blk.getHitPoints()));
+        final int active = blk.isActive() ? 1 : 0;
+        final int orient = blk.getOrientation() & 0x1F;
+        if (version == VERSION) {
+            if (id > 0x1FFF) {
+                throw new IOException("block id " + id + " exceeds the 13-bit v7 range");
+            }
+            return id | hp << 13 | active << 20 | orient << 21 | (blk.getExtra() & 0x3F) << 26;
+        }
+        if (id > 0x7FF) {
+            throw new IOException("block id " + id + " does not fit the 11-bit v6 format; "
+                    + "save as a new blueprint to write v7");
+        }
+        return id | hp << 11 | active << 18 | orient << 19;
+    }
+
+    /** Unpacks a per-version block value; {@code null} for air. */
+    static Block decode(int v, int version) {
+        final Block b = new Block();
+        if (version >= VERSION) {
+            b.setBlockID((short) (v & 0x1FFF));
+            b.setHitPoints((short) ((v >>> 13) & 0x7F));
+            b.setActive(((v >>> 20) & 1) == 1);
+            b.setOrientation((short) ((v >>> 21) & 0x1F));
+            b.setExtra((byte) ((v >>> 26) & 0x3F));
+        } else {
+            b.setBlockID((short) (v & 0x7FF));
+            b.setHitPoints((short) ((v >>> 11) & 0x7F));
+            b.setActive(((v >>> 18) & 1) == 1);
+            b.setOrientation((short) ((v >>> 19) & 0x1F));
+        }
+        return b.getBlockID() > 0 ? b : null;
+    }
+
+    private static byte[] deflate(byte[] raw) {
         final Deflater deflater = new Deflater();
         deflater.setInput(raw);
         deflater.finish();
@@ -287,18 +386,7 @@ public final class Smd3Logic {
             zos.write(tmp, 0, deflater.deflate(tmp));
         }
         deflater.end();
-        final byte[] zip = zos.toByteArray();
-
-        final ByteBuffer rec = ByteBuffer.allocate(RECORD_HEADER_SIZE + zip.length);
-        rec.put((byte) VERSION);
-        rec.putLong(seg.timestamp);
-        rec.putInt(seg.x);
-        rec.putInt(seg.y);
-        rec.putInt(seg.z);
-        rec.put((byte) DATA_TYPE_INT_ARRAY);
-        rec.putInt(zip.length);
-        rec.put(zip);
-        return rec.array();
+        return zos.toByteArray();
     }
 
     /** StarMade's region-file index for a block/segment origin coordinate. */
@@ -314,56 +402,103 @@ public final class Smd3Logic {
         return z * 256 + y * 16 + x;
     }
 
-    private static Smd3Segment readRecord(byte[] file, int pos, Inflater inflater) throws IOException {
+    private static Smd3Segment readRecord(byte[] file, int pos, int size, Inflater inflater) throws IOException {
         if (pos + RECORD_HEADER_SIZE > file.length) {
             throw new IOException(".smd3 record header runs past end of file");
         }
         final ByteBuffer rec = ByteBuffer.wrap(file, pos, RECORD_HEADER_SIZE);
-        rec.get();                       // per-record version (currently 6); migration TODO for < 6
+        int version = rec.get();
         final long timestamp = rec.getLong();
         final int x = rec.getInt();
         final int y = rec.getInt();
         final int z = rec.getInt();
         final int dataType = rec.get() & 0xFF;
-        final int zipSize = rec.getInt();
+        final int sizeField = rec.getInt();
 
         final Block[][][] blocks = new Block[SEG_DIM][SEG_DIM][SEG_DIM];
-        if (dataType == DATA_TYPE_EMPTY) {
-            return new Smd3Segment(x, y, z, timestamp, blocks);
+        final Smd3Segment seg = new Smd3Segment(x, y, z, timestamp, blocks);
+        final int[] values = new int[BLOCKS_PER_SEGMENT];
+        final int payload = pos + RECORD_HEADER_SIZE;
+        switch (dataType) {
+            case DATA_TYPE_EMPTY:
+                return seg;
+            // SINGLE/BITMAP payloads start right after dataType and StarMade always
+            // interprets their values with the 4-byte (v7) layout.
+            case DATA_TYPE_SINGLE:
+                java.util.Arrays.fill(values, ByteBuffer.wrap(file, pos + RECORD_HEADER_SIZE - 4, 4).getInt());
+                version = VERSION;
+                break;
+            case DATA_TYPE_BITMAP:
+                readBitmap(file, pos + RECORD_HEADER_SIZE - 4, values);
+                version = VERSION;
+                break;
+            case DATA_TYPE_INT_ARRAY:
+                if (version >= VERSION) {
+                    final int end = Math.min(file.length, pos + Math.max(size, RECORD_HEADER_SIZE));
+                    final byte[] raw = new byte[V7_SIZE];
+                    try {
+                        final int n = LZ4.safeDecompressor().decompress(file, payload, end - payload, raw, 0, V7_SIZE);
+                        if (n != V7_SIZE) {
+                            throw new IOException("v7 segment decompressed to " + n + " bytes, expected " + V7_SIZE);
+                        }
+                    } catch (final RuntimeException e) {
+                        throw new IOException("v7 segment LZ4 decompression failed at " + x + "," + y + "," + z, e);
+                    }
+                    ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(values);
+                } else {
+                    if (payload + sizeField > file.length) {
+                        throw new IOException(".smd3 record payload runs past end of file");
+                    }
+                    final byte[] raw = new byte[INFLATED_SIZE];
+                    inflater.reset();
+                    inflater.setInput(file, payload, sizeField);
+                    try {
+                        final int n = inflater.inflate(raw);
+                        if (n != INFLATED_SIZE) {
+                            throw new IOException("segment inflated to " + n + " bytes, expected " + INFLATED_SIZE);
+                        }
+                    } catch (final DataFormatException e) {
+                        throw new IOException("segment decompression failed", e);
+                    }
+                    for (int i = 0; i < BLOCKS_PER_SEGMENT; i++) {
+                        final int di = i * BYTES_PER_BLOCK;
+                        values[i] = (raw[di] & 0xFF) | ((raw[di + 1] & 0xFF) << 8) | ((raw[di + 2] & 0xFF) << 16);
+                    }
+                }
+                break;
+            default:
+                return null; // SINGLE_SIDE_EDGE (planet plates) and unknown encodings
         }
-        if (dataType != DATA_TYPE_INT_ARRAY) {
-            return null; // legacy per-segment encodings not yet supported
-        }
-        if (pos + RECORD_HEADER_SIZE + zipSize > file.length) {
-            throw new IOException(".smd3 record payload runs past end of file");
-        }
-
-        final byte[] raw = new byte[INFLATED_SIZE];
-        inflater.reset();
-        inflater.setInput(file, pos + RECORD_HEADER_SIZE, zipSize);
-        try {
-            final int n = inflater.inflate(raw);
-            if (n != INFLATED_SIZE) {
-                throw new IOException("segment inflated to " + n + " bytes, expected " + INFLATED_SIZE);
-            }
-        } catch (final DataFormatException e) {
-            throw new IOException("segment decompression failed", e);
-        }
-
         for (int index = 0; index < BLOCKS_PER_SEGMENT; index++) {
-            final int di = index * BYTES_PER_BLOCK;
-            final int v = (raw[di] & 0xFF) | ((raw[di + 1] & 0xFF) << 8) | ((raw[di + 2] & 0xFF) << 16);
-            final int id = v & 0x7FF;
-            if (id <= 0) {
-                continue; // empty / air
-            }
-            final Block b = new Block();
-            b.setBlockID((short) id);
-            b.setHitPoints((short) ((v >> 11) & 0x7F));
-            b.setActive(((v >> 18) & 0x1) == 1);
-            b.setOrientation((short) ((v >> 19) & 0x1F));
-            blocks[index & 0x1F][(index >> 5) & 0x1F][(index >> 10) & 0x1F] = b;
+            blocks[index & 0x1F][(index >> 5) & 0x1F][(index >> 10) & 0x1F] = decode(values[index], version);
         }
-        return new Smd3Segment(x, y, z, timestamp, blocks);
+        return seg;
+    }
+
+    /** StarMade's SegmentDataBitMap: int shift; int n; int[n] palette; int[32768 >> shift] packed indices. */
+    private static void readBitmap(byte[] file, int pos, int[] out) throws IOException {
+        try {
+            final ByteBuffer in = ByteBuffer.wrap(file, pos, file.length - pos);
+            final int shift = in.getInt();
+            if (shift < 0 || shift > 5) {
+                throw new IOException("bad bitmap shift " + shift);
+            }
+            final int[] palette = new int[in.getInt()];
+            for (int i = 0; i < palette.length; i++) {
+                palette[i] = in.getInt();
+            }
+            final int[] bits = new int[BLOCKS_PER_SEGMENT >> shift];
+            for (int i = 0; i < bits.length; i++) {
+                bits[i] = in.getInt();
+            }
+            final int mask = (int) ((1L << (32 >> shift)) - 1);
+            final int indexMask = (1 << shift) - 1;
+            final int inv = 5 - shift;
+            for (int i = 0; i < BLOCKS_PER_SEGMENT; i++) {
+                out[i] = palette[(bits[i >> shift] >>> ((i & indexMask) << inv)) & mask];
+            }
+        } catch (final RuntimeException e) {
+            throw new IOException("malformed bitmap segment", e);
+        }
     }
 }

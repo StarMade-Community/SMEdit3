@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.Deflater;
 
+import net.jpountz.lz4.LZ4Factory;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -209,6 +211,137 @@ class Smd3LogicTest {
         assertTrue(total > 10, "expected a real ship, got " + total + " blocks");
     }
 
+    // ---- version 7 (4-byte blocks, LZ4) and compact encodings ----
+
+    @Test
+    void decodesV7FourByteBlocks() throws IOException {
+        ByteBuffer raw = ByteBuffer.allocate(Smd3Logic.V7_SIZE).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        raw.putInt(0, 1 | 50 << 13);                                    // (0,0,0) id 1 hp 50
+        raw.putInt(4, 8191 | 127 << 13 | 1 << 20 | 31 << 21 | 63 << 26); // (1,0,0) all fields maxed
+        raw.putInt(32 * 4, 1962 | 9 << 26);                             // (0,1,0) new id, extra 9
+        byte[] lz4 = LZ4Factory.safeInstance().fastCompressor().compress(raw.array());
+        ByteBuffer payload = ByteBuffer.allocate(4 + lz4.length);
+        payload.putInt(22); // StarMade writes a dummy value here
+        payload.put(lz4);
+
+        List<Smd3Segment> segs = Smd3Logic.readSegments(file(7, 0, 0, 0, 1, payload.array()));
+        Smd3Segment s = segs.get(0);
+        assertEquals(3, s.blockCount());
+        assertBlock(s.get(0, 0, 0), 1, 50, false, 0);
+        Block max = s.get(1, 0, 0);
+        assertBlock(max, 8191, 127, true, 31);
+        assertEquals(63, max.getExtra());
+        assertEquals(1962, s.get(0, 1, 0).getBlockID());
+        assertEquals(9, s.get(0, 1, 0).getExtra());
+    }
+
+    @Test
+    void decodesSingleAndBitmapSegments() throws IOException {
+        // SINGLE: every block is the same value.
+        Smd3Segment single = Smd3Logic.readSegments(file(7, 0, 0, 0, Smd3Logic.DATA_TYPE_SINGLE,
+                ByteBuffer.allocate(4).putInt(5 | 100 << 13).array())).get(0);
+        assertEquals(32 * 32 * 32, single.blockCount());
+        assertBlock(single.get(31, 31, 31), 5, 100, false, 0);
+
+        // BITMAP, shift 5 => 1 bit per block: palette {air, id 7}; only block 1 set.
+        int[] bits = new int[32768 >> 5];
+        bits[0] = 1 << 1;
+        ByteBuffer bm = ByteBuffer.allocate(8 + 8 + bits.length * 4);
+        bm.putInt(5).putInt(2).putInt(0).putInt(7 | 10 << 13);
+        for (int b : bits) {
+            bm.putInt(b);
+        }
+        Smd3Segment bitmap = Smd3Logic.readSegments(file(7, 0, 0, 0, Smd3Logic.DATA_TYPE_BITMAP, bm.array())).get(0);
+        assertEquals(1, bitmap.blockCount());
+        assertBlock(bitmap.get(1, 0, 0), 7, 10, false, 0);
+    }
+
+    @Test
+    void skipsEmptyNoSlotEntries() throws IOException {
+        byte[] f = new byte[Smd3Logic.HEADER_SIZE];
+        f[0] = 7;
+        ByteBuffer.wrap(f).putShort(Integer.BYTES, (short) -1); // offset -1, size 0
+        assertTrue(Smd3Logic.readSegments(f).isEmpty());
+    }
+
+    @Test
+    void roundTripsBothVersions() throws IOException {
+        SparseMatrix<Block> grid = new SparseMatrix<>();
+        grid.set(0, 0, 0, block(1, 25, false, 0));
+        grid.set(40, 3, 2, block(1962, 100, true, 23));
+        grid.get(40, 3, 2).setExtra((byte) 5);
+        for (int v : new int[] {Smd3Logic.VERSION_6, Smd3Logic.VERSION}) {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            Smd3Logic.writeRegionFile(Smd3Logic.segmentsFromGrid(grid), baos, v);
+            byte[] bytes = baos.toByteArray();
+            assertEquals(v, bytes[0], "container version");
+            SparseMatrix<Block> rt = ShipLogic.getBlocks(Map.of(new Point3i(0, 0, 0),
+                    Smd3Logic.toData(Smd3Logic.readSegments(bytes))));
+            assertBlock(rt.get(0, 0, 0), 1, 25, false, 0);
+            assertBlock(rt.get(40, 3, 2), 1962, 100, true, 23);
+            assertEquals(v == Smd3Logic.VERSION ? 5 : 0, rt.get(40, 3, 2).getExtra());
+        }
+    }
+
+    @Test
+    void v6RejectsIdsBeyondElevenBits() {
+        SparseMatrix<Block> grid = new SparseMatrix<>();
+        grid.set(0, 0, 0, block(2048, 1, false, 0));
+        assertThrows(IOException.class, () -> Smd3Logic.writeRegionFile(
+                Smd3Logic.segmentsFromGrid(grid), new ByteArrayOutputStream(), Smd3Logic.VERSION_6));
+    }
+
+    @Test
+    void savingOverV6BlueprintKeepsV6AndNewBlueprintsGetV7(@TempDir Path tmp) throws IOException {
+        SparseMatrix<Block> grid = new SparseMatrix<>();
+        grid.set(1, 1, 1, block(3, 60, false, 4));
+        File dir = tmp.toFile();
+
+        Smd3Logic.writeFiles(grid, dir, "Ship");
+        assertEquals(Smd3Logic.VERSION, firstByte(new File(dir, "Ship.0.0.0.smd3")), "new -> v7");
+
+        java.nio.file.Files.write(new File(dir, "Ship.0.0.0.smd3").toPath(),
+                singleSegmentSmd3(0, 0, 0, new int[][] {{0, 0, 0, 5, 1, 0, 0}}));
+        Smd3Logic.writeFiles(grid, dir, "Ship");
+        assertEquals(Smd3Logic.VERSION_6, firstByte(new File(dir, "Ship.0.0.0.smd3")), "v6 stays v6");
+    }
+
+    @Test
+    void readsRealV7BvrFixture() throws IOException {
+        File bp = BlueprintFixtures.blueprint("Isanth Type-BVR-10-SG");
+        assumeTrue(bp != null, "BVR fixture not present; skipping");
+        Map<Point3i, Data> data = DataLogic.readFiles(new File(bp, "DATA"), bp.getName(), new NoopCallback());
+        SparseMatrix<Block> grid = ShipLogic.getBlocks(data);
+        assertTrue(grid.size() > 100, "expected a real ship, got " + grid.size());
+        boolean core = false;
+        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+            Block b = grid.get(it.next());
+            assertTrue(b.getBlockID() > 0 && b.getBlockID() <= 8191);
+            core |= b.getBlockID() == 1;
+        }
+        assertTrue(core, "ship core present");
+    }
+
+    private static int firstByte(File f) throws IOException {
+        try (InputStream in = new FileInputStream(f)) {
+            return in.read();
+        }
+    }
+
+    /** One-segment region file: record header + {@code payload} (starting at the 4-byte size field). */
+    private static byte[] file(int version, int x, int y, int z, int dataType, byte[] payload) {
+        ByteBuffer rec = ByteBuffer.allocate(22 + payload.length);
+        rec.put((byte) version).putLong(0L).putInt(x).putInt(y).putInt(z).put((byte) dataType).put(payload);
+        byte[] r = rec.array();
+        byte[] f = new byte[Smd3Logic.HEADER_SIZE + r.length];
+        ByteBuffer fb = ByteBuffer.wrap(f);
+        fb.put((byte) version);
+        fb.position(Integer.BYTES + localIndex(x, y, z) * 4);
+        fb.putShort((short) 1).putShort((short) r.length);
+        System.arraycopy(r, 0, f, Smd3Logic.HEADER_SIZE, r.length);
+        return f;
+    }
+
     // ---- synthetic .smd3 builder ----
 
     private static byte[] singleSegmentSmd3(int segX, int segY, int segZ, int[][] blocks) {
@@ -234,7 +367,7 @@ class Smd3LogicTest {
         byte[] zip = zos.toByteArray();
 
         ByteBuffer rec = ByteBuffer.allocate(Smd3Logic.RECORD_HEADER_SIZE + zip.length);
-        rec.put((byte) Smd3Logic.VERSION);
+        rec.put((byte) Smd3Logic.VERSION_6);
         rec.putLong(0L);              // timestamp
         rec.putInt(segX);
         rec.putInt(segY);
@@ -246,7 +379,7 @@ class Smd3LogicTest {
 
         byte[] file = new byte[Smd3Logic.HEADER_SIZE + record.length];
         ByteBuffer fb = ByteBuffer.wrap(file);
-        fb.put((byte) Smd3Logic.VERSION); // container version
+        fb.put((byte) Smd3Logic.VERSION_6); // container version
         fb.position(Integer.BYTES);        // skip padding to the index table
         int slot = localIndex(segX, segY, segZ);
         fb.position(Integer.BYTES + slot * 4);

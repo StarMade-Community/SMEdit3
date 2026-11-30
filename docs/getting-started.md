@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Java 21** or newer (a JDK, not just a JRE).
+- **Java 25** or newer (a JDK, not just a JRE).
 - A **StarMade installation** — SMEdit reads block definitions and native
   libraries from it, and reads/writes blueprints there.
 - 4 GB RAM recommended.

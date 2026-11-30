@@ -145,6 +145,19 @@ public class TagLogic {
                 value = new Point3b((byte) dis.read(),
                         (byte) dis.read(), (byte) dis.read());
                 break;
+            case VECTOR4f:
+            case MATRIX4f:
+            case MATRIX3f: {
+                float[] f = new float[floatCount(type)];
+                for (int k = 0; k < f.length; k++) {
+                    f[k] = dis.readFloat();
+                }
+                value = f;
+                break;
+            }
+            case NOTHING:
+                value = null;
+                break;
             case LIST: {
                 DebugLogic.debug("Reading list");
                 byte st = dis.readByte();
@@ -167,17 +180,10 @@ public class TagLogic {
                 TagType nextType;
                 do {
                     byte nt = dis.readByte();
-                    if ((nt & 0xff) == 0xf3) // HACK
-                    {
-                        dis.skip(23);
-                        nt = dis.readByte();
-                    } else if ((nt & 0xff) == 0xff) // HACK
-                    {
-                        dis.skip(2);
-                        nt = dis.readByte();
-                    }
+                    // StarMade writes -ordinal for a member without a name.
+                    final boolean named = nt >= 0;
                     try {
-                        nextType = TagType.values()[nt];
+                        nextType = TagType.values()[Math.abs(nt)];
                     } catch (ArrayIndexOutOfBoundsException e) {
                         byte[] buf = new byte[128];
                         buf[0] = nt;
@@ -187,7 +193,7 @@ public class TagLogic {
                     }
                     String name = null;
                     String msg = "Reading member #" + (inbuf.size() + 1);
-                    if (nextType != TagType.FINISH) {
+                    if (nextType != TagType.FINISH && named) {
                         name = dis.readUTF();
                         msg += " " + name;
                     }
@@ -302,6 +308,15 @@ public class TagLogic {
                 dos.write(((Tuple3b) tag.getValue()).y);
                 dos.write(((Tuple3b) tag.getValue()).z);
                 return;
+            case VECTOR4f:
+            case MATRIX4f:
+            case MATRIX3f:
+                for (float f : (float[]) tag.getValue()) {
+                    dos.writeFloat(f);
+                }
+                return;
+            case NOTHING:
+                return;
             case LIST: {
                 Tag[] val = (Tag[]) tag.getValue();
                 if (val.length > 0) {
@@ -323,8 +338,9 @@ public class TagLogic {
             case STRUCT: {
                 Tag[] tagbuf = (Tag[]) tag.getValue();
                 for (Tag t : tagbuf) {
-                    dos.writeByte(t.getType().ordinal());
-                    if (t.getType() != TagType.FINISH) {
+                    final boolean named = t.getName() != null;
+                    dos.writeByte(named ? t.getType().ordinal() : -t.getType().ordinal());
+                    if (t.getType() != TagType.FINISH && named) {
                         dos.writeUTF(t.getName());
                     }
                     writeValue(t, dos);
@@ -445,9 +461,22 @@ public class TagLogic {
                     throw new IllegalArgumentException();
                 }
                 break;
+            case VECTOR4f:
+            case MATRIX4f:
+            case MATRIX3f:
+                if (!(value instanceof float[]) || ((float[]) value).length != floatCount(tag.getType())) {
+                    throw new IllegalArgumentException();
+                }
+                break;
+            case NOTHING:
+                break;
             default:
                 throw new IllegalArgumentException();
         }
         tag.setValue(value);
+    }
+
+    private static int floatCount(TagType type) {
+        return type == TagType.VECTOR4f ? 4 : type == TagType.MATRIX3f ? 9 : 16;
     }
 }

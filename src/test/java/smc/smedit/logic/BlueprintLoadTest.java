@@ -44,6 +44,18 @@ class BlueprintLoadTest {
         assertTrue(grid.size() > 10, "expected a real ship, got " + grid.size() + " blocks");
     }
 
+    @Test
+    void opensV7BlueprintWithMetadata() throws Exception {
+        File bvr = smc.smedit.BlueprintFixtures.blueprint("Isanth Type-BVR-10-SG");
+        assumeTrue(bvr != null, "BVR fixture not present; skipping");
+
+        Blueprint bp = BlueprintLogic.readBlueprint(bvr, new NoopCallback());
+        assertTrue(ShipLogic.getBlocks(bp.getData()).size() > 100);
+        org.junit.jupiter.api.Assertions.assertNotNull(bp.getHeader(), "header.smbph parsed");
+        org.junit.jupiter.api.Assertions.assertNotNull(bp.getLogic(), "logic.smbpl parsed");
+        org.junit.jupiter.api.Assertions.assertNotNull(bp.getMeta(), "meta.smbpm parsed");
+    }
+
     private static final class NoopCallback implements IPluginCallback {
         @Override public void setStatus(String status) { }
         @Override public void startTask(int size) { }

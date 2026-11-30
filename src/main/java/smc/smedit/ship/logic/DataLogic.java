@@ -62,7 +62,7 @@ public class DataLogic {
             return data;
         }
 
-        // Prefer the modern .smd3 (32³, serialization v6) format; fall back to
+        // Prefer .smd3 (32³, serialization v6 or v7); fall back to
         // the legacy .smd2 (16³) format for older blueprints.
         List<File> smd3 = collectDataFiles(all, ".smd3", prefix);
         if (!smd3.isEmpty()) {

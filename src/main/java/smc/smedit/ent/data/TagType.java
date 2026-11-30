@@ -34,4 +34,8 @@ public enum TagType {
     LIST, // Af_m
     STRUCT, // Af_n
     SERIALIZABLE, // Af_o
+    VECTOR4f,     // float[4]
+    MATRIX4f,     // float[16], row-major m00..m33
+    NOTHING,      // no payload
+    MATRIX3f,     // float[9], row-major m00..m22
 }

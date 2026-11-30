@@ -5,7 +5,7 @@
 > [STARMADE_COMPATIBILITY.md](STARMADE_COMPATIBILITY.md).
 >
 > **Progress:** Phases 0, 2, 3, and 4 of the roadmap (§8) are done — the editor
-> builds and runs on Java 21, opens **and saves** the modern `.smd3` format, the
+> builds and runs on Java 25, opens **and saves** the modern `.smd3` format, the
 > in-tree plugins are wired into the menus, block colors are sampled from the
 > game's textures, and there is a JUnit suite + CI. The main deferred item is the
 > `smc.smedit.vecmath` trim (Phase 1), kept as-is for now because it is pure
@@ -16,7 +16,7 @@ blueprints (ships, stations, planets). It reads/writes StarMade's on-disk
 blueprint folders and provides a 3D voxel editor plus a plugin-driven set of
 transforms (smooth, hull, fill, import/export, etc.).
 
-- **~94,000 LOC across 464 Java files**, single Gradle module, Java 21 toolchain.
+- **~94,000 LOC across 464 Java files**, single Gradle module, Java 25 toolchain.
 - All source under `src/main/java/smc/smedit/` — packages `smc.smedit`,
   `smc.smedit.util`, `smc.smedit.vecmath`, `smc.smedit.log`. Renamed from the
   legacy `jo.*` namespace in **Phase 0** (see §8).
@@ -107,6 +107,13 @@ rebuilds its LWJGL natives for Java 9+, whereas the stock LWJGL 2.x natives
 `SUNWprivate_1.1` symbol and fail to load on Java 21. So the editor's GL
 renderer always matches the game's, and no natives are vendored.
 
+> ⚠️ **StarMade master (2026-11) moved to LWJGL 3.3.6** and no longer ships
+> LWJGL 2 natives in `native/<os>`. Against a current install the GL renderer
+> can't load its natives and SMEdit falls back to the software renderer. The fix
+> is the LWJGL 3 migration (bundle LWJGL 3 natives from Maven, replace
+> `Display.setParent` with `lwjgl3-awt`'s `AWTGLCanvas`, and route input through
+> AWT instead of `Mouse`/`Keyboard`).
+
 **Discrete-GPU offload:** on Linux hybrid-graphics ("Optimus") systems the
 editor re-execs itself onto the dedicated GPU at startup
 ([GpuOffload.java](../src/main/java/smc/smedit/util/GpuOffload.java)) — NVIDIA
@@ -169,7 +176,7 @@ drives an auto-generated Swing dialog).
 1. ✅ **RESOLVED (Phase 0) — entry point.** `mainClass`/manifest now point at the
    real `smc.smedit.SMEdit` (renamed from `jo.sm.edit.SMEdit`); the remote
    `jo_sm.jar`/`Boot` download was removed and `RenderFrame` is launched in-tree.
-   `./gradlew run` works on the Java 21 toolchain.
+   `./gradlew run` works on the Java 25 toolchain.
 2. ✅ **RESOLVED (Phase 0) — `sys_paths` hack + native loading.** The reflective
    `ClassLoader.sys_paths` mutation (threw on Java 9+) was removed from
    [StarMadeLogic.java](../src/main/java/smc/smedit/logic/StarMadeLogic.java);
@@ -208,9 +215,9 @@ drives an auto-generated Swing dialog).
    `ent.cmd` CLI tools bundled into the GUI jar, ~294 commented-out statements.
 9. ✅ **RESOLVED (Phase 0) — LWJGL dependency.** The vendored LWJGL 2.9.1 SDK
    (`jo_sm/lwjgl-2.9.1/`) was deleted; the Java classes now come from **LWJGL
-   2.9.3** on Maven Central (matching StarMade), natives from the install. An
-   LWJGL 3 migration remains an optional future improvement, no longer a
-   Java-21 blocker.
+   2.9.3** on Maven Central, natives from the install. **Reopened 2026-11:**
+   StarMade master is now LWJGL 3 and no longer ships LWJGL 2 natives, so the
+   LWJGL 3 migration is needed for the GL renderer on current installs.
 10. **Pervasive legacy provenance** — 207 files carry a misspelled
     `@Auther Jo Jaquinta`; scattered deprecated APIs (`new Integer/Double`,
     `Class.newInstance`, `java.util.Date`). Cosmetic, but signals a tree that
@@ -248,7 +255,7 @@ stays green while local runs exercise the full path.
 
 ## 7. Build & run
 
-- `build.gradle`: `java` + `application` plugins, Java 21 toolchain, group
+- `build.gradle`: `java` + `application` plugins, Java 25 toolchain, group
   `smc.smedit`, version `3.0.0`. **Dependencies** = `org.lwjgl.lwjgl:lwjgl:2.9.3`
   + `:lwjgl_util:2.9.3` from Maven Central (Java classes only; the LWJGL natives
   are loaded at runtime from the StarMade install — see §3), `com.formdev:flatlaf`
@@ -256,7 +263,7 @@ stays green while local runs exercise the full path.
   plugin/factory data files (`**/*.xml`, `**/*.dae`) that live under
   `src/main/java` so they resolve as classpath resources at runtime.
 - `mainClass` / manifest → `smc.smedit.SMEdit` (the real entry class after the
-  Phase-0 rename). `./gradlew run` launches the editor on the Java 21 toolchain.
+  Phase-0 rename). `./gradlew run` launches the editor on the Java 25 toolchain.
 - Build/run needs a JDK 21 (there may be no `java` on `PATH`; e.g. IntelliJ's
   managed `~/.jdks/temurin-21.*` — set `JAVA_HOME`).
 - Some runtime resources (the default `Omen-Navy-Class` blueprint, texture
@@ -279,7 +286,7 @@ working build.
   via `org.lwjgl.librarypath`.
 - ✅ LWJGL 2.9.1 → 2.9.3 (Maven) and **OpenGL is now the default renderer** (with
   software fallback), rendering on the **discrete GPU** on Linux hybrid systems
-  (`GpuOffload`). `./gradlew run` works on the Java 21 toolchain.
+  (`GpuOffload`). `./gradlew run` works on the Java 25 toolchain.
 - ✅ StarMade-dir discovery: removed the recursive `$HOME` scan (saved → cwd →
   common locations → folder picker), relaxed validation to `StarMade.jar` only,
   and added a **Browse…** button + folder chooser for manual selection.

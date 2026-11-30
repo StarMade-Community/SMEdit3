@@ -7,6 +7,31 @@
 > Line citations of the form `File.java:NN` under `src/main/java/` are SMEdit;
 > citations prefixed `SM:` are the StarMade source that was compared against.
 
+## Update 2026-11 (StarMade master sync)
+
+- **Segment serializer v7** (`SegmentData4Byte`): blocks are now 4-byte ints —
+  type 0–12 (13 bits, ≤8191), hp 13–19, active 20, orientation 21–25, **extra
+  26–31** (ore-resource index, moved out of orientation on 2026-08-20). The
+  segment payload is an **LZ4 block** of 32768 little-endian ints; the `int`
+  before it is a dummy value (StarMade writes 22), so the real length comes from
+  the index table. The index table can also hold offset **-1 ("empty, no slot")**.
+  Compact record types 3 = SINGLE and 4 = BITMAP use the v7 layout.
+  `Smd3Logic` reads v6 and v7 (plus SINGLE/BITMAP) and writes v7 — or v6 when it
+  overwrites a v6 blueprint, so older game builds can still open it. `.smd2`
+  stays read-only. Fixture: `Isanth Type-BVR-10-SG` (v7) in `default-blueprints.zip`.
+- `header.smbph` (v5), `meta.smbpm` (v5) and `logic.smbpl` (v0) are unchanged.
+- **Tags** (`.ent`, meta): `VECTOR4f`, `MATRIX4f`, `NOTHING`, `MATRIX3f` are now
+  read/written, and unnamed struct members (type byte = −ordinal, no name) are
+  handled instead of the old byte-skipping hacks.
+- **Block table**: `block_types.properties` refreshed (ids up to 1962) and
+  `Blocks` regenerated.
+- **Templates** (`.smtpl`, `CopyArea` now v8 with stencils): SMEdit has no
+  template support yet.
+- **LWJGL**: StarMade is now LWJGL 3 and no longer ships LWJGL 2 natives; see
+  ARCHITECTURE.md.
+
+The sections below are the original 2026-07 analysis.
+
 ## TL;DR
 
 SMEdit can still read a modern blueprint's **block placement and block IDs**
