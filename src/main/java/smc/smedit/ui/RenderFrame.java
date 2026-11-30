@@ -68,15 +68,12 @@ import smc.smedit.ui.act.edit.RedoActionButton;
 import smc.smedit.ui.act.edit.UndoAction;
 import smc.smedit.ui.act.edit.UndoActionButton;
 import smc.smedit.ui.act.file.OpenExistingAction;
-import smc.smedit.ui.act.file.OpenExistingAction1;
 import smc.smedit.ui.act.file.OpenFileAction;
-import smc.smedit.ui.act.file.OpenFileAction1;
 import smc.smedit.ui.act.file.OpenSceneAction;
 import smc.smedit.ui.act.file.QuitAction;
 import smc.smedit.ui.act.file.SaveSceneAction;
 import smc.smedit.ui.act.file.SaveAsSceneAction;
 import smc.smedit.ui.act.file.SaveAsBlueprintAction;
-import smc.smedit.ui.act.file.SaveAsBlueprintAction1;
 import smc.smedit.ui.act.file.SaveAsFileAction;
 import smc.smedit.ui.act.view.AxisAction;
 import smc.smedit.ui.act.view.CameraModeAction;
@@ -93,8 +90,6 @@ import smc.smedit.ui.tool.ToolController;
 import smc.smedit.ui.tool.ToolRail;
 import smc.smedit.util.GlobalConfiguration;
 import smc.smedit.util.Paths;
-import smc.smedit.util.Resources;
-import smc.smedit.util.SplashScreen;
 
 import java.io.File;
 import java.util.EnumSet;
@@ -118,7 +113,6 @@ import org.kordamp.ikonli.swing.FontIcon;
 public class RenderFrame extends JFrame {
 
     private static final Logger log = Logger.getLogger(RenderFrame.class.getName());
-    private static final String os = System.getProperty("os.name").toLowerCase();
     private static String[] mArgs;
     private static boolean debugLogging = true;
 
@@ -144,18 +138,7 @@ public class RenderFrame extends JFrame {
 
     public static void main(String[] args) {
         preLoad();
-        if (os.contains("windows")) {
-            SplashScreen splash = new SplashScreen(args);
-            if (!splash.error) {
-                startup(args);
-            }
-            splash.close();
-        } else if (os.contains("mac")) {
-            startup(args);
-        } else if (os.contains("linux")) {
-            startup(args);
-
-        }
+        startup(args);
     }
 
     /**
@@ -257,7 +240,6 @@ public class RenderFrame extends JFrame {
     public RenderFrame(String[] args) {
         setTitle(GlobalConfiguration.NAME + " v" + GlobalConfiguration.VERSION);
         mArgs = args;
-        setIconImage(GlobalConfiguration.getImage(Resources.ICON));
         setSize(1024, 768);
         setLocationRelativeTo(getOwner());
 
@@ -628,9 +610,9 @@ public class RenderFrame extends JFrame {
         setOuterToolBar(new JToolBar());
         setInnerToolBar(new JToolBar());
 
-        outerToolBar.add(getDefaultButton(new OpenExistingAction1(this), "Open BP", "open a blueprint", icon(Feather.FOLDER)));
-        outerToolBar.add(getDefaultButton(new OpenFileAction1(this), "Open", "open a file", icon(Feather.FILE)));
-        outerToolBar.add(getDefaultButton(new SaveAsBlueprintAction1(this, false), "Save BP", "Save blueprint", icon(Feather.SAVE)));
+        outerToolBar.add(getDefaultButton(new OpenExistingAction(this), "Open BP", "open a blueprint", icon(Feather.FOLDER)));
+        outerToolBar.add(getDefaultButton(new OpenFileAction(this), "Open", "open a file", icon(Feather.FILE)));
+        outerToolBar.add(getDefaultButton(new SaveAsBlueprintAction(this, false), "Save BP", "Save blueprint", icon(Feather.SAVE)));
         outerToolBar.add(getDefaultButton(new SaveSceneAction(this), "Save", "Save the scene", icon(Feather.DOWNLOAD)));
         outerToolBar.add(getDefaultButton(new Shot(this), "Screenshot", "Screenshots of work", icon(Feather.CAMERA)));
 

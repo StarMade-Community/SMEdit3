@@ -38,7 +38,7 @@ git tag v3.0.1 && git push origin v3.0.1
 - ✅ Java 25 upgrade (matches StarMade master)
 - ✅ Consolidated to standard Gradle structure (single module)
 - ✅ Consolidated library folders into Gradle/Maven dependencies (LWJGL 3.3.6, FlatLaf, JUnit); removed the vendored LWJGL SDK and other dead code
-- ✅ Builds and runs on Java 25 — **OpenGL renderer by default** (software fallback), with automatic discrete-GPU offload on hybrid-graphics laptops
+- ✅ Builds and runs on Java 25 — **Vulkan renderer** (MoltenVK on macOS) with OpenGL and software fallbacks, with automatic discrete-GPU offload on hybrid-graphics laptops
 - ✅ StarMade install auto-discovery + manual folder picker
 - ✅ Reads **and writes** the current `.smd3` blueprint format (32³ / v6) plus v5 header/meta and v0 logic — opens and saves modern blueprints
 - ✅ Preserves a ship's logic/control-element connections on round-trip save

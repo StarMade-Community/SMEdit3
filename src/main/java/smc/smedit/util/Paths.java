@@ -113,10 +113,6 @@ public class Paths {
         return Paths.getPluginsDirectory() + File.separator + "shapeLibrary";
     }
 
-    public static String getPathCache() {
-        return Paths.getSettingsDirectory() + File.separator + "start_path.txt";
-    }
-
     public static String getUnixHome() {
         final String home = System.getProperty("user.home");
         return home == null ? "~" : home;

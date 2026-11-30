@@ -78,7 +78,7 @@ public class DlgError extends JDialog {
         doc.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent ev) {
-                doGoto(BegPanel.DOCUMENTATION);
+                doGoto("https://starmade-community.github.io/SMEdit3/");
             }
         });
         setSize(640, 480);

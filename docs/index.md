@@ -5,8 +5,8 @@ Open a blueprint, view and edit its blocks in 2D/3D, and save it back in the
 current StarMade format.
 
 !!! note "Project status"
-    SMEdit3 is being modernized. It builds and runs on **Java 25** with an OpenGL
-    renderer, reads and writes the current **`.smd3`** blueprint format, and saves
+    SMEdit3 is being modernized. It builds and runs on **Java 25** with a Vulkan
+    renderer (OpenGL fallback), reads and writes the current **`.smd3`** blueprint format, and saves
     modern `header`/`logic`/`meta` metadata. See the
     [reference docs](ARCHITECTURE.md) for architecture and StarMade-format details.
 
@@ -14,7 +14,8 @@ current StarMade format.
 
 - Opens modern StarMade blueprint folders (`.smd3` block data + v5 metadata).
 - Saves blueprints in the current format so StarMade can load them.
-- OpenGL rendering (uses the discrete GPU on hybrid-graphics laptops).
+- Vulkan rendering with an OpenGL fallback (uses the discrete GPU on
+  hybrid-graphics laptops).
 - Seamless 3D-model import: one **Import/3D Model** tool auto-detects OBJ, VRML,
   DAE, and Binvox and voxelizes meshes in-house (no external binvox download),
   with a configurable block-conversion palette.

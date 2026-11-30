@@ -17,30 +17,16 @@
  */
 package smc.smedit.util;
 
-import smc.smedit.log.LogFormatter;
-import smc.smedit.log.SystemConsoleHandler;
-import smc.smedit.log.TextAreaLogHandler;
-
-import java.awt.*;
-import java.io.*;
-import java.net.MalformedURLException;
-import java.net.URL;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
+import java.io.File;
 import java.util.ArrayList;
-import java.util.Properties;
-import java.util.logging.FileHandler;
 import java.util.logging.Level;
-import java.util.logging.LogManager;
 import java.util.logging.Logger;
-
 
 /**
  * Handles the configuration of the main app layout and logic start up
  *
  * @author Robert Barefoot for SMEdit - version 1.0
  */
-@SuppressWarnings({"CallToPrintStackTrace", "null"})
 public class GlobalConfiguration {
 
     public static final String NAME = "SMEdit";
@@ -48,52 +34,6 @@ public class GlobalConfiguration {
     public static final String VERSION = java.util.Objects.requireNonNullElse(
             GlobalConfiguration.class.getPackage().getImplementationVersion(), "dev");
     private static final Logger log = Logger.getLogger(GlobalConfiguration.class.getName());
-    private static final OperatingSystem CURRENT_OS;
-    private static boolean RUNNING_FROM_JAR;
-
-    static {
-        URL resource = GlobalConfiguration.class.getClassLoader().getResource(Resources.SVERSION);
-        if (resource != null) {
-            setRUNNING_FROM_JAR(true);
-
-        }
-        String os = System.getProperty("os.name");
-        if (os.contains("Mac")) {
-            CURRENT_OS = OperatingSystem.MAC;
-        } else if (os.contains("Windows")) {
-            CURRENT_OS = OperatingSystem.WINDOWS;
-        } else if (os.contains("Linux")) {
-            CURRENT_OS = OperatingSystem.LINUX;
-        } else {
-            CURRENT_OS = OperatingSystem.UNKNOWN;
-        }
-
-        if (isRUNNING_FROM_JAR()) {
-            String path;
-            path = resource.toString();
-            path = URLDecoder.decode(path, StandardCharsets.UTF_8);
-            final String prefix = "jar:file:/";
-            if (path.indexOf(prefix) == 0) {
-                path = path.substring(prefix.length());
-                path = path.substring(0, path.indexOf('!'));
-                if (File.separatorChar != '/') {
-                    path = path.replace('/', File.separatorChar);
-                }
-                try {
-                    File pathfile = new File(Paths.getPathCache());
-                    if (pathfile.exists()) {
-                        pathfile.delete();
-                    }
-                    pathfile.createNewFile();
-                    try (Writer out = new BufferedWriter(new FileWriter(Paths.getPathCache(), StandardCharsets.UTF_8))) {
-                        out.write(path);
-                    }
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-            }
-        }
-    }
 
     public static void createDirectories() {
         ArrayList<String> dirs;
@@ -117,61 +57,4 @@ public class GlobalConfiguration {
             }
         }
     }
-
-    public static OperatingSystem getCurrentOperatingSystem() {
-        return CURRENT_OS;
-    }
-
-    public static Image getImage(String resource) {
-        try {
-            return Toolkit.getDefaultToolkit().getImage(getResourceURL(resource));
-        } catch (MalformedURLException e) {
-        }
-        return null;
-    }
-
-    /**
-     *
-     * @param path gets the file location on the web to the needed resource
-     * @return
-     * @throws MalformedURLException
-     */
-    public static URL getResourceURL(String path) throws MalformedURLException {
-        return RUNNING_FROM_JAR ? GlobalConfiguration.class.getResource(path) : new File(path).toURI().toURL();
-    }
-
-    public static void registerLogging() {
-        Properties logging = new Properties();
-        String logFormatter = LogFormatter.class.getCanonicalName();
-        String fileHandler = FileHandler.class.getCanonicalName();
-        logging.setProperty("handlers", TextAreaLogHandler.class.getCanonicalName() + "," + fileHandler);
-        logging.setProperty(".level", "CONFIG");
-        logging.setProperty(SystemConsoleHandler.class.getCanonicalName() + ".formatter", logFormatter);
-        logging.setProperty(fileHandler + ".formatter", logFormatter);
-        logging.setProperty(TextAreaLogHandler.class.getCanonicalName() + ".formatter", logFormatter);
-        logging.setProperty(fileHandler + ".pattern", Paths.getLogsDirectory() + File.separator + "%u.%g.log");
-        logging.setProperty(fileHandler + ".count", "10");
-        ByteArrayOutputStream logout = new ByteArrayOutputStream();
-        try {
-            logging.store(logout, "");
-            LogManager.getLogManager().readConfiguration(new ByteArrayInputStream(logout.toByteArray()));
-        } catch (IOException | SecurityException ignored) {
-        }
-    }
-
-    /**
-     * @return the RUNNING_FROM_JAR
-     */
-    public static boolean isRUNNING_FROM_JAR() {
-        return RUNNING_FROM_JAR;
-    }
-
-    /**
-     * @param aRUNNING_FROM_JAR the RUNNING_FROM_JAR to set
-     */
-    public static void setRUNNING_FROM_JAR(boolean aRUNNING_FROM_JAR) {
-        RUNNING_FROM_JAR = aRUNNING_FROM_JAR;
-    }
-
-
 }
