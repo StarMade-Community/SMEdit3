@@ -44,6 +44,11 @@ public class ImportModelParameters {
             priority = 30)
     private boolean mSolid;
 
+    @Description(displayName = "Refined Shapes",
+            shortDescription = "Fit wedges, corners, tetras, heptas and slabs to the model's slopes (needs a closed mesh)",
+            priority = 35)
+    private boolean mRefinedShapes;
+
     @Description(displayName = "Blocks",
             shortDescription = "Which StarMade blocks the import may use; click Edit to choose",
             priority = 40)
@@ -52,6 +57,7 @@ public class ImportModelParameters {
     public ImportModelParameters() {
         mLongestDimension = 100;
         mSolid = true;
+        mRefinedShapes = true;
         mPalette = ConversionPalette.defaultPalette().toText();
     }
 
@@ -77,6 +83,14 @@ public class ImportModelParameters {
 
     public void setSolid(boolean solid) {
         mSolid = solid;
+    }
+
+    public boolean isRefinedShapes() {
+        return mRefinedShapes;
+    }
+
+    public void setRefinedShapes(boolean refinedShapes) {
+        mRefinedShapes = refinedShapes;
     }
 
     public String getPalette() {

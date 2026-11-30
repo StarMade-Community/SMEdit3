@@ -38,6 +38,17 @@ public final class VoxelBlockMapper {
     }
 
     public static SparseMatrix<Block> toBlocks(VoxelGrid grid, boolean hollow, IPluginCallback cb) {
+        return toBlocks(grid, hollow, java.util.Collections.emptyMap(), cb);
+    }
+
+    /**
+     * As {@link #toBlocks(VoxelGrid, boolean, IPluginCallback)}, but cells in
+     * {@code shaped} (keyed by {@link VoxelGrid#index}) are placed as those
+     * blocks. Shaped cells are never hollowed away and don't count as covering
+     * their neighbours, since a partial block leaves the cube behind it visible.
+     */
+    public static SparseMatrix<Block> toBlocks(VoxelGrid grid, boolean hollow,
+            java.util.Map<Integer, Block> shaped, IPluginCallback cb) {
         SparseMatrix<Block> out = new SparseMatrix<>();
         cb.setStatus("Mapping voxels to blocks");
         cb.startTask(grid.getSizeX());
@@ -48,7 +59,12 @@ public final class VoxelBlockMapper {
                     if (!grid.isSet(x, y, z)) {
                         continue;
                     }
-                    if (hollow && surrounded(grid, x, y, z)) {
+                    Block s = shaped.get(grid.index(x, y, z));
+                    if (s != null) {
+                        out.set(x, y, z, s);
+                        continue;
+                    }
+                    if (hollow && surrounded(grid, shaped, x, y, z)) {
                         continue;
                     }
                     out.set(x, y, z, new Block(grid.getColor(x, y, z)));
@@ -62,17 +78,18 @@ public final class VoxelBlockMapper {
         return out;
     }
 
-    /** True only when all six face-neighbours exist and are occupied. */
-    private static boolean surrounded(VoxelGrid grid, int x, int y, int z) {
-        return neighbour(grid, x - 1, y, z)
-                && neighbour(grid, x + 1, y, z)
-                && neighbour(grid, x, y - 1, z)
-                && neighbour(grid, x, y + 1, z)
-                && neighbour(grid, x, y, z - 1)
-                && neighbour(grid, x, y, z + 1);
+    /** True only when all six face-neighbours exist and are full cubes. */
+    private static boolean surrounded(VoxelGrid grid, java.util.Map<Integer, Block> shaped, int x, int y, int z) {
+        return neighbour(grid, shaped, x - 1, y, z)
+                && neighbour(grid, shaped, x + 1, y, z)
+                && neighbour(grid, shaped, x, y - 1, z)
+                && neighbour(grid, shaped, x, y + 1, z)
+                && neighbour(grid, shaped, x, y, z - 1)
+                && neighbour(grid, shaped, x, y, z + 1);
     }
 
-    private static boolean neighbour(VoxelGrid grid, int x, int y, int z) {
-        return grid.inBounds(x, y, z) && grid.isSet(x, y, z);
+    /** A full cube occupies this neighbour. */
+    private static boolean neighbour(VoxelGrid grid, java.util.Map<Integer, Block> shaped, int x, int y, int z) {
+        return grid.inBounds(x, y, z) && grid.isSet(x, y, z) && !shaped.containsKey(grid.index(x, y, z));
     }
 }

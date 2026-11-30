@@ -73,7 +73,8 @@ public final class VoxelGrid {
         return x >= 0 && y >= 0 && z >= 0 && x < sizeX && y < sizeY && z < sizeZ;
     }
 
-    private int index(int x, int y, int z) {
+    /** Flat cell index, {@code (x*sy + y)*sz + z}. */
+    public int index(int x, int y, int z) {
         return (x * sizeY + y) * sizeZ + z;
     }
 
@@ -82,6 +83,13 @@ public final class VoxelGrid {
         int i = index(x, y, z);
         occupied.set(i);
         color[i] = blockId;
+    }
+
+    /** Empties a voxel. */
+    public void clear(int x, int y, int z) {
+        int i = index(x, y, z);
+        occupied.clear(i);
+        color[i] = 0;
     }
 
     public boolean isSet(int x, int y, int z) {

@@ -23,7 +23,9 @@ import java.io.IOException;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
+import java.util.Collections;
 import java.util.Locale;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -40,8 +42,13 @@ import smc.smedit.util.jgl.logic.imp.DAELogic;
 import smc.smedit.util.jgl.obj.JGLGroup;
 import smc.smedit.util.jgl.obj.JGLNode;
 import smc.smedit.util.jgl.obj.tri.JGLObj;
+import smc.smedit.ui.BlockShapes;
+import smc.smedit.ui.BlockSlabs;
+import smc.smedit.ui.BlockTypeColors;
 import smc.smedit.util.voxel.ColorPalette;
 import smc.smedit.util.voxel.MeshVoxelizer;
+import smc.smedit.util.voxel.ShapeRefiner;
+import smc.smedit.util.voxel.ShapeTemplates;
 import smc.smedit.util.voxel.VoxelBlockMapper;
 import smc.smedit.util.voxel.VoxelGrid;
 import smc.smedit.vecmath.Color3f;
@@ -111,6 +118,7 @@ public class ImportModelPlugin implements IBlocksPlugin {
             File file = new File(params.getFile());
             String name = file.getName().toLowerCase(Locale.ROOT);
             VoxelGrid grid;
+            Map<Integer, Block> shaped = Collections.emptyMap();
             if (name.endsWith(".binvox")) {
                 grid = readBinvox(file, baseColor);
             } else {
@@ -118,10 +126,17 @@ public class ImportModelPlugin implements IBlocksPlugin {
                 if (hull == null || hull.getTriangles().isEmpty()) {
                     throw new IllegalArgumentException("Model " + file.getName() + " has no triangles.");
                 }
-                grid = MeshVoxelizer.voxelize(hull, params.getLongestDimension(), params.isSolid(),
+                boolean refined = params.isRefinedShapes();
+                // Refinement reasons about the model's volume, so it always starts from a solid grid.
+                grid = MeshVoxelizer.voxelize(hull, params.getLongestDimension(), params.isSolid() || refined,
                         palette, baseColor, cb);
+                if (refined) {
+                    shaped = ShapeRefiner.refine(grid,
+                            MeshVoxelizer.toVoxelSpace(hull, params.getLongestDimension()),
+                            ImportModelPlugin::shapeVariant, cb);
+                }
             }
-            SparseMatrix<Block> modified = VoxelBlockMapper.toBlocks(grid, true, cb);
+            SparseMatrix<Block> modified = VoxelBlockMapper.toBlocks(grid, true, shaped, cb);
             if (modified.size() == 0) {
                 throw new IllegalArgumentException("Voxelization produced no blocks; try a larger longest dimension.");
             }
@@ -130,6 +145,17 @@ public class ImportModelPlugin implements IBlocksPlugin {
             cb.setError(e);
             return null;
         }
+    }
+
+    /** The installed shaped variant of {@code cubeId} for a template, or 0 if the block has none. */
+    private static short shapeVariant(short cubeId, ShapeTemplates.Template t) {
+        if (t.slab > 0) {
+            short s = BlockSlabs.slabVariant(cubeId, t.slab);
+            return s != cubeId ? s : 0;
+        }
+        Map<Integer, Short> variants = BlockTypeColors.BLOCK_SHAPE_VARIANTS.get(BlockShapes.baseCube(cubeId));
+        Short v = variants == null ? null : variants.get(t.style);
+        return v != null ? v : 0;
     }
 
     /** Parses a mesh file (by extension) into a triangle hull. */

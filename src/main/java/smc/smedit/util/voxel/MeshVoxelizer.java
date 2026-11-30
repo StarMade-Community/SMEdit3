@@ -73,14 +73,11 @@ public final class MeshVoxelizer {
         if (hull == null || hull.getTriangles().isEmpty()) {
             throw new IllegalArgumentException("Model has no triangles to voxelize.");
         }
-        if (longestDim < 1) {
-            longestDim = 1;
-        }
         if (longestDim > MAX_LONGEST_DIM) {
             log.log(Level.WARNING, "Requested longest dimension {0} exceeds the {1}-voxel cap; clamping.",
                     new Object[] {longestDim, MAX_LONGEST_DIM});
-            longestDim = MAX_LONGEST_DIM;
         }
+        longestDim = clampDim(longestDim);
 
         Point3f lower = new Point3f();
         Point3f upper = new Point3f();
@@ -129,6 +126,35 @@ public final class MeshVoxelizer {
         log.log(Level.INFO, "Voxelized {0} triangles into {1} surface voxels",
                 new Object[] {hull.getTriangles().size(), grid.occupiedCount()});
         return grid;
+    }
+
+    private static int clampDim(int longestDim) {
+        return clamp(longestDim, 1, MAX_LONGEST_DIM);
+    }
+
+    /**
+     * The hull's triangles in the same voxel space {@link #voxelize} uses for
+     * {@code longestDim} (voxel (x,y,z) spans [x,x+1] etc.): 9 doubles per
+     * triangle, a.xyz b.xyz c.xyz. Input for {@link ShapeRefiner}.
+     */
+    public static double[] toVoxelSpace(Hull3f hull, int longestDim) {
+        Point3f lower = new Point3f();
+        Point3f upper = new Point3f();
+        Hull3fLogic.getBounds(hull, lower, upper);
+        float longest = Math.max(upper.x - lower.x, Math.max(upper.y - lower.y, upper.z - lower.z));
+        float scale = clampDim(longestDim) / longest;
+        double[] out = new double[hull.getTriangles().size() * 9];
+        double[] v = new double[3];
+        int n = 0;
+        for (Triangle3f t : hull.getTriangles()) {
+            for (Point3f p : new Point3f[] {t.getA(), t.getB(), t.getC()}) {
+                toVoxelSpace(p, lower, scale, v);
+                out[n++] = v[0];
+                out[n++] = v[1];
+                out[n++] = v[2];
+            }
+        }
+        return out;
     }
 
     private static void toVoxelSpace(Point3f p, Point3f lower, float scale, double[] out) {

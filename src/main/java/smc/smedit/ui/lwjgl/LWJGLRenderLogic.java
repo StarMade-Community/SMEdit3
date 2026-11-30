@@ -277,14 +277,14 @@ public class LWJGLRenderLogic {
     }
 
     /** @return the two cut faces for a wedge orientation, or {@code null} if unknown. */
-    private static int[] wedgeCutFaces(int orientation) {
+    public static int[] wedgeCutFaces(int orientation) {
         if (orientation >= 0 && orientation < WEDGE_CUT_BY_ORIENT.length) {
             return WEDGE_CUT_BY_ORIENT[orientation];
         }
         return null;
     }
 
-    private static float[] faceDir(int face) {
+    public static float[] faceDir(int face) {
         switch (face) {
             case 0: return new float[] {0, 0, 1};   // FRONT +Z
             case 1: return new float[] {0, 0, -1};  // BACK  -Z
@@ -343,7 +343,7 @@ public class LWJGLRenderLogic {
 
     // The 5 vertices per corner ("Spike") orientation 0-23 — the 4 base-square
     // corners (in order) + the apex — ported verbatim from StarMade's Spike* classes.
-    private static final float[][][] CORNER_VERTS = {
+    public static final float[][][] CORNER_VERTS = {
         {{-.5f, -.5f, -.5f}, {-.5f, -.5f, .5f}, {.5f, -.5f, .5f}, {.5f, -.5f, -.5f}, {-.5f, .5f, .5f}},  // 0
         {{-.5f, -.5f, -.5f}, {-.5f, -.5f, .5f}, {.5f, -.5f, .5f}, {.5f, -.5f, -.5f}, {-.5f, .5f, -.5f}}, // 1
         {{-.5f, -.5f, -.5f}, {-.5f, -.5f, .5f}, {.5f, -.5f, .5f}, {.5f, -.5f, -.5f}, {.5f, .5f, -.5f}},  // 2
@@ -403,20 +403,10 @@ public class LWJGLRenderLogic {
      */
     public static void addSlab(MeshInfo info, Point3i p, Block b, int slab) {
         short id = b.getBlockID();
-        float slabP = 0.5f - slab * 0.25f;
-        float minX = -0.5f, minY = -0.5f, minZ = -0.5f;
-        float maxX = 0.5f, maxY = 0.5f, maxZ = 0.5f;
-        switch (switchLeftRight(((int) b.getOrientation()) % 6)) {
-            case 0: maxZ = slabP; break;   // FRONT: cut +Z
-            case 1: minZ = -slabP; break;  // BACK:  cut -Z
-            case 2: maxY = slabP; break;   // TOP:   cut +Y
-            case 3: minY = -slabP; break;  // BOTTOM: cut -Y
-            case 4: maxX = slabP; break;   // RIGHT: cut +X
-            default: minX = -slabP; break; // LEFT:  cut -X
-        }
-        float x0 = p.x + minX, x1 = p.x + maxX;
-        float y0 = p.y + minY, y1 = p.y + maxY;
-        float z0 = p.z + minZ, z1 = p.z + maxZ;
+        float[] box = slabBox(slab, b.getOrientation());
+        float x0 = p.x + box[0], x1 = p.x + box[3];
+        float y0 = p.y + box[1], y1 = p.y + box[4];
+        float z0 = p.z + box[2], z1 = p.z + box[5];
         int orient = b.getOrientation();
         addSelectFace(info, x1, y0, z0, x1, y1, z1, RenderPoly.XP, id, orient);
         addSelectFace(info, x0, y0, z0, x0, y1, z1, RenderPoly.XM, id, orient);
@@ -424,6 +414,21 @@ public class LWJGLRenderLogic {
         addSelectFace(info, x0, y0, z0, x1, y0, z1, RenderPoly.YM, id, orient);
         addSelectFace(info, x0, y0, z1, x1, y1, z1, RenderPoly.ZP, id, orient);
         addSelectFace(info, x0, y0, z0, x1, y1, z0, RenderPoly.ZM, id, orient);
+    }
+
+    /** Block-local slab bounds {minX,minY,minZ,maxX,maxY,maxZ} for a slab level and orientation. */
+    public static float[] slabBox(int slab, int orientation) {
+        float slabP = 0.5f - slab * 0.25f;
+        float[] box = {-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f};
+        switch (switchLeftRight(orientation % 6)) {
+            case 0: box[5] = slabP; break;  // FRONT: cut +Z
+            case 1: box[2] = -slabP; break; // BACK:  cut -Z
+            case 2: box[4] = slabP; break;  // TOP:   cut +Y
+            case 3: box[1] = -slabP; break; // BOTTOM: cut -Y
+            case 4: box[3] = slabP; break;  // RIGHT: cut +X
+            default: box[0] = -slabP; break; // LEFT: cut -X
+        }
+        return box;
     }
 
     /** Adds a sprite: two crossed vertical quads (an X), like foliage. Rendered double-sided. */
@@ -441,7 +446,7 @@ public class LWJGLRenderLogic {
 
     // The 4 tetrahedron vertices per orientation 0-7, ported verbatim from
     // StarMade's Tetrahedron* shape classes (registration order = stored value).
-    private static final float[][][] TETRA_VERTS = {
+    public static final float[][][] TETRA_VERTS = {
         {{-.5f, -.5f, -.5f}, {-.5f, -.5f, .5f}, {.5f, -.5f, .5f}, {-.5f, .5f, .5f}},   // 0
         {{-.5f, -.5f, -.5f}, {-.5f, -.5f, .5f}, {.5f, -.5f, -.5f}, {-.5f, .5f, -.5f}}, // 1
         {{-.5f, -.5f, -.5f}, {.5f, -.5f, .5f}, {.5f, -.5f, -.5f}, {.5f, .5f, -.5f}},   // 2
@@ -454,7 +459,7 @@ public class LWJGLRenderLogic {
 
     // The cube corner sliced off per hepta ("penta") orientation 0-7 (the negated
     // tetra apex, matching StarMade's Penta* classes).
-    private static final float[][] HEPTA_CUT = {
+    public static final float[][] HEPTA_CUT = {
         {.5f, .5f, -.5f}, {.5f, .5f, .5f}, {-.5f, .5f, .5f}, {-.5f, .5f, -.5f},
         {.5f, -.5f, -.5f}, {.5f, -.5f, .5f}, {-.5f, -.5f, .5f}, {-.5f, -.5f, -.5f},
     };
