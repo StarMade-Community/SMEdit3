@@ -50,6 +50,7 @@ public class MacroRecordPlugin implements IBlocksPlugin, IPluginInvocationListen
     private boolean mRecording;
     private MacroRecordParameters mParams;
     private StringBuffer mMacro;
+    private int mCommands;
 
     @Override
     public String getName() {
@@ -108,11 +109,10 @@ public class MacroRecordPlugin implements IBlocksPlugin, IPluginInvocationListen
     private void stopRecording(StarMade sm) throws IOException {
         mRecording = false;
         BlocksPluginAction.removePluginInvocationListener(this);
-        if (mMacro.length() == 0) {
+        if (mCommands == 0) {
             sm.setStatusMessage("No commands issued to record.");
             return;
         }
-        mMacro.append("grid\n"); // final return value
         File plugins = new File(Paths.getPluginsDirectory());
         File macroDir = new File(plugins, "macros");
         StringBuilder macroName = new StringBuilder();
@@ -121,7 +121,7 @@ public class MacroRecordPlugin implements IBlocksPlugin, IPluginInvocationListen
                 macroName.append(c);
             }
         }
-        macroName.append(".js");
+        macroName.append(".py");
         File macroFile = new File(macroDir, macroName.toString());
         if (!macroDir.exists()) {
             macroDir.mkdirs();
@@ -133,17 +133,22 @@ public class MacroRecordPlugin implements IBlocksPlugin, IPluginInvocationListen
     private void startRecording(StarMade sm, MacroRecordParameters p) {
         mParams = p;
         mRecording = true;
+        mCommands = 0;
         BlocksPluginAction.addPluginInvocationListener(this);
         sm.setStatusMessage("Recording macro");
-        mMacro = new StringBuffer();
-        mMacro.append("// Name: ").append(mParams.getName()).append("\n");
-        mMacro.append("// Author: ").append(mParams.getAuthor()).append("\n");
-        mMacro.append("// Classification: ").append(mParams.getEnablement()).append(" ").append(mParams.getPlacement()).append(" ").append(mParams.getPriority()).append("\n");
-        mMacro.append("/* DescriptionStart\n");
-        mMacro.append(mParams.getDescription());
-        mMacro.append("\n DescriptionEnd */\n");
-        mMacro.append("\n");
+        mMacro = new StringBuffer(header(mParams.getName(), mParams.getAuthor(),
+                mParams.getEnablement() + " " + mParams.getPlacement() + " " + mParams.getPriority(),
+                mParams.getDescription()));
         sm.setStatusMessage("Recording macro " + mParams.getName());
+    }
+
+    /** A Python macro's header; MacroFactory reads these fields to list it in the menus. */
+    public static String header(String name, String author, String classification, String description) {
+        String desc = String.valueOf(description).replace("\"\"\"", "'''");
+        return "# Name: " + name + "\n"
+                + "# Author: " + author + "\n"
+                + "# Classification: " + classification + "\n"
+                + "\"\"\"DescriptionStart\n" + desc + "\nDescriptionEnd\"\"\"\n\n";
     }
 
     @Override
@@ -153,33 +158,38 @@ public class MacroRecordPlugin implements IBlocksPlugin, IPluginInvocationListen
         if (plugin == this) {
             return;
         }
-        mMacro.append("grid = @");
-        mMacro.append(MacroFunctionOpLogic.getID(plugin));
-        mMacro.append("(grid");
+        mCommands++;
+        mMacro.append("grid = smedit.run(").append(pythonString(MacroFunctionOpLogic.getID(plugin))).append(", grid");
         if (params != null) {
             DescribedBeanInfo info = new DescribedBeanInfo(params);
             for (PropertyDescriptor prop : info.getOrderedProps()) {
-                mMacro.append(", ");
                 PropertyEditor edit = info.getEditors().get(prop.getName());
-                Object val = edit.getValue();
-                if (val == null) {
-                    mMacro.append("null");
-                } else {
-                    if (val instanceof String) {
-                        mMacro.append("\"");
-                        mMacro.append(((String) val).replace("\"", "\\\""));
-                        mMacro.append("\"");
-                    } else if ((val instanceof Integer) || (val instanceof Boolean)) {
-                        mMacro.append(val.toString());
-                    } else {
-                        mMacro.append("\"");
-                        String sval = edit.getAsText();
-                        mMacro.append(sval);
-                        mMacro.append("\"");
-                    }
-                }
+                mMacro.append(", ").append(pythonLiteral(edit.getValue(), edit.getAsText()));
             }
         }
-        mMacro.append(");\n");
+        mMacro.append(")\n");
+    }
+
+    /** A recorded tool setting as Python source. Other types go as text, which the tool parses back. */
+    public static String pythonLiteral(Object val, String asText) {
+        if (val == null) {
+            return "None";
+        }
+        if (val instanceof Boolean b) {
+            return b ? "True" : "False";
+        }
+        if ((val instanceof Integer) || (val instanceof Long) || (val instanceof Short) || (val instanceof Byte)) {
+            return val.toString();
+        }
+        if (val instanceof String s) {
+            return pythonString(s);
+        }
+        // No text form: record None so the tool keeps its default (never fail the tool being recorded).
+        return asText == null ? "None" : pythonString(asText);
+    }
+
+    public static String pythonString(String s) {
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r") + "\"";
     }
 }

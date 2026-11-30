@@ -21,17 +21,13 @@ import java.beans.PropertyDescriptor;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Stack;
+import java.util.TreeSet;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-
-import javax.script.Bindings;
-import javax.script.ScriptContext;
 
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.StarMadeLogic;
-import smc.smedit.logic.utils.MapUtils;
 import smc.smedit.logic.utils.StringUtils;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
@@ -43,8 +39,8 @@ import smc.smedit.ui.act.plugin.DescribedBeanInfo;
 public class MacroFunctionOpLogic {
 
     private static Map<String, IStarMadePlugin> FUNCTIONS = null;
-    private static Map<String, JavascriptWrapper> JAVASCRIPT_FUNCTIONS = null;
-    private static Map<Thread, Stack<ScriptContext>> mInstanceProps = new HashMap<>();
+    /** Tool names as written in macros (FUNCTIONS keys are lower-cased for lookup). */
+    private static final TreeSet<String> NAMES = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
     private static final Logger log = Logger.getLogger(MacroFunctionOpLogic.class.getName());
 
     private static synchronized void init() {
@@ -90,6 +86,7 @@ public class MacroFunctionOpLogic {
             String name = prefix + getBaseID(plugin);
             log.log(Level.INFO, "Registering '"+name+"'");
             FUNCTIONS.put(name.toLowerCase(), plugin);
+            NAMES.add(name);
         }
     }
 
@@ -101,61 +98,10 @@ public class MacroFunctionOpLogic {
         return name;
     }
 
-    public static String expandFunctions(String expr,
-            Map<String, Object> props) {
+    /** Every tool name a macro can pass to {@code smedit.run}, e.g. {@code modSmooth}. */
+    public static String[] toolNames() {
         init();
-        for (int start = expr.indexOf('@'); start >= 0; start = expr.indexOf('@', start + 1)) {
-            int end = start + 1;
-            while ((end < expr.length()) && Character.isJavaIdentifierPart(expr.charAt(end))) {
-                end++;
-            }
-            String func = expr.substring(start + 1, end).toLowerCase();
-            if (FUNCTIONS.containsKey(func)) {
-                expr = expr.substring(0, start) + "func_" + func.toLowerCase() + ".run" + expr.substring(end);
-            }
-        }
-        return expr;
-    }
-
-    public static ScriptContext getInstanceProps() {
-        Stack<ScriptContext> stack = mInstanceProps.get(Thread.currentThread());
-        if ((stack != null) && (stack.size() > 0)) {
-            return stack.get(stack.size() - 1);
-        } else {
-            return null;//throw new IllegalStateException("Tried to get instance props and none set!");
-        }
-    }
-
-    public static void setInstanceProps(ScriptContext props) {
-        Stack<ScriptContext> stack = mInstanceProps.get(Thread.currentThread());
-        if (stack == null) {
-            stack = new Stack<>();
-            mInstanceProps.put(Thread.currentThread(), stack);
-        }
-        stack.push(props);
-    }
-
-    public static void clearInstanceProps() {
-        Stack<ScriptContext> stack = mInstanceProps.get(Thread.currentThread());
-        if (stack != null) {
-            stack.pop();
-            if (stack.size() == 0) {
-                mInstanceProps.remove(Thread.currentThread());
-            }
-        }
-    }
-
-    public static void makeJavascriptBindings(Bindings b,
-            Map<String, Object> props) {
-        init();
-        if (JAVASCRIPT_FUNCTIONS == null) {
-            JAVASCRIPT_FUNCTIONS = new HashMap<>();
-            for (String name : FUNCTIONS.keySet()) {
-                JavascriptWrapper wrapper = new JavascriptWrapper(name);
-                JAVASCRIPT_FUNCTIONS.put("func_" + name, wrapper);
-            }
-        }
-        MapUtils.copy(b, JAVASCRIPT_FUNCTIONS);
+        return NAMES.toArray(new String[0]);
     }
 
     static Object evaluateFunction(String name, Object[] args, Map<String, Object> props) {
@@ -164,7 +110,7 @@ public class MacroFunctionOpLogic {
         if (func instanceof IBlocksPlugin) {
             return evaluateBlocksPlugin((IBlocksPlugin) func, props, args);
         }
-        throw new IllegalStateException("Unknown function " + name);
+        throw new IllegalArgumentException("Unknown tool '" + name + "'. smedit.tools() lists the tool names.");
     }
 
     static Object evaluateBlocksPlugin(IBlocksPlugin plugin, Map<String, Object> props, Object[] args) {
@@ -205,7 +151,7 @@ public class MacroFunctionOpLogic {
     private static Object find(PropertyDescriptor prop, int i, Object[] args) {
         Class<?> propType = prop.getPropertyType();
         propType = promoteType(propType);
-        if (i < args.length) {
+        if (i < args.length && args[i] != null) { // None leaves the tool's default
             Class<?> argType = args[i].getClass();
             if ((args[i] instanceof String) || propType.isAssignableFrom(argType)) {
                 return args[i];
@@ -226,7 +172,6 @@ public class MacroFunctionOpLogic {
                 }
             }
         }
-        // TODO: search for javascript struct
         return null;
     }
 

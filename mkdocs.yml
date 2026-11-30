@@ -22,6 +22,7 @@ nav:
   - Tutorials:
       - Overview: tutorials/index.md
       - Opening a blueprint: tutorials/opening-a-blueprint.md
+  - Macros: macros.md
   - Reference:
       - Architecture: ARCHITECTURE.md
       - StarMade compatibility: STARMADE_COMPATIBILITY.md

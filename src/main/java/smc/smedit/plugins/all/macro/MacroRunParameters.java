@@ -22,10 +22,10 @@ import smc.smedit.ui.act.plugin.Description;
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
-@Description(displayName = "Run Macro", shortDescription = "Run a Javascript macro from your disk")
+@Description(displayName = "Run Macro", shortDescription = "Run a Python macro from your disk")
 public class MacroRunParameters {
 
-    @Description(displayName = "File", shortDescription = "Path to Javascript macro file")
+    @Description(displayName = "File", shortDescription = "Path to Python macro file")
     private String mFile;
 
     public MacroRunParameters() {

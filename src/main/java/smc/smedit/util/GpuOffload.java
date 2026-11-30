@@ -187,7 +187,8 @@ public final class GpuOffload {
                 if (!heapFromPref) {
                     out.add(a);
                 }
-            } else if (a.startsWith("-Xm") || a.startsWith("-Xss") || a.startsWith("-XX") || a.startsWith("-Dsmedit.")) {
+            } else if (a.startsWith("-Xm") || a.startsWith("-Xss") || a.startsWith("-XX") || a.startsWith("-Dsmedit.")
+                    || a.startsWith("--enable-native-access")) {
                 out.add(a);
             }
         }

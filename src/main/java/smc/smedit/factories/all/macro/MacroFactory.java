@@ -69,7 +69,7 @@ public class MacroFactory implements IStarMadePluginFactory {
 
     private void addMacro(File macroFile) {
         try {
-            if (!macroFile.getName().endsWith(".js")) {
+            if (!macroFile.getName().endsWith(".py")) {
                 return;
             }
             String macroText = FileUtils.readFileAsString(macroFile.toString());

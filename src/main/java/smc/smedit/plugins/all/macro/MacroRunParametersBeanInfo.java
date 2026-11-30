@@ -43,9 +43,9 @@ public class MacroRunParametersBeanInfo implements BeanInfo {
     public MacroRunParametersBeanInfo() throws IntrospectionException {
         super();
         mInfo = new FilePropertyInfo();
-        mInfo.setDialogTitle("Run Javascript macro");
+        mInfo.setDialogTitle("Run Python macro");
         mInfo.setFilters(new String[][]{
-            {"Javascript macro", "js"},});
+            {"Python macro", "py"},});
         mInfo.setDialogType(JFileChooser.OPEN_DIALOG);
         mInfo.setApproveButtonText("Open");
         mInfo.setApproveButtonTooltipText("Select file to run");

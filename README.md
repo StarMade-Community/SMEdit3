@@ -56,7 +56,7 @@ git tag v3.0.1 && git push origin v3.0.1
 - 🟡 Ability to view/edit/export cross-sections
 - 🟡 Modernize UI assets
 - 🟡 Ability to create and set different panel layout presets / workspaces and fast switching between them
-- 🟡 Lua or python scripting?
+- 🟡 Python scripting — macros now run on Python 3 (GraalPy, downloaded on first use); extend scripting beyond macros
 
 ## License
 
