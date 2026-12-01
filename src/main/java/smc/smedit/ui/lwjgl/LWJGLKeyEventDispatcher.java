@@ -84,6 +84,10 @@ public class LWJGLKeyEventDispatcher implements KeyListener, FocusListener {
         }
         mShiftDown = e.isShiftDown();
         int code = e.getKeyCode();
+        if (code == KeyEvent.VK_ESCAPE && smc.smedit.ui.tool.DockPick.get().isPicking()) {
+            smc.smedit.ui.tool.DockPick.get().cancel(mPanel);
+            return;
+        }
         // Undo/redo: Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes. The GL Display
         // captures keyboard input while the viewport is focused, so AWT menu
         // accelerators never fire here — handle them on the viewport key path.

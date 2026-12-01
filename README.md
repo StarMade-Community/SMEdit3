@@ -25,10 +25,16 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 
 ## Releasing
 
-Push a `v`-prefixed version tag. [release.yml](.github/workflows/release.yml) then builds the fat jar plus `.dmg` / `.msi` / `.deb` installers (each bundling Java 25) and publishes them as a GitHub Release:
+Run the [Release workflow](.github/workflows/release.yml) manually with a version like `3.0.1`. It builds the fat jar plus `.dmg` / `.msi` / `.deb` installers (each bundling Java 25) and publishes them as GitHub Release `v3.0.1`:
 
 ```bash
-git tag v3.0.1 && git push origin v3.0.1
+gh workflow run release.yml -f version=3.0.1
+```
+
+Or package and publish from your own machine (this OS's installer only; rerun on another OS to add its installer):
+
+```bash
+scripts/release.sh 3.0.1
 ```
 
 ## Roadmap
@@ -40,7 +46,8 @@ git tag v3.0.1 && git push origin v3.0.1
 - ✅ Consolidated library folders into Gradle/Maven dependencies (LWJGL 3.3.6, FlatLaf, JUnit); removed the vendored LWJGL SDK and other dead code
 - ✅ Builds and runs on Java 25 — **Vulkan renderer** (MoltenVK on macOS) with OpenGL and software fallbacks, with automatic discrete-GPU offload on hybrid-graphics laptops
 - ✅ StarMade install auto-discovery + manual folder picker
-- ✅ Reads **and writes** the current `.smd3` blueprint format (32³ / v6) plus v5 header/meta and v0 logic — opens and saves modern blueprints
+- ✅ Reads **and writes** the current `.smd3` blueprint format (32³ / v6 and v7) plus v5 header/meta and v0 logic — opens and saves modern blueprints
+- ✅ Opens older blueprints too: `.smd3` files from earlier game builds (container v2/v3, block records v2–v5), migrated the way the game does; saving writes the current format
 - ✅ Preserves a ship's logic/control-element connections on round-trip save
 - ✅ Block colors sampled from the game's own textures and cached to disk
 - ✅ Reworked plugin system — the in-tree tools (edit/import/export/generate/select) are registered and surfaced in the menus
@@ -66,7 +73,7 @@ git tag v3.0.1 && git push origin v3.0.1
 - ✅ Logging — `System.out`/`printStackTrace` calls routed through `java.util.logging` (outside the vendored vecmath)
 
 ### In Progress / Planned
-- 🟡 Editable rail docking (rails are preserved, but not modeled or editable)
+- 🟡 Rail docking — docked children (turrets, docked ships, nested too) load as docked scene objects placed where they sit on their rails (including turret aim and rail movement), and are saved back, including on Save As. The Scene panel's Dock section docks any ship onto a highlighted rail, undocks, and sets turret aim and rotator angles (any angle); the Move tool drags a docked object from rail to rail. Still to do: dock a blueprint straight from the library
 - 🟡 View/edit/export cross-sections
 - 🟡 Modernize UI assets
 - 🟡 Python scripting extras — startup scripts, script-defined menu items, a built-in script editor

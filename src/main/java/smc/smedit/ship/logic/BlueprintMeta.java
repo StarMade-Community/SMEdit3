@@ -55,7 +55,12 @@ public final class BlueprintMeta {
     /** SerializableTagRegister index of TagSerializableLong2TransformMap: {@code int n; n × (long, 12 floats)}. */
     private static final int LONG_TRANSFORM_MAP_FACTORY = 6;
 
-    private record Section(byte type, byte[] bytes, List<String> children) {
+    /**
+     * A section as read. For RAIL, {@code railPrefix} is how many leading bytes come before the child
+     * list (root bounds, own UID, wireless markers); the list is rebuilt from {@link #railTags} on write,
+     * so a child can be undocked or its tag changed. -1 for other sections, which are copied verbatim.
+     */
+    private record Section(byte type, byte[] bytes, List<String> children, int railPrefix) {
     }
 
     private final int version;
@@ -68,10 +73,74 @@ public final class BlueprintMeta {
      */
     private byte[] modMappings;
 
-    private BlueprintMeta(int version, List<Section> sections, byte[] manager) {
+    /** Each rail-docked child's rail tag (its dock relation), by child folder name. */
+    private final Map<String, byte[]> railTags = new LinkedHashMap<>();
+
+    private BlueprintMeta(int version, List<Section> sections, byte[] manager, Map<String, byte[]> railTags) {
         this.version = version;
         this.sections = sections;
         this.manager = manager;
+        this.railTags.putAll(railTags);
+    }
+
+    /**
+     * The uncompressed rail tag the game wrote for child folder {@code folder} (SM:
+     * {@code RailController.getTag}: which rail block it sits on, its docker block, turret and
+     * rail-movement transforms), or null.
+     */
+    public byte[] getRailTag(String folder) {
+        return railTags.get(folder);
+    }
+
+    /** Replaces child {@code folder}'s rail tag (e.g. a new turret aim). */
+    public void setRailTag(String folder, byte[] tag) {
+        if (railTags.containsKey(folder)) {
+            railTags.put(folder, tag);
+        }
+    }
+
+    /** A meta with no sections, for a blueprint that never had one (e.g. one a child is docked to). */
+    public static BlueprintMeta blank() {
+        return new BlueprintMeta(VERSION, new ArrayList<>(), null, Map.of());
+    }
+
+    /**
+     * Docks child {@code name} ({@code Parent/ATTACHED_n}) here with rail tag {@code tag}, adding a
+     * rail section when there is none. {@code min}/{@code max} are the docked tree's bounds the game
+     * reads for spawn room; they are only set for a new section.
+     * ponytail: an existing section keeps its bounds, which may be too small after a re-dock; the
+     * game only uses them to check there's room to spawn.
+     */
+    public void addRailChild(String name, byte[] tag, float[] min, float[] max) {
+        Section rail = sections.stream().filter(s -> s.railPrefix() >= 0).findFirst().orElse(null);
+        if (rail == null) {
+            ByteArrayOutputStream prefix = new ByteArrayOutputStream();
+            try {
+                DataOutputStream out = new DataOutputStream(prefix);
+                out.writeByte(RAIL);
+                for (float f : min) {
+                    out.writeFloat(f);
+                }
+                for (float f : max) {
+                    out.writeFloat(f);
+                }
+                out.writeUTF(""); // own rail UID: the game derives it again on spawn
+                out.writeInt(0);  // no wireless logic markers
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            rail = new Section(RAIL, prefix.toByteArray(), new ArrayList<>(), prefix.size());
+            sections.add(rail);
+        }
+        if (rail.children().stream().noneMatch(c -> folderName(c).equals(folderName(name)))) {
+            rail.children().add(name);
+        }
+        railTags.put(folderName(name), tag);
+    }
+
+    /** Drops child {@code folder}'s rail entry: it is no longer docked here. */
+    public void removeRailChild(String folder) {
+        railTags.remove(folder);
     }
 
     public static BlueprintMeta read(File file) throws IOException {
@@ -84,6 +153,17 @@ public final class BlueprintMeta {
     }
 
     public static final String MOD_MAPPINGS = "modmappings.smbmm";
+
+    /** The child blueprint folders (e.g. {@code ATTACHED_0}) the dock and rail sections name, in order. */
+    public List<String> getChildFolders() {
+        return sections.stream().flatMap(s -> s.children().stream()).map(BlueprintMeta::folderName)
+                .filter(c -> railTags.containsKey(c) || !isRailChild(c)).distinct().toList();
+    }
+
+    /** A child name as stored ({@code Parent/ATTACHED_0}) → its folder ({@code ATTACHED_0}). */
+    private static String folderName(String child) {
+        return child.substring(child.lastIndexOf('/') + 1);
+    }
 
     /**
      * Saved block id → {@code "mod~block"} from this blueprint's {@code modmappings.smbmm}; empty if
@@ -123,18 +203,20 @@ public final class BlueprintMeta {
                 throw new IOException("meta.smbpm version " + version + " (pre-32³) is not supported");
             }
             List<Section> sections = new ArrayList<>();
+            Map<String, byte[]> railTags = new LinkedHashMap<>();
             while (true) {
                 int start = in.position();
                 byte type = in.get();
                 if (type == FINISH) {
-                    return new BlueprintMeta(version, sections, null);
+                    return new BlueprintMeta(version, sections, null, railTags);
                 }
                 if (type == SEG_MANAGER) {
                     byte[] manager = new byte[in.remaining()];
                     in.get(manager);
-                    return new BlueprintMeta(version, sections, manager);
+                    return new BlueprintMeta(version, sections, manager, railTags);
                 }
                 List<String> children = new ArrayList<>();
+                int railPrefix = -1;
                 switch (type) {
                     case DOCKING -> {
                         for (int n = in.getInt(); n > 0; n--) {
@@ -151,9 +233,13 @@ public final class BlueprintMeta {
                                 skip(in, 16); // wireless marker: marking, markerLocation, fromLocation
                             }
                         }
+                        railPrefix = in.position() - start;
                         for (int n = in.getInt(); n > 0; n--) {
-                            children.add(utf(in));
-                            skip(in, in.getInt()); // rail tag
+                            String child = utf(in);
+                            children.add(child);
+                            byte[] tag = new byte[in.getInt()];
+                            in.get(tag);
+                            railTags.put(folderName(child), tag);
                         }
                     }
                     case AI_CONFIG -> skip(in, in.getInt());
@@ -171,7 +257,7 @@ public final class BlueprintMeta {
                 }
                 byte[] raw = new byte[in.position() - start];
                 System.arraycopy(bytes, start, raw, 0, raw.length);
-                sections.add(new Section(type, raw, children));
+                sections.add(new Section(type, raw, children, railPrefix));
             }
         } catch (BufferUnderflowException | IllegalArgumentException e) {
             throw new IOException("Truncated or corrupt meta.smbpm", e);
@@ -184,6 +270,14 @@ public final class BlueprintMeta {
      * to load the parent otherwise.
      */
     public void write(File dir) throws IOException {
+        write(dir, false);
+    }
+
+    /**
+     * {@link #write(File)}, or with {@code keepAllSections} every dock/rail section regardless of
+     * child folders — for SMEdit's own scene storage, where children are stored as separate objects.
+     */
+    public void write(File dir, boolean keepAllSections) throws IOException {
         if (modMappings != null) {
             Files.write(new File(dir, MOD_MAPPINGS).toPath(), modMappings);
         }
@@ -191,7 +285,9 @@ public final class BlueprintMeta {
             DataOutputStream out = new DataOutputStream(os);
             out.writeInt(version);
             for (Section s : sections) {
-                if (s.children().stream().allMatch(c -> new File(dir, c.substring(c.lastIndexOf('/') + 1)).isDirectory())) {
+                if (s.railPrefix() >= 0) {
+                    writeRail(out, s, dir, keepAllSections);
+                } else if (keepAllSections || s.children().stream().allMatch(c -> new File(dir, folderName(c)).isDirectory())) {
                     out.write(s.bytes());
                 }
             }
@@ -203,6 +299,29 @@ public final class BlueprintMeta {
             }
             out.flush();
         }
+    }
+
+    /**
+     * A RAIL section with the children still docked here (and, unless {@code keepAll}, whose folder
+     * exists in {@code dir}: the game fails to load a parent naming a missing child).
+     */
+    private void writeRail(DataOutputStream out, Section s, File dir, boolean keepAll) throws IOException {
+        List<String> kept = s.children().stream()
+                .filter(c -> railTags.containsKey(folderName(c)))
+                .filter(c -> keepAll || new File(dir, folderName(c)).isDirectory()).toList();
+        out.write(s.bytes(), 0, s.railPrefix());
+        out.writeInt(kept.size());
+        for (String c : kept) {
+            byte[] tag = railTags.get(folderName(c));
+            out.writeUTF(c);
+            out.writeInt(tag.length);
+            out.write(tag);
+        }
+    }
+
+    private boolean isRailChild(String folder) {
+        return sections.stream().anyMatch(s -> s.railPrefix() >= 0
+                && s.children().stream().anyMatch(c -> folderName(c).equals(folder)));
     }
 
     /**
@@ -315,7 +434,9 @@ public final class BlueprintMeta {
 
     /** A snapshot for undo: {@link #putText} only ever swaps the manager bytes, never mutates them. */
     public BlueprintMeta copy() {
-        return new BlueprintMeta(version, sections, manager);
+        BlueprintMeta copy = new BlueprintMeta(version, sections, manager, railTags);
+        copy.modMappings = modMappings;
+        return copy;
     }
 
     /** Rolls this meta back to a {@link #copy} taken from it. */

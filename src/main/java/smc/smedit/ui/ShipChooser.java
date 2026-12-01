@@ -79,6 +79,9 @@ public class ShipChooser extends JDialog {
 
     private void doOK() {
         TreePath selectedPath = mTree.getSelectionPath();
+        if (selectedPath == null) {
+            return; // nothing picked yet: keep the chooser open
+        }
         DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
         if (selectedNode.getUserObject() instanceof ShipSpec) {
             mSelected = (ShipSpec) selectedNode.getUserObject();

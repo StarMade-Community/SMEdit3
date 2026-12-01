@@ -83,7 +83,8 @@ public final class SceneLogic {
             // 1. per-object blueprint folders under objects/<id>/
             for (SceneObject obj : scene.getObjects()) {
                 File objDir = new File(new File(stage.toFile(), OBJECTS_DIR), obj.getId());
-                writeObjectFolder(obj, objDir);
+                // Children are separate objects here, so keep every rail section as-is.
+                writeObjectFolder(obj, objDir, obj.getId(), true);
             }
             // 2. scene.xml manifest
             writeManifest(scene, new File(stage.toFile(), "scene.xml"));
@@ -99,8 +100,24 @@ public final class SceneLogic {
      * (header/logic/meta + DATA), loadable by the game. Used by the outliner's
      * per-object "Export…" action.
      */
-    public static void writeObjectAsBlueprint(SceneObject obj, File blueprintDir) throws IOException {
-        writeObjectFolder(obj, blueprintDir);
+    public static void writeObjectAsBlueprint(Scene scene, SceneObject obj, File blueprintDir) throws IOException {
+        writeBlueprintTree(scene, obj, blueprintDir);
+    }
+
+    /**
+     * Writes {@code obj} as a game-loadable blueprint folder, with each rail-docked child (an object
+     * docked to it that was loaded from an ATTACHED_n folder) written back into that subfolder,
+     * recursively. Children go first: the meta keeps only rail entries whose folder exists.
+     */
+    public static void writeBlueprintTree(Scene scene, SceneObject obj, File dir) throws IOException {
+        dir.mkdirs();
+        for (SceneObject child : scene.childrenOf(obj.getId())) {
+            if (child.getAttachedName() != null) {
+                writeBlueprintTree(scene, child, new File(dir, child.getAttachedName()));
+            }
+        }
+        // The game names a blueprint's data files after its folder (e.g. ATTACHED_0.0.0.0.smd3).
+        writeObjectFolder(obj, dir, dir.getName(), false);
     }
 
     /**
@@ -108,7 +125,8 @@ public final class SceneLogic {
      * de-singletoned copy of {@link BlueprintLogic#saveBlueprint} that takes the
      * object's own grid/logic instead of reaching into {@code StarMadeLogic}.
      */
-    private static void writeObjectFolder(SceneObject obj, File dir) throws IOException {
+    private static void writeObjectFolder(SceneObject obj, File dir, String dataName, boolean keepAllMeta)
+            throws IOException {
         dir.mkdirs();
         SparseMatrix<Block> grid = obj.getGrid();
         try (OutputStream headerOut = new FileOutputStream(new File(dir, "header.smbph"))) {
@@ -123,7 +141,7 @@ public final class SceneLogic {
             }
         }
         if (obj.getMeta() != null) {
-            obj.getMeta().write(dir);
+            obj.getMeta().write(dir, keepAllMeta);
         } else {
             try (OutputStream metaOut = new FileOutputStream(new File(dir, "meta.smbpm"))) {
                 Smbp5Logic.writeMeta(metaOut);
@@ -131,7 +149,7 @@ public final class SceneLogic {
         }
         File dataDir = new File(dir, "DATA");
         dataDir.mkdirs();
-        Smd3Logic.writeFiles(grid, dataDir, obj.getId());
+        Smd3Logic.writeFiles(grid, dataDir, dataName);
     }
 
     private static void writeManifest(Scene scene, File file) throws IOException {
@@ -160,6 +178,7 @@ public final class SceneLogic {
             oe.setAttribute("locked", Boolean.toString(obj.isLocked()));
             oe.setAttribute("dataPath", OBJECTS_DIR + "/" + obj.getId());
             oe.setAttribute("dockParent", nz(obj.getDockParentId()));
+            oe.setAttribute("attached", nz(obj.getAttachedName()));
             Element te = doc.createElement("transform");
             writeMatrix(te, obj.getTransform());
             oe.appendChild(te);
@@ -228,6 +247,7 @@ public final class SceneLogic {
             obj.setLocked(parseBool(XMLUtils.getAttribute(on, "locked"), false));
             String dockParent = XMLUtils.getAttribute(on, "dockParent");
             obj.setDockParentId(dockParent.isEmpty() ? null : dockParent);
+            obj.setAttachedName(emptyToNull(XMLUtils.getAttribute(on, "attached")));
 
             Node te = XMLUtils.findFirstNode(on, "transform");
             if (te != null) {

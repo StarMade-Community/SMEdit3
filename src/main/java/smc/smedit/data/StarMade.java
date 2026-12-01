@@ -17,6 +17,7 @@
  **/
 package smc.smedit.data;
 
+import smc.smedit.ship.data.Blueprint;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +62,8 @@ public class StarMade extends PCSBean {
     private SparseMatrix<Block> mLoadedLogicModel;
     /** meta.smbpm from the loaded blueprint, and the exact grid it belongs to. */
     private BlueprintMeta mLoadedMeta;
+    private List<Blueprint> mLoadedChildren;
+    private SparseMatrix<Block> mLoadedChildrenModel;
     private SparseMatrix<Block> mLoadedMetaModel;
 
     public StarMade() {
@@ -239,6 +242,26 @@ public class StarMade extends PCSBean {
     /** @return the loaded meta iff {@code model} is the very grid it was loaded with; otherwise {@code null}. */
     public BlueprintMeta getMetaFor(SparseMatrix<Block> model) {
         return mLoadedMeta != null && mLoadedMetaModel == model ? mLoadedMeta : null;
+    }
+
+    /** Records the rail-docked children loaded with a blueprint, tied to its grid (see {@link #setLoadedLogic}). */
+    public void setLoadedChildren(List<Blueprint> children, SparseMatrix<Block> model) {
+        mLoadedChildren = children;
+        mLoadedChildrenModel = model;
+    }
+
+    /**
+     * The children loaded with {@code model}, handed over once (the scene turns them into objects),
+     * or an empty list.
+     */
+    public List<Blueprint> takeChildrenFor(SparseMatrix<Block> model) {
+        if (mLoadedChildren == null || mLoadedChildrenModel != model) {
+            return List.of();
+        }
+        List<Blueprint> children = mLoadedChildren;
+        mLoadedChildren = null;
+        mLoadedChildrenModel = null;
+        return children;
     }
 
     public List<IStarMadePluginFactory> getPluginFactories() {

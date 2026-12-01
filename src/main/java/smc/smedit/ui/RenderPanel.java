@@ -31,6 +31,15 @@ public abstract class RenderPanel extends JPanel {
 
     public abstract void updateTiles();
 
+    /**
+     * Shows docking hints: {@code spots} outlined, {@code target} picked out, and a box where
+     * {@code child} would sit ({@code childPose}). Null spots clear them. No-op where unsupported.
+     */
+    public void showDocking(java.util.List<smc.smedit.scene.SceneModel.RailSpot> spots,
+            smc.smedit.scene.SceneModel.RailSpot target, smc.smedit.scene.SceneObject child,
+            smc.smedit.vecmath.Matrix4f childPose) {
+    }
+
     /** Resets the camera to a default 3/4 view looking down on the ship from the top-left. */
     public abstract void resetCamera();
 

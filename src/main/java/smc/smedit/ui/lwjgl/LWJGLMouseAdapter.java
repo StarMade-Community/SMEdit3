@@ -88,6 +88,9 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         // Live status-bar readout: report the grid cell under the cursor (same pick
         // the tools use). Only fires with no button down, so it never fights a stroke.
         smc.smedit.ui.CursorStatus.get().report(mPanel.getPointAt(ev.getX(), ev.getY()));
+        if (smc.smedit.ui.tool.DockPick.get().isPicking()) {
+            smc.smedit.ui.tool.DockPick.get().hover(mPanel, ev.getX(), ev.getY());
+        }
         // Highlight the Move gizmo handle under the cursor (nothing for other tools).
         mPanel.setGizmoHover(ToolController.get().getActive() == EditorTool.MOVE
                 ? mPanel.pickMoveHandle(ev.getX(), ev.getY()) : null);
@@ -114,6 +117,10 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         } else if (button == MouseEvent.BUTTON2) {
             // Middle-drag pans the view.
             mMouseMode = MOUSE_MODE_PAN;
+        } else if (smc.smedit.ui.tool.DockPick.get().isPicking()) {
+            // Dock to rail…: this click picks the rail (it never re-targets or edits).
+            mMouseMode = MOUSE_MODE_NULL;
+            smc.smedit.ui.tool.DockPick.get().click(mPanel, p.x, p.y);
         } else {
             // Left button. Resolve which ENTITY is under the cursor across the whole
             // scene and make it the edit target, so tools act on whatever you click —

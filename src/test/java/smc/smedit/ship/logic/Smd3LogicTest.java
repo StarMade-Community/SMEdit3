@@ -32,6 +32,7 @@ import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Data;
 import smc.smedit.ship.data.Smd3Segment;
+import smc.smedit.ui.BlockTypeColors;
 import smc.smedit.vecmath.Point3i;
 
 class Smd3LogicTest {
@@ -80,7 +81,7 @@ class Smd3LogicTest {
     @Test
     void rejectsWrongContainerVersion() {
         byte[] file = new byte[Smd3Logic.HEADER_SIZE];
-        file[0] = 2; // .smd2-era container version
+        file[0] = 1; // older than any .smd3 container the game wrote (2 onwards)
         IOException e = assertThrows(IOException.class, () -> Smd3Logic.readSegments(file));
         assertTrue(e.getMessage().toLowerCase().contains("version"), e.getMessage());
     }
@@ -254,6 +255,71 @@ class Smd3LogicTest {
         Smd3Segment bitmap = Smd3Logic.readSegments(file(7, 0, 0, 0, Smd3Logic.DATA_TYPE_BITMAP, bm.array())).get(0);
         assertEquals(1, bitmap.blockCount());
         assertBlock(bitmap.get(1, 0, 0), 7, 10, false, 0);
+    }
+
+    @Test
+    void decodesV2RecordsAsTheGameMigratesThem() throws IOException {
+        // v2: big-endian 3 bytes; type 0-10, hp 11-18, bit 19 = INACTIVE, orientation 20-23.
+        byte[] raw = new byte[Smd3Logic.INFLATED_SIZE];
+        putV2(raw, 0, 5, 40, true, 3);     // plain block, active
+        putV2(raw, 1, 598, 200, false, 3); // corner block, inactive: active bit is orientation bit 5
+        Short corner = 598;
+        Integer before = BlockTypeColors.BLOCK_STYLE.put(corner, BlockTypeColors.STYLE_CORNER);
+        try {
+            Smd3Segment seg = Smd3Logic.readSegments(intArrayFile(2, raw)).get(0);
+            assertBlock(seg.get(0, 0, 0), 5, 127, true, 3);      // HP reset to full by the v4 -> v5 repair
+            assertBlock(seg.get(1, 0, 0), 598, 127, false, 19);  // (3 + 16) % 24
+        } finally {
+            if (before == null) {
+                BlockTypeColors.BLOCK_STYLE.remove(corner);
+            } else {
+                BlockTypeColors.BLOCK_STYLE.put(corner, before);
+            }
+        }
+    }
+
+    @Test
+    void v3RecordsUseTheV6LayoutWithRepairedHp() throws IOException {
+        byte[] raw = new byte[Smd3Logic.INFLATED_SIZE];
+        int v = 5 | (40 << 11) | (1 << 18) | (7 << 19); // little-endian v6 layout
+        raw[0] = (byte) v;
+        raw[1] = (byte) (v >> 8);
+        raw[2] = (byte) (v >> 16);
+        Smd3Segment seg = Smd3Logic.readSegments(intArrayFile(3, raw)).get(0);
+        assertBlock(seg.get(0, 0, 0), 5, 127, true, 7);
+    }
+
+    @Test
+    void preV7CompactRecordsUseTheirOwnLayout() throws IOException {
+        // A v6 SINGLE record: the value is in the v6 layout (type 11 bits), not v7's.
+        int v6 = 828 | (3 << 11);
+        Smd3Segment single = Smd3Logic.readSegments(file(6, 0, 0, 0, Smd3Logic.DATA_TYPE_SINGLE,
+                ByteBuffer.allocate(4).putInt(v6).array())).get(0);
+        assertBlock(single.get(0, 0, 0), 828, 3, false, 0);
+    }
+
+    /** Puts a v2 block (big-endian 3 bytes) at segment index {@code index}. */
+    private static void putV2(byte[] raw, int index, int type, int hp, boolean active, int orient) {
+        int v = type | (hp << 11) | ((active ? 0 : 1) << 19) | (orient << 20);
+        raw[index * 3] = (byte) (v >> 16);
+        raw[index * 3 + 1] = (byte) (v >> 8);
+        raw[index * 3 + 2] = (byte) v;
+    }
+
+    /** A one-segment file whose full-array record has {@code version} and inflates to {@code raw}. */
+    private static byte[] intArrayFile(int version, byte[] raw) {
+        Deflater deflater = new Deflater();
+        deflater.setInput(raw);
+        deflater.finish();
+        ByteArrayOutputStream zos = new ByteArrayOutputStream();
+        byte[] tmp = new byte[8192];
+        while (!deflater.finished()) {
+            zos.write(tmp, 0, deflater.deflate(tmp));
+        }
+        deflater.end();
+        byte[] zip = zos.toByteArray();
+        return file(version, 0, 0, 0, Smd3Logic.DATA_TYPE_INT_ARRAY,
+                ByteBuffer.allocate(4 + zip.length).putInt(zip.length).put(zip).array());
     }
 
     @Test

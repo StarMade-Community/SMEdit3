@@ -172,7 +172,7 @@ class SceneRoundTripTest {
         assertEquals(e.m32, a.m32, 0f); assertEquals(e.m33, a.m33, 0f);
     }
 
-    private static final class NoopCallback implements IPluginCallback {
+    static final class NoopCallback implements IPluginCallback {
         @Override public void setStatus(String status) { }
         @Override public void startTask(int size) { }
         @Override public void workTask(int amnt) { }

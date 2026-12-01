@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ship.data;
 
+import java.util.List;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -31,6 +33,8 @@ public class Blueprint {
     private Logic mLogic;
     private BlueprintMeta mMeta;
     private Smbp5Logic.EntityKind mKind;
+    /** Rail-docked children read from this blueprint's ATTACHED_n folders (each named after its folder). */
+    private final List<Blueprint> mChildren = new ArrayList<>();
     private Map<Point3i, Data> mData;
 
     public Blueprint() {
@@ -67,6 +71,10 @@ public class Blueprint {
 
     public void setMeta(BlueprintMeta meta) {
         mMeta = meta;
+    }
+
+    public List<Blueprint> getChildren() {
+        return mChildren;
     }
 
     /** Type/classification from header.smbph, or null when it couldn't be read. */

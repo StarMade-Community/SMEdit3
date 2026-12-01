@@ -41,6 +41,7 @@ import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Chunk;
 import smc.smedit.ship.data.Data;
 import smc.smedit.ship.data.Smd3Segment;
+import smc.smedit.ui.BlockTypeColors;
 import smc.smedit.vecmath.Point3i;
 
 /**
@@ -49,7 +50,7 @@ import smc.smedit.vecmath.Point3i;
  *
  * <p>Container (all scalars big-endian):
  * <pre>
- * byte  version (6 or 7)
+ * byte  version (2–7; older game builds wrote 2 or 3 with the same layout)
  * 3     padding
  * 4096× { short offsetBiased; short size }     // index table (16388 bytes total)
  * then fixed 49152-byte sectors, one per present segment:
@@ -71,8 +72,16 @@ import smc.smedit.vecmath.Point3i;
  * to 32768 little-endian ints; type 0–12, hp 13–19, active 20, orientation
  * 21–25, extra 26–31.</li>
  * </ul>
- * Both versions are read; {@link #writeFiles} writes v7 unless it is replacing
- * a v6 blueprint, which it keeps at v6 so older game builds can still load it.
+ * Older full-array records are read the way the game migrates them
+ * ({@code RemoteSegment}: SegmentData3Byte → SegmentDataIntArray → SegmentData4Byte):
+ * <ul>
+ * <li><b>v2</b>: zlib → 32768×3 <em>big-endian</em> bytes; type 0–10, hp 11–18, active 19
+ * (<em>1 = inactive</em>), orientation 20–23. Corner/tetra/hepta/normal24 blocks fold the
+ * active bit into their orientation ({@link #migrateV2Orientation}).</li>
+ * <li><b>v3–v5</b>: the v6 layout. The game reset HP to full when migrating v4 → v5.</li>
+ * </ul>
+ * {@link #writeFiles} writes v7 unless it is replacing a v6 blueprint, which it
+ * keeps at v6 so older game builds can still load it.
  */
 public final class Smd3Logic {
 
@@ -80,6 +89,10 @@ public final class Smd3Logic {
     public static final int VERSION = 7;
     /** Previous version (3-byte blocks, zlib); still read and, for v6 blueprints, written. */
     public static final int VERSION_6 = 6;
+    /** Oldest record version read: 3-byte big-endian blocks (game class SegmentData3Byte). */
+    static final int VERSION_2 = 2;
+    /** HP the game gives every block when migrating v4 → v5 records (SegmentDataIntArray.repairAll). */
+    static final short REPAIRED_HP = 127;
 
     static final int REGION_DIM = 16;
     static final int SLOT_COUNT = REGION_DIM * REGION_DIM * REGION_DIM;   // 4096
@@ -162,9 +175,9 @@ public final class Smd3Logic {
         }
         final ByteBuffer buf = ByteBuffer.wrap(file); // big-endian by default
         final int version = buf.get() & 0xFF;
-        if (version != VERSION && version != VERSION_6) {
+        if (version < VERSION_2 || version > VERSION) {
             throw new IOException("Unsupported .smd3 container version " + version
-                    + " (expected " + VERSION_6 + " or " + VERSION + ")");
+                    + " (expected " + VERSION_2 + " to " + VERSION + ")");
         }
         buf.position(Integer.BYTES); // skip the 3 padding bytes after the version byte
 
@@ -422,15 +435,14 @@ public final class Smd3Logic {
         switch (dataType) {
             case DATA_TYPE_EMPTY:
                 return seg;
-            // SINGLE/BITMAP payloads start right after dataType and StarMade always
-            // interprets their values with the 4-byte (v7) layout.
+            // SINGLE/BITMAP payloads start right after dataType. Their values use the block
+            // layout of the record's version: the game copies an older one into its old
+            // int-array class and migrates it (RemoteSegment.deserialize).
             case DATA_TYPE_SINGLE:
                 java.util.Arrays.fill(values, ByteBuffer.wrap(file, pos + RECORD_HEADER_SIZE - 4, 4).getInt());
-                version = VERSION;
                 break;
             case DATA_TYPE_BITMAP:
                 readBitmap(file, pos + RECORD_HEADER_SIZE - 4, values);
-                version = VERSION;
                 break;
             case DATA_TYPE_INT_ARRAY:
                 if (version >= VERSION) {
@@ -446,6 +458,9 @@ public final class Smd3Logic {
                     }
                     ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(values);
                 } else {
+                    if (version < VERSION_2) {
+                        throw new IOException("Unsupported .smd3 record version " + version + " at " + x + "," + y + "," + z);
+                    }
                     if (payload + sizeField > file.length) {
                         throw new IOException(".smd3 record payload runs past end of file");
                     }
@@ -460,6 +475,14 @@ public final class Smd3Logic {
                     } catch (final DataFormatException e) {
                         throw new IOException("segment decompression failed", e);
                     }
+                    if (version == VERSION_2) {
+                        for (int index = 0; index < BLOCKS_PER_SEGMENT; index++) {
+                            final int di = index * BYTES_PER_BLOCK;
+                            blocks[index & 0x1F][(index >> 5) & 0x1F][(index >> 10) & 0x1F] = decodeV2(
+                                    ((raw[di] & 0xFF) << 16) | ((raw[di + 1] & 0xFF) << 8) | (raw[di + 2] & 0xFF));
+                        }
+                        return seg;
+                    }
                     for (int i = 0; i < BLOCKS_PER_SEGMENT; i++) {
                         final int di = i * BYTES_PER_BLOCK;
                         values[i] = (raw[di] & 0xFF) | ((raw[di + 1] & 0xFF) << 8) | ((raw[di + 2] & 0xFF) << 16);
@@ -469,10 +492,48 @@ public final class Smd3Logic {
             default:
                 return null; // SINGLE_SIDE_EDGE (planet plates) and unknown encodings
         }
+        final boolean repairHp = version < 5; // v3/v4 data went through the game's v4 → v5 HP reset
         for (int index = 0; index < BLOCKS_PER_SEGMENT; index++) {
-            blocks[index & 0x1F][(index >> 5) & 0x1F][(index >> 10) & 0x1F] = decode(values[index], version);
+            final Block b = decode(values[index], version);
+            if (b != null && repairHp) {
+                b.setHitPoints(REPAIRED_HP);
+            }
+            blocks[index & 0x1F][(index >> 5) & 0x1F][(index >> 10) & 0x1F] = b;
         }
         return seg;
+    }
+
+    /** A v2 block from its big-endian 3-byte value, migrated as the game does (v2 → v3 → … → v5). */
+    static Block decodeV2(int v) {
+        final short type = (short) (v & 0x7FF);
+        if (type <= 0) {
+            return null;
+        }
+        final boolean active = ((v >>> 19) & 1) == 0; // v2 stored "inactive"
+        final Block b = new Block();
+        b.setBlockID(type);
+        b.setHitPoints(REPAIRED_HP);
+        b.setActive(active);
+        b.setOrientation((short) migrateV2Orientation(type, (v >>> 20) & 0xF, active));
+        return b;
+    }
+
+    /**
+     * SM: SegmentData3Byte.convertOrient. v2 had 4 orientation bits; shapes with 24 orientations
+     * used the active bit as the 5th (inactive = +16). Wedges, sprites and plain cubes keep theirs.
+     * Needs the install's block config loaded to know each block's style.
+     */
+    static int migrateV2Orientation(short type, int orient, boolean active) {
+        switch (BlockTypeColors.getBlockStyle(type)) {
+            case BlockTypeColors.STYLE_CORNER, BlockTypeColors.STYLE_TETRA,
+                    BlockTypeColors.STYLE_HEPTA, BlockTypeColors.STYLE_NORMAL24 -> {
+                // BlockShapeAlgorithm.algorithms[style - 1].length - 1 == 24 for all four.
+                return (orient + (active ? 0 : 16)) % 24;
+            }
+            default -> {
+                return orient;
+            }
+        }
     }
 
     /** StarMade's SegmentDataBitMap: int shift; int n; int[n] palette; int[32768 >> shift] packed indices. */

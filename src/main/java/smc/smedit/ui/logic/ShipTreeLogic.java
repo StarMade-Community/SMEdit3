@@ -150,12 +150,14 @@ public class ShipTreeLogic {
                 // wiring (tied to this exact grid — see StarMade#getLogicFor).
                 StarMadeLogic.getInstance().setLoadedLogic(blueprint.getLogic(), grid);
                 StarMadeLogic.getInstance().setLoadedMeta(blueprint.getMeta(), grid);
+                StarMadeLogic.getInstance().setLoadedChildren(blueprint.getChildren(), grid);
                 return grid;
             } else if (spec.getType() == ShipSpec.DEFAULT_BLUEPRINT) {
                 Blueprint blueprint = BlueprintLogic.readDefaultBlueprint(spec.getName(), cb);
                 SparseMatrix<Block> grid = ShipLogic.getBlocks(blueprint.getData());
                 StarMadeLogic.getInstance().setLoadedLogic(blueprint.getLogic(), grid);
                 StarMadeLogic.getInstance().setLoadedMeta(blueprint.getMeta(), grid);
+                StarMadeLogic.getInstance().setLoadedChildren(blueprint.getChildren(), grid);
                 return grid;
             } else if (spec.getType() == ShipSpec.ENTITY) {
                 Entity e = spec.getEntity();

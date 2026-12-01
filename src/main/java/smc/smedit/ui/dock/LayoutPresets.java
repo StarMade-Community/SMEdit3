@@ -76,10 +76,11 @@ public final class LayoutPresets {
         LayoutPersistence.saveLayoutToFile(file(name), DockingState.getApplicationLayout());
     }
 
-    /** Restores the named preset's docking arrangement. */
-    public static void load(String name) throws DockingLayoutException {
+    /** Restores the named preset's docking arrangement and returns it. */
+    public static ApplicationLayout load(String name) throws DockingLayoutException {
         ApplicationLayout layout = LayoutPersistence.loadApplicationLayoutFromFile(file(name));
         DockingState.restoreApplicationLayout(layout);
+        return layout;
     }
 
     /** Deletes the named preset. */

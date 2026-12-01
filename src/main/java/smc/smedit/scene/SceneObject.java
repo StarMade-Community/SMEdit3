@@ -52,6 +52,11 @@ public final class SceneObject {
     /** Preserved control map, when this object came from a blueprint. May be {@code null}. */
     private Logic logic;
     private BlueprintMeta meta;
+    /**
+     * The ATTACHED_n folder this object was loaded from as a rail-docked child of its dock parent,
+     * or null. Saving writes it back under that name so the parent's rail entry still finds it.
+     */
+    private String attachedName;
     /** Blueprint type/classification written to header.smbph; null = ship. */
     private Smbp5Logic.EntityKind kind;
 
@@ -140,6 +145,14 @@ public final class SceneObject {
 
     public void setMeta(BlueprintMeta meta) {
         this.meta = meta;
+    }
+
+    public String getAttachedName() {
+        return attachedName;
+    }
+
+    public void setAttachedName(String attachedName) {
+        this.attachedName = attachedName;
     }
 
     public Smbp5Logic.EntityKind getKind() {

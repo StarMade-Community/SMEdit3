@@ -109,7 +109,7 @@ public class PluginUtils {
     }
 
     /** The scene object whose grid this is (only the active one can be edited), or null. */
-    private static SceneObject owner(StarMade sm, SparseMatrix<Block> grid) {
+    public static SceneObject owner(StarMade sm, SparseMatrix<Block> grid) {
         SceneObject obj = sm.getSceneModel() == null ? null : sm.getSceneModel().getActiveObject();
         return obj != null && obj.getGrid() == grid ? obj : null;
     }

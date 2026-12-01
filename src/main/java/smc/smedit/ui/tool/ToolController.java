@@ -153,6 +153,8 @@ public final class ToolController {
     private Vector3f moveWorldOffset;        // last previewed snapped world offset (entity)
     // Gizmo constraint for the drag (null = free camera-plane drag).
     private MoveGizmo.Handle moveHandle;
+    /** The Move drag is of a rail-docked object, which snaps from rail to rail. */
+    private boolean moveDocked;
     private Point3f moveCenterWorld;         // gizmo centre (world) for constrained drags
     private Vector3f[] moveAxes;             // gizmo world axes for constrained drags
     private double moveGrabParam;            // grabbed distance along the axis (AXIS_*)
@@ -479,6 +481,11 @@ public final class ToolController {
         }
         moveMode = mode;
         moveObject = obj;
+        // A docked object moves rail to rail: the drag snaps to the nearest free rail.
+        moveDocked = mode == SelectionModel.Mode.ENTITY && DockPick.snaps(obj);
+        if (moveDocked) {
+            DockPick.get().beginDrag(obj, panel);
+        }
         moveOffset = new Point3i(0, 0, 0);
         moveWorldOffset = new Vector3f();
 
@@ -553,7 +560,9 @@ public final class ToolController {
         if (raw == null) {
             return;   // ray parallel / nothing rendered yet — keep the last preview
         }
-        if (moveMode == SelectionModel.Mode.ENTITY) {
+        if (moveDocked) {
+            DockPick.get().drag(panel, raw);
+        } else if (moveMode == SelectionModel.Mode.ENTITY) {
             Vector3f off = snapEntityDelta(raw);
             if (!off.equals(moveWorldOffset)) {
                 moveWorldOffset = off;
@@ -686,7 +695,11 @@ public final class ToolController {
             return;
         }
         moving = false;
-        if (moveMode == SelectionModel.Mode.ENTITY) {
+        if (moveDocked) {
+            moveDocked = false;
+            DockPick.get().endDrag(panel);
+            fireEdited();
+        } else if (moveMode == SelectionModel.Mode.ENTITY) {
             Vector3f off = moveWorldOffset;
             boolean changed = off != null && (off.x != 0 || off.y != 0 || off.z != 0);
             if (changed) {
@@ -694,6 +707,8 @@ public final class ToolController {
                 tr.m03 += off.x;
                 tr.m13 += off.y;
                 tr.m23 += off.z;
+                // Rail-docked children ride along.
+                StarMadeLogic.getInstance().getSceneModel().reposeChildren(moveObject);
             }
             panel.clearMovePreview();
             if (changed) {

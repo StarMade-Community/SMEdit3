@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'smc.smedit'
-// Release builds pass -PreleaseVersion=<tag> (see .github/workflows/release.yml).
+// Release builds pass -PreleaseVersion=<version> (see .github/workflows/release.yml, scripts/release.sh).
 version = providers.gradleProperty('releaseVersion').getOrElse('3.0.0')
 
 repositories {

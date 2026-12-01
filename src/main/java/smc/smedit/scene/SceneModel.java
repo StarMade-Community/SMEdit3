@@ -17,10 +17,19 @@
  **/
 package smc.smedit.scene;
 
+import smc.smedit.vecmath.Point3i;
+import smc.smedit.ship.logic.RailPose;
+import smc.smedit.ship.logic.ShipLogic;
+import smc.smedit.ship.logic.Smbp5Logic;
+import smc.smedit.ship.data.Blueprint;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import smc.smedit.data.Blocks;
+import smc.smedit.ship.data.ControllerEntry;
+import smc.smedit.ship.data.GroupEntry;
+import smc.smedit.vecmath.Point3s;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.StarMadeLogic;
@@ -318,9 +327,339 @@ public final class SceneModel {
 
     public void setDockParent(SceneObject child, SceneObject parent) {
         if (child != null) {
+            SceneObject old = mScene.objectById(child.getDockParentId());
+            if (child.getAttachedName() != null && old != parent) {
+                // Leaving its rail: the old parent no longer lists it, and it keeps its place in space.
+                if (old != null && old.getMeta() != null) {
+                    old.getMeta().removeRailChild(child.getAttachedName());
+                }
+                child.setAttachedName(null);
+                child.setVisible(true);
+            }
             child.setDockParentId(parent == null ? null : parent.getId());
             fireChanged();
         }
+    }
+
+    // ---- rail docks ----
+
+    /** The rail dock {@code child} sits on (from its parent's rail tag), or null. */
+    public RailPose.Dock railDock(SceneObject child) {
+        SceneObject parent = mScene.objectById(child.getDockParentId());
+        if (parent == null || parent.getMeta() == null || child.getAttachedName() == null) {
+            return null;
+        }
+        return RailPose.dock(parent.getMeta().getRailTag(child.getAttachedName()));
+    }
+
+    /** A free rail block on {@code parent} a docker can go on (object-local position). */
+    public record RailSpot(SceneObject parent, RailPose.Piece rail) {
+    }
+
+    /**
+     * Every rail block {@code child} could dock on: on any visible object that isn't the child or
+     * docked below it, with nothing in the cell in front of it, and no other child already on it.
+     */
+    public List<RailSpot> railSpots(SceneObject child) {
+        List<RailSpot> out = new ArrayList<>();
+        for (SceneObject o : mScene.getObjects()) {
+            if (!o.isVisible() || o.getGrid() == null || isDockedUnder(o, child)) {
+                continue;
+            }
+            java.util.Set<Point3i> taken = new java.util.HashSet<>();
+            for (SceneObject c : mScene.childrenOf(o.getId())) {
+                RailPose.Dock d = c == child ? null : railDock(c);
+                if (d != null) {
+                    taken.add(d.rail().pos());
+                }
+            }
+            SparseMatrix<Block> g = o.getGrid();
+            for (java.util.Iterator<Point3i> it = g.iteratorNonNull(); it.hasNext();) {
+                Point3i p = it.next();
+                Block b = g.get(p);
+                if (!RailPose.isRail(b.getBlockID()) || taken.contains(p)) {
+                    continue;
+                }
+                RailPose.Piece rail = new RailPose.Piece(new Point3i(p), b.getBlockID(), b.getOrientation());
+                if (g.get(RailPose.dockingCell(rail)) == null) {
+                    out.add(new RailSpot(o, rail));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Whether {@code o} is {@code ancestor} or docked somewhere below it. */
+    private boolean isDockedUnder(SceneObject o, SceneObject ancestor) {
+        for (SceneObject at = o; at != null; at = mScene.objectById(at.getDockParentId())) {
+            if (at == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The docker block {@code child} docks to {@code spot} with: the one it docks by now, else the
+     * one nearest the rail as the child sits. Null when it has none.
+     */
+    public RailPose.Piece dockerFor(SceneObject child, RailSpot spot) {
+        RailPose.Dock d = railDock(child);
+        if (d != null) {
+            Block b = child.getGrid().get(d.docker().pos());
+            if (b != null && b.getBlockID() == Blocks.RAIL_DOCKER.getId()) {
+                return d.docker();
+            }
+        }
+        smc.smedit.vecmath.Point3f target = new smc.smedit.vecmath.Point3f(spot.rail().pos().x,
+                spot.rail().pos().y, spot.rail().pos().z);
+        spot.parent().getTransform().transform(target);
+        RailPose.Piece best = null;
+        double bestDist = Double.POSITIVE_INFINITY;
+        for (java.util.Iterator<Point3i> it = child.getGrid().iteratorNonNull(); it.hasNext();) {
+            Point3i p = it.next();
+            Block b = child.getGrid().get(p);
+            if (b.getBlockID() != Blocks.RAIL_DOCKER.getId()) {
+                continue;
+            }
+            smc.smedit.vecmath.Point3f w = new smc.smedit.vecmath.Point3f(p.x, p.y, p.z);
+            child.getTransform().transform(w);
+            double dist = w.distanceSquared(target);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = new RailPose.Piece(new Point3i(p), b.getBlockID(), b.getOrientation());
+            }
+        }
+        return best;
+    }
+
+    /** Where {@code child} would sit docked on {@code spot} (scene transform), or null without a docker. */
+    public Matrix4f dockedTransform(SceneObject child, RailSpot spot) {
+        RailPose.Piece docker = dockerFor(child, spot);
+        return docker == null ? null
+                : RailPose.sceneTransform(spot.parent().getTransform(), RailPose.childToParent(spot.rail(), docker));
+    }
+
+    /**
+     * Docks {@code child} on {@code spot}: it leaves any rail it was on, gets a rail entry (a new
+     * ATTACHED_n folder, or its old one when it stays on the same parent) in the parent's meta, and
+     * moves onto the rail; anything docked to it comes along.
+     */
+    public void dockTo(SceneObject child, RailSpot spot) throws java.io.IOException {
+        SceneObject parent = spot.parent();
+        if (isDockedUnder(parent, child)) {
+            throw new java.io.IOException("Can't dock an object onto itself or onto something docked to it");
+        }
+        if (child.getKind().entityType() != Smbp5Logic.EntityKind.SHIP.entityType()) {
+            throw new java.io.IOException("Only ships can dock; \"" + child.getName() + "\" isn't one");
+        }
+        RailPose.Piece docker = dockerFor(child, spot);
+        if (docker == null) {
+            throw new java.io.IOException("\"" + child.getName() + "\" has no rail docker block to dock with");
+        }
+        SceneObject old = mScene.objectById(child.getDockParentId());
+        byte[] previous = null;
+        String folder = null;
+        if (child.getAttachedName() != null && old != null && old.getMeta() != null) {
+            previous = old.getMeta().getRailTag(child.getAttachedName());
+            if (old == parent) {
+                folder = child.getAttachedName(); // sliding along: keep its folder
+            } else {
+                old.getMeta().removeRailChild(child.getAttachedName());
+            }
+        }
+        if (folder == null) {
+            folder = freeAttachedName(parent);
+        }
+        if (parent.getMeta() == null) {
+            parent.setMeta(smc.smedit.ship.logic.BlueprintMeta.blank());
+        }
+        String uid = "ENTITY_SHIP_" + parent.getName();
+        byte[] tag = smc.smedit.ship.logic.RailTag.docked(previous, uid, uid + "rl" + folder.substring(folder.indexOf('_') + 1),
+                spot.rail(), docker);
+        Point3i lo = new Point3i();
+        Point3i hi = new Point3i();
+        parent.getGrid().getBounds(lo, hi);
+        parent.getMeta().addRailChild(parent.getName() + "/" + folder, tag,
+                new float[]{lo.x - 16.5f, lo.y - 16.5f, lo.z - 16.5f},
+                new float[]{hi.x - 15.5f, hi.y - 15.5f, hi.z - 15.5f});
+        child.setDockParentId(parent.getId());
+        child.setAttachedName(folder);
+        child.setVisible(true);
+        child.getTransform().set(RailPose.sceneTransform(parent.getTransform(), RailPose.childToParent(tag)));
+        repose(child);
+        fireChanged();
+    }
+
+    /** The first ATTACHED_n not used by a child of {@code parent} or named in its meta. */
+    private String freeAttachedName(SceneObject parent) {
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (SceneObject c : mScene.childrenOf(parent.getId())) {
+            used.add(c.getAttachedName());
+        }
+        if (parent.getMeta() != null) {
+            used.addAll(parent.getMeta().getChildFolders());
+        }
+        for (int n = 0;; n++) {
+            if (!used.contains("ATTACHED_" + n)) {
+                return "ATTACHED_" + n;
+            }
+        }
+    }
+
+    /** Aims a turret-axis child {@code degrees} about its rail; it and its own children move with it. */
+    public void setTurretDegrees(SceneObject child, double degrees) {
+        SceneObject parent = mScene.objectById(child.getDockParentId());
+        if (railDock(child) == null) {
+            return;
+        }
+        byte[] tag = RailPose.withTurretDegrees(parent.getMeta().getRailTag(child.getAttachedName()), degrees);
+        if (tag != null) {
+            parent.getMeta().setRailTag(child.getAttachedName(), tag);
+            repose(parent);
+            fireChanged();
+        }
+    }
+
+    /** Re-places everything rail-docked below {@code parent} after it moved. */
+    public void reposeChildren(SceneObject parent) {
+        repose(parent);
+    }
+
+    /** Re-places every rail-docked child under {@code parent} from its rail tag. */
+    private void repose(SceneObject parent) {
+        for (SceneObject c : mScene.childrenOf(parent.getId())) {
+            double[] pose = c.getAttachedName() == null || parent.getMeta() == null ? null
+                    : RailPose.childToParent(parent.getMeta().getRailTag(c.getAttachedName()));
+            if (pose != null) {
+                c.getTransform().set(RailPose.sceneTransform(parent.getTransform(), pose));
+                repose(c);
+            }
+        }
+    }
+
+    /**
+     * The angle a rotator rail turns {@code child} to, from the display module the game reads it from
+     * ({@link #rotatorDisplay}), or null when there is none or it holds no number (the game then turns
+     * by 90°, or by the number of active activation modules).
+     */
+    public Float rotatorDegrees(SceneObject child) {
+        RailPose.Dock d = railDock(child);
+        SceneObject parent = mScene.objectById(child.getDockParentId());
+        Point3i at = d == null || !d.onRotator() ? null : rotatorDisplay(parent, d.rail().pos());
+        if (at == null) {
+            return null;
+        }
+        try {
+            return Float.parseFloat(parent.getMeta().getText(parent.getGrid()).getOrDefault(at, "").trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Sets the angle (0–360) {@code child}'s rotator turns it to, in the display module the game reads
+     * it from. Without one, places a display module in a free cell beside the rotator, or else beside
+     * an active activation module linked to it.
+     */
+    public void setRotatorDegrees(SceneObject child, float degrees) throws java.io.IOException {
+        RailPose.Dock d = railDock(child);
+        if (d == null || !d.onRotator() || degrees < 0 || degrees > 360) {
+            return;
+        }
+        SceneObject parent = mScene.objectById(child.getDockParentId());
+        if (!parent.getMeta().canSetText()) {
+            throw new java.io.IOException("This blueprint's text data can't be edited safely");
+        }
+        SparseMatrix<Block> grid = parent.getGrid();
+        Point3i at = rotatorDisplay(parent, d.rail().pos());
+        if (at == null) {
+            Point3i front = RailPose.dockingCell(d.rail());
+            for (Point3i anchor : rotatorAnchors(parent, d.rail().pos())) {
+                at = freeBeside(grid, anchor, front);
+                if (at != null) {
+                    break;
+                }
+            }
+            if (at == null) {
+                throw new java.io.IOException("There is no free cell beside the rotator for a display module.\n"
+                        + "Place a Display Module next to it (or next to an activation module linked to it), "
+                        + "then set the angle again.");
+            }
+            grid.set(at, new Block(Blocks.DISPLAY_MODULE.getId()));
+        }
+        String text = degrees == Math.rint(degrees) ? String.valueOf((int) degrees) : String.valueOf(degrees);
+        parent.getMeta().putText(java.util.Map.of(at, text), grid);
+        fireChanged();
+    }
+
+    /**
+     * The display module the game reads a rotator's angle from (SM: RailController.calcRotationDecision):
+     * one beside an active activation module linked to the rotator, else one beside the rotator.
+     * ponytail: the game also takes one linked to the rotator, which its block config doesn't let
+     * players make; not looked for.
+     */
+    private static Point3i rotatorDisplay(SceneObject parent, Point3i rail) {
+        for (Point3i anchor : rotatorAnchors(parent, rail)) {
+            for (int[] s : SIDES) {
+                Point3i n = new Point3i(anchor.x + s[0], anchor.y + s[1], anchor.z + s[2]);
+                Block b = parent.getGrid().get(n);
+                if (b != null && b.getBlockID() == Blocks.DISPLAY_MODULE.getId()) {
+                    return n;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Where a rotator's display module may sit beside: its active linked activation modules, then itself. */
+    private static List<Point3i> rotatorAnchors(SceneObject parent, Point3i rail) {
+        List<Point3i> out = new ArrayList<>();
+        if (parent.getLogic() != null) {
+            for (ControllerEntry c : parent.getLogic().getControllers()) {
+                Point3s p = c.getPosition();
+                if (p == null || p.x != rail.x || p.y != rail.y || p.z != rail.z) {
+                    continue;
+                }
+                for (GroupEntry g : c.getGroups()) {
+                    if (g.getBlockID() != Blocks.ACTIVATION_MODULE.getId()) {
+                        continue;
+                    }
+                    for (Point3s a : g.getBlocks()) {
+                        Block b = parent.getGrid().get(a.x, a.y, a.z);
+                        if (b != null && b.getBlockID() == Blocks.ACTIVATION_MODULE.getId() && b.isActive()) {
+                            out.add(new Point3i(a.x, a.y, a.z));
+                        }
+                    }
+                }
+            }
+        }
+        out.add(rail);
+        return out;
+    }
+
+    private static final int[][] SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    private static Point3i displayBeside(SparseMatrix<Block> grid, Point3i p) {
+        for (int[] s : SIDES) {
+            Point3i n = new Point3i(p.x + s[0], p.y + s[1], p.z + s[2]);
+            Block b = grid.get(n);
+            if (b != null && b.getBlockID() == Blocks.DISPLAY_MODULE.getId()) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    /** An empty cell beside {@code p}, other than {@code front} (where the docked child sits). */
+    private static Point3i freeBeside(SparseMatrix<Block> grid, Point3i p, Point3i front) {
+        for (int[] s : SIDES) {
+            Point3i n = new Point3i(p.x + s[0], p.y + s[1], p.z + s[2]);
+            if (!n.equals(front) && grid.get(n) == null) {
+                return n;
+            }
+        }
+        return null;
     }
 
     // ---- groups ----
@@ -394,9 +733,55 @@ public final class SceneModel {
         return o;
     }
 
-    /** Gives {@code o} the wiring and meta loaded with its grid, if it came from a blueprint, so saves keep them. */
+    /**
+     * Gives {@code o} the wiring, meta and rail-docked children loaded with its grid, if it came
+     * from a blueprint, so saves keep them.
+     */
     private void adoptLoaded(SceneObject o) {
         o.setLogic(mStarMade.getLogicFor(o.getGrid()));
         o.setMeta(mStarMade.getMetaFor(o.getGrid()));
+        List<Blueprint> children = mStarMade.takeChildrenFor(o.getGrid());
+        if (!children.isEmpty()) {
+            Point3i lower = new Point3i();
+            Point3i upper = new Point3i();
+            o.getGrid().getBounds(lower, upper);
+            addDockedChildren(o, o, children, new int[]{upper.x + CHILD_GAP});
+        }
+    }
+
+    /** Gap (blocks) between parked docked children. */
+    private static final int CHILD_GAP = 4;
+
+    /**
+     * Adds {@code children} (and theirs) as objects docked to {@code parent}, each placed where its
+     * rail tag (in the parent's meta) docks it. A child whose tag can't be read is hidden and
+     * parked in a row beside the root instead.
+     */
+    private void addDockedChildren(SceneObject root, SceneObject parent, List<Blueprint> children, int[] cursorX) {
+        for (Blueprint bp : children) {
+            SceneObject c = new SceneObject();
+            c.setName(bp.getName());
+            c.setAttachedName(bp.getName());
+            c.setGrid(ShipLogic.getBlocks(bp.getData()));
+            c.setLogic(bp.getLogic());
+            c.setMeta(bp.getMeta());
+            c.setKind(bp.getKind());
+            c.setDockParentId(parent.getId());
+            double[] pose = parent.getMeta() == null ? null
+                    : RailPose.childToParent(parent.getMeta().getRailTag(bp.getName()));
+            if (pose != null) {
+                c.getTransform().set(RailPose.sceneTransform(parent.getTransform(), pose));
+            } else {
+                c.setVisible(false);
+                Point3i lower = new Point3i();
+                Point3i upper = new Point3i();
+                c.getGrid().getBounds(lower, upper);
+                c.getTransform().set(root.getTransform());
+                c.getTransform().m03 += cursorX[0] - lower.x;
+                cursorX[0] += upper.x - lower.x + 1 + CHILD_GAP;
+            }
+            mScene.getObjects().add(c);
+            addDockedChildren(root, c, bp.getChildren(), cursorX);
+        }
     }
 }

@@ -27,6 +27,11 @@ import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
+import java.io.IOException;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
+import smc.smedit.data.Blocks;
+import smc.smedit.ship.logic.RailPose;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -80,6 +85,10 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
 
     private final RenderFrame mFrame;
     private final JPanel mList = new JPanel();
+    /** The active object's dock: where it sits, turret/rotator angles, Undock. */
+    private final JPanel mDock = new JPanel();
+    /** What {@link #mDock} shows (object + its dock), so value edits don't rebuild it under the cursor. */
+    private String mDockKey;
 
     public ScenePanel(RenderFrame frame) {
         super(new BorderLayout(0, 6));
@@ -99,7 +108,14 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         scroll.getVerticalScrollBar().setUnitIncrement(16);
         add(scroll, BorderLayout.CENTER);
 
+        mDock.setLayout(new BoxLayout(mDock, BoxLayout.Y_AXIS));
+        add(mDock, BorderLayout.SOUTH);
+
         model().addListener(this);
+        smc.smedit.ui.tool.DockPick.get().addListener(() -> SwingUtilities.invokeLater(() -> {
+            mDockKey = null;
+            rebuildDock();
+        }));
         // A freshly loaded model may create/replace the active object.
         StarMadeLogic.getInstance().addPropertyChangeListener("model", ev ->
                 SwingUtilities.invokeLater(this::rebuild));
@@ -152,6 +168,118 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         }
         mList.revalidate();
         mList.repaint();
+        rebuildDock();
+    }
+
+    // ---- dock section ----
+
+    private void rebuildDock() {
+        SceneObject o = model().getActiveObject();
+        SceneObject parent = o == null ? null : model().getScene().objectById(o.getDockParentId());
+        String key = o == null ? null : o.getId() + "|" + (parent == null ? "" : parent.getId()) + "|"
+                + o.getAttachedName() + "|" + smc.smedit.ui.tool.DockPick.get().isPicking();
+        if (java.util.Objects.equals(key, mDockKey)) {
+            return;
+        }
+        mDockKey = key;
+        mDock.removeAll();
+        if (o != null) {
+            mDock.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, hairline()),
+                    BorderFactory.createEmptyBorder(6, 0, 0, 0)));
+            mDock.add(sectionLabel("Dock"));
+            RailPose.Dock d = model().railDock(o);
+            if (parent == null) {
+                JLabel free = new JLabel("Not docked");
+                free.setForeground(muted());
+                mDock.add(line(free));
+            } else if (d == null) {
+                mDock.add(line(new JLabel("Docked to " + parent.getName())));
+            } else {
+                mDock.add(line(new JLabel("On " + blockName(d.rail().type()) + " of " + parent.getName())));
+                JLabel at = new JLabel("Rail at " + d.rail().pos().x + ", " + d.rail().pos().y + ", "
+                        + d.rail().pos().z + " · docker " + blockName(d.docker().type()));
+                at.setForeground(muted());
+                mDock.add(line(at));
+                if (d.onTurretAxis()) {
+                    JSpinner turret = degrees(Math.round(d.turretDegrees() * 10) / 10.0, -180, 180,
+                            "Turret aim about the rail's axis (saved with the blueprint; AI turrets re-aim in game)");
+                    turret.addChangeListener(e ->
+                            model().setTurretDegrees(o, ((Number) turret.getValue()).doubleValue()));
+                    mDock.add(field("Turret angle", turret));
+                }
+                if (d.onRotator()) {
+                    Float current = model().rotatorDegrees(o);
+                    boolean cw = d.rail().type() == Blocks.RAIL_ROTATOR_CLOCK_WISE.getId();
+                    JSpinner rot = degrees(current != null ? current : 90, 0, 360, current != null
+                            ? "Angle the rotator turns to, from the display module beside it"
+                            : "No display module beside the rotator: the game turns 90°. Setting an angle places one.");
+                    rot.addChangeListener(e -> {
+                        try {
+                            model().setRotatorDegrees(o, ((Number) rot.getValue()).floatValue());
+                        } catch (IOException ex) {
+                            error("Could not set the rotator angle", ex);
+                        }
+                    });
+                    mDock.add(field("Rotator angle " + (cw ? "↻" : "↺"), rot));
+                }
+            }
+            boolean picking = smc.smedit.ui.tool.DockPick.get().isPicking();
+            JButton dock = textButton(picking ? "Cancel docking" : d == null ? "Dock to rail…" : "Move to rail…",
+                    picking ? "Stop picking a rail (Esc)"
+                            : "Click a highlighted rail in the viewport to dock on it. With the Move tool you can "
+                            + "also drag a docked object from rail to rail.",
+                    e -> toggleDockPick(o));
+            JPanel buttons = line(dock);
+            if (parent != null) {
+                buttons.add(textButton("Undock", "Leave the rail; the object stays where it is", e ->
+                        model().setDockParent(o, null)));
+            }
+            mDock.add(buttons);
+        } else {
+            mDock.setBorder(null);
+        }
+        mDock.revalidate();
+        mDock.repaint();
+    }
+
+    private void toggleDockPick(SceneObject o) {
+        if (mFrame.getClient() == null) {
+            return;
+        }
+        if (smc.smedit.ui.tool.DockPick.get().isPicking()) {
+            smc.smedit.ui.tool.DockPick.get().cancel(mFrame.getClient());
+        } else {
+            smc.smedit.ui.tool.DockPick.get().start(o, mFrame.getClient());
+        }
+    }
+
+    private static JSpinner degrees(double value, double min, double max, String tip) {
+        JSpinner s = new JSpinner(new SpinnerNumberModel(Math.max(min, Math.min(max, value)), min, max, 5.0));
+        s.setToolTipText(tip);
+        return s;
+    }
+
+    private static JPanel field(String label, JComponent c) {
+        JPanel p = line(new JLabel(label));
+        p.add(c);
+        return p;
+    }
+
+    private static JPanel line(JComponent c) {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        p.setAlignmentX(Component.LEFT_ALIGNMENT);
+        p.add(c);
+        return p;
+    }
+
+    private static String blockName(short id) {
+        Blocks b = Blocks.fromId(id);
+        if (b == Blocks.EMPTY_SPACE) {
+            return "block " + id;
+        }
+        String n = b.name().replace('_', ' ').toLowerCase();
+        return Character.toUpperCase(n.charAt(0)) + n.substring(1);
     }
 
     @Override
@@ -238,15 +366,13 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         }));
         m.add(group);
 
-        // Dock to another object
-        javax.swing.JMenu dock = new javax.swing.JMenu("Dock to");
-        dock.add(item("(none)", () -> model().setDockParent(o, null)));
-        for (SceneObject other : model().getScene().getObjects()) {
-            if (other != o) {
-                dock.add(item(other.getName(), () -> model().setDockParent(o, other)));
-            }
+        m.add(item("Dock to rail…", () -> {
+            activate(o);
+            toggleDockPick(o);
+        }));
+        if (o.getDockParentId() != null) {
+            m.add(item("Undock", () -> model().setDockParent(o, null)));
         }
-        m.add(dock);
 
         m.addSeparator();
         m.add(item("Export…", () -> exportObject(o)));
@@ -398,7 +524,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
             public void run(IPluginCallback cb) {
                 try {
                     target.mkdirs();
-                    SceneLogic.writeObjectAsBlueprint(o, target);
+                    SceneLogic.writeObjectAsBlueprint(model().getScene(), o, target);
                 } catch (Exception ex) {
                     error("Could not export object", ex);
                 }

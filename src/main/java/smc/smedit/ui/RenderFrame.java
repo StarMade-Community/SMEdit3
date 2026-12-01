@@ -103,7 +103,12 @@ import io.github.andrewauclair.moderndocking.app.Docking;
 import io.github.andrewauclair.moderndocking.app.DockingState;
 import io.github.andrewauclair.moderndocking.app.RootDockingPanel;
 import io.github.andrewauclair.moderndocking.ext.ui.DockingUI;
+import io.github.andrewauclair.moderndocking.app.LayoutPersistence;
+import io.github.andrewauclair.moderndocking.internal.DockedSplitPanel;
+import io.github.andrewauclair.moderndocking.internal.DockingPanel;
 import io.github.andrewauclair.moderndocking.layouts.ApplicationLayout;
+import io.github.andrewauclair.moderndocking.layouts.DockingLayoutNode;
+import io.github.andrewauclair.moderndocking.layouts.DockingSplitPanelNode;
 
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.feather.Feather;
@@ -244,6 +249,7 @@ public class RenderFrame extends JFrame {
 
     // Dockable (Modern Docking) panels + the default layout, kept for Reset Layout.
     private ApplicationLayout mDefaultLayout;
+    private RootDockingPanel mDockRoot;
     private DockPanel mViewportDock;
     private DockPanel mBrushDock;
     private DockPanel mConsoleDock;
@@ -390,6 +396,7 @@ public class RenderFrame extends JFrame {
         // panels can be minimized (auto-hidden) to an edge and re-expanded.
         RootDockingPanel dockRoot = new RootDockingPanel(this,
                 EnumSet.of(ToolbarLocation.WEST, ToolbarLocation.EAST, ToolbarLocation.SOUTH));
+        mDockRoot = dockRoot;
 
         // args: closable, floatable, collapsible(auto-hide). The viewport stays
         // put — it's the main editing surface (and a heavyweight GL canvas).
@@ -433,6 +440,7 @@ public class RenderFrame extends JFrame {
             if (!firstRun) {
                 try {
                     AppState.restore();
+                    keepSplitsUntilSettled(LayoutPersistence.loadApplicationLayoutFromFile(layoutFile));
                 } catch (Exception restoreEx) {
                     // A layout saved by an older build can name dockables that no
                     // longer exist (e.g. the removed 'shelf'); restore then throws
@@ -454,7 +462,7 @@ public class RenderFrame extends JFrame {
             if (firstRun) {
                 String defaultLayout = StarMadeLogic.getProps().getProperty("layout.default", "");
                 if (!defaultLayout.isEmpty() && LayoutPresets.names().contains(defaultLayout)) {
-                    LayoutPresets.load(defaultLayout);
+                    keepSplitsUntilSettled(LayoutPresets.load(defaultLayout));
                 }
             }
             // One-time migration for the Layers panel: users with a saved layout from
@@ -514,6 +522,58 @@ public class RenderFrame extends JFrame {
                 tuneSplitPanes((java.awt.Container) c);
             }
         }
+    }
+
+    /**
+     * Re-applies a restored layout's split proportions once the window stops
+     * resizing. Modern Docking applies them as soon as the splits first show —
+     * at startup that's the 1024x768 normal size, before the frame maximizes —
+     * and JSplitPane then hands the extra space out 50/50, so panel sizes drifted
+     * a little more on every launch (and auto-persist saved the drift).
+     */
+    private void keepSplitsUntilSettled(ApplicationLayout layout) {
+        DockingLayoutNode node = layout.getMainFrameLayout().getRootNode();
+        javax.swing.Timer settle = new javax.swing.Timer(250, e -> applySplits(outermostSplit(mDockRoot), node));
+        settle.setRepeats(false);
+        java.awt.event.ComponentAdapter onResize = new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                settle.restart();
+            }
+        };
+        mDockRoot.addComponentListener(onResize);
+        // ponytail: fixed 3s settle window; covers startup maximize/zoom, later resizes behave normally.
+        javax.swing.Timer stop = new javax.swing.Timer(3000, e -> mDockRoot.removeComponentListener(onResize));
+        stop.setRepeats(false);
+        stop.start();
+        settle.start();
+    }
+
+    /** Sets each split's proportion from the layout tree, outermost first. */
+    private static void applySplits(DockingPanel panel, DockingLayoutNode node) {
+        if (panel instanceof DockedSplitPanel && node instanceof DockingSplitPanelNode) {
+            DockedSplitPanel split = (DockedSplitPanel) panel;
+            DockingSplitPanelNode splitNode = (DockingSplitPanelNode) node;
+            split.setDividerLocation(splitNode.getDividerProportion());
+            split.getSplitPane().validate(); // size the children before setting their splits
+            applySplits(split.getLeft(), splitNode.getLeft());
+            applySplits(split.getRight(), splitNode.getRight());
+        }
+    }
+
+    private static DockedSplitPanel outermostSplit(java.awt.Container root) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof DockedSplitPanel) {
+                return (DockedSplitPanel) c;
+            }
+            if (c instanceof java.awt.Container) {
+                DockedSplitPanel found = outermostSplit((java.awt.Container) c);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     /** Restores the default panel arrangement (Window &gt; Reset Layout, Settings &gt; Layout). */
@@ -625,7 +685,7 @@ public class RenderFrame extends JFrame {
                 JMenuItem load = new JMenuItem(name);
                 load.addActionListener(e -> {
                     try {
-                        LayoutPresets.load(name);
+                        keepSplitsUntilSettled(LayoutPresets.load(name));
                     } catch (Exception ex) {
                         log.log(Level.WARNING, "Could not load layout preset '" + name + "'", ex);
                     }

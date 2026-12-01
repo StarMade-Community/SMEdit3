@@ -67,6 +67,8 @@ public class LWJGLRenderPanel extends RenderPanel {
     /** Read-only geometry for the scene's other (non-active) visible objects, each at its transform. */
     private final JGLGroup mContext;
     private final JGLGroup mSelection;
+    /** Docking hints: free rails, the targeted one, and where the docking object would land. */
+    private final JGLGroup mRails;
     private final JGLGroup mAxis;
     private final JGLGroup mGrid;
     /** The Move tool's manipulator (axis + plane handles); empty for every other tool. */
@@ -117,6 +119,8 @@ public class LWJGLRenderPanel extends RenderPanel {
         mUniverse.getChildren().add(mContext);
         mSelection = new JGLGroup();
         mUniverse.getChildren().add(mSelection);
+        mRails = new JGLGroup();
+        mUniverse.getChildren().add(mRails);
         mAxis = new JGLGroup();
         mUniverse.getChildren().add(mAxis);
         mGrid = new JGLGroup();
@@ -697,6 +701,63 @@ public class LWJGLRenderPanel extends RenderPanel {
         BlockGroups.SPECIAL_SELECT_YP, BlockGroups.SPECIAL_SELECT_YM,
         BlockGroups.SPECIAL_SELECT_ZP, BlockGroups.SPECIAL_SELECT_ZM,
     };
+
+    private static final short[] RAIL_FREE = {BlockGroups.SPECIAL_SELECT_YP};
+    private static final short[] RAIL_TARGET = {BlockGroups.SPECIAL_SELECT_ZP};
+
+    @Override
+    public void showDocking(java.util.List<SceneModel.RailSpot> spots, SceneModel.RailSpot target,
+            SceneObject child, Matrix4f childPose) {
+        java.util.Map<SceneObject, java.util.List<Point3i>> byParent = new java.util.LinkedHashMap<>();
+        if (spots != null) {
+            for (SceneModel.RailSpot sp : spots) {
+                byParent.computeIfAbsent(sp.parent(), k -> new ArrayList<>()).add(sp.rail().pos());
+            }
+        }
+        java.util.List<JGLGroup> groups = new ArrayList<>();
+        for (java.util.Map.Entry<SceneObject, java.util.List<Point3i>> e : byParent.entrySet()) {
+            MeshInfo info = hintMesh();
+            for (Point3i p : e.getValue()) {
+                boolean isTarget = target != null && target.parent() == e.getKey() && target.rail().pos().equals(p);
+                LWJGLRenderLogic.addSelectionCells(info, java.util.List.of(p), isTarget ? RAIL_TARGET : RAIL_FREE,
+                        isTarget ? 0.12f : 0.06f);
+            }
+            groups.add(hintGroup(info, e.getKey().getTransform()));
+        }
+        if (child != null && childPose != null && child.getGrid().size() > 0) {
+            Point3i lo = new Point3i();
+            Point3i hi = new Point3i();
+            child.getGrid().getBounds(lo, hi);
+            MeshInfo info = hintMesh();
+            LWJGLRenderLogic.addSelectionBox(info, lo, hi, RAIL_TARGET, 0.03f);
+            groups.add(hintGroup(info, childPose));
+        }
+        synchronized (mRails) {
+            mRails.getChildren().clear();
+            mRails.getChildren().addAll(groups);
+        }
+    }
+
+    private static MeshInfo hintMesh() {
+        MeshInfo info = new MeshInfo();
+        info.verts = new ArrayList<>();
+        info.indexes = new ArrayList<>();
+        info.colors = new ArrayList<>();
+        return info;
+    }
+
+    private static JGLGroup hintGroup(MeshInfo info, Matrix4f transform) {
+        JGLGroup g = new JGLGroup();
+        Matrix4f m = new Matrix4f();
+        m.set(transform);
+        g.setTransform(m);
+        if (!info.verts.isEmpty()) {
+            JGLObj obj = LWJGLRenderLogic.infoToObj(info);
+            obj.setWireframe(true);
+            g.add(obj);
+        }
+        return g;
+    }
 
     /** Rebuilds the wireframe outline tracing the exact selected cells. */
     public void updateSelectionHighlight() {

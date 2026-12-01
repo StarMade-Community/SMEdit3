@@ -93,13 +93,16 @@ public class DataLogic {
     private static List<File> collectDataFiles(File[] all, String ext, String prefix) {
         List<File> matching = new ArrayList<>();
         for (File f : all) {
+            if (f.getName().startsWith("._")) {
+                continue; // macOS AppleDouble metadata (from zips made on a Mac), not block data
+            }
             if (f.getName().endsWith(ext) && f.getName().startsWith(prefix)) {
                 matching.add(f);
             }
         }
         if (matching.isEmpty()) {
             for (File f : all) {
-                if (f.getName().endsWith(ext)) {
+                if (f.getName().endsWith(ext) && !f.getName().startsWith("._")) {
                     if (f.toString().contains("server-database")
                             && !f.getName().startsWith("ENTITY_SHIP_")) {
                         continue;

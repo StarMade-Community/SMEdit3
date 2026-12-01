@@ -17,6 +17,8 @@
  **/
 package smc.smedit.logic;
 
+import smc.smedit.scene.SceneObject;
+import smc.smedit.scene.SceneLogic;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -103,7 +105,26 @@ public class BlueprintLogic {
         readOptionalMetadata(bp, dir);
         File dataDir = new File(dir, "DATA");
         bp.setData(DataLogic.readFiles(dataDir, bp.getName(), cb));
+        readChildren(bp, dir, cb);
         return bp;
+    }
+
+    /** Reads the rail-docked children the meta names (ATTACHED_n subfolders), recursively. */
+    private static void readChildren(Blueprint bp, File dir, IPluginCallback cb) {
+        if (bp.getMeta() == null) {
+            return;
+        }
+        for (String folder : bp.getMeta().getChildFolders()) {
+            File childDir = new File(dir, folder);
+            if (!isValidBlueprintDir(childDir)) {
+                continue; // e.g. a scene object's folder: its children are stored as separate objects
+            }
+            try {
+                bp.getChildren().add(readBlueprint(childDir, cb));
+            } catch (Exception e) {
+                log.log(Level.WARNING, "Could not read docked child " + childDir + "; it won't be kept on save.", e);
+            }
+        }
     }
 
     /**
@@ -151,6 +172,13 @@ public class BlueprintLogic {
                 } else {
                     StarMadeLogic.getInstance().setBlueprints(null);
                 }
+            }
+            // A scene object saves with its rail-docked children (ATTACHED_n folders).
+            StarMade sm = StarMadeLogic.getInstance();
+            SceneObject obj = PluginUtils.owner(sm, grid);
+            if (obj != null) {
+                SceneLogic.writeBlueprintTree(sm.getSceneModel().getScene(), obj, baseDir);
+                return;
             }
             // header.smbph, logic.smbpl, meta.smbpm all in the modern format so
             // StarMade can load the blueprint.

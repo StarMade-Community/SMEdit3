@@ -52,12 +52,13 @@ public class TagLogic {
             dis.readShort();
         }
         byte t = dis.readByte();
-        TagType type = TagType.values()[t];
+        // StarMade writes -ordinal for an unnamed tag (e.g. a rail tag), and then no name.
+        TagType type = TagType.values()[Math.abs(t)];
         Tag input = null;
         if (type == TagType.FINISH) {
             input = new Tag(TagType.FINISH, null, (null));
         } else {
-            String name = dis.readUTF();
+            String name = t >= 0 ? dis.readUTF() : null;
             DebugLogic.debug("Reading " + name);
             DebugLogic.indent();
             try {

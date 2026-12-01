@@ -15,10 +15,22 @@
   segment payload is an **LZ4 block** of 32768 little-endian ints; the `int`
   before it is a dummy value (StarMade writes 22), so the real length comes from
   the index table. The index table can also hold offset **-1 ("empty, no slot")**.
-  Compact record types 3 = SINGLE and 4 = BITMAP use the v7 layout.
+  Compact record types 3 = SINGLE and 4 = BITMAP use the layout of their record
+  version (v7 for v7 records; an older one is migrated by the game from its old
+  int-array layout, so a v6 BITMAP has 11-bit types).
   `Smd3Logic` reads v6 and v7 (plus SINGLE/BITMAP) and writes v7 — or v6 when it
   overwrites a v6 blueprint, so older game builds can still open it. `.smd2`
   stays read-only. Fixture: `Isanth Type-BVR-10-SG` (v7) in `default-blueprints.zip`.
+- **Older `.smd3` files** (most community blueprints): the container's first byte
+  is 2 or 3 (same layout as v6), and records inside are v2–v7. Read the way the
+  game migrates them (`RemoteSegment` → `SegmentData3Byte` → `SegmentDataIntArray`):
+  v2 records are big-endian 3 bytes (type 0–10, hp 11–18, **inactive** bit 19,
+  orientation 20–23), with corner/tetra/hepta/normal24 orientation
+  `(o + (active ? 0 : 16)) % 24`; v3–v5 use the v6 layout; v2–v4 HP is reset to
+  full (the game's v4→v5 `repairAll`). macOS `._*` AppleDouble files in `DATA/`
+  are skipped. Checked against 197 old blueprints (4.9M blocks): all load; the
+  ~1.8% of ids missing from `BlockConfig.xml` are removed legacy blocks (old
+  weapon-effect modules), which stay in `BlockTypes.properties`.
 - `header.smbph` (v5), `meta.smbpm` (v5) and `logic.smbpl` (v0) are unchanged.
 - **Tags** (`.ent`, meta): `VECTOR4f`, `MATRIX4f`, `NOTHING`, `MATRIX3f` are now
   read/written, and unnamed struct members (type byte = −ordinal, no name) are
@@ -38,9 +50,12 @@
 - **`meta.smbpm` is now kept on save** (`BlueprintMeta`): v4+ files are read,
   tied to the grid like the control map, and written back byte-for-byte — docks,
   rails, AI, cargo, rail dockers and the manager tag (inventories, text, power,
-  …). Checked against 2140 real blueprints: all round-trip exactly. Dock/rail
+  …). Checked against 2140 real blueprints: all round-trip exactly. Dock
   sections are dropped when a child `ATTACHED_n` folder they name is missing
-  from the save folder (Save As), since the game would fail to load the parent.
+  from the save folder (Save As), since the game would fail to load the parent;
+  the rail section is rebuilt from its child entries instead, so only the missing
+  (or undocked) children are left out, and an unchanged meta is still written
+  back byte-for-byte.
   Only the manager tag's text member (`container[6]`, a struct of
   `{long getIndex4(pos, orientation), String}`) is ever rewritten; other
   entries are copied as-is, including older builds' duplicates keyed by block
@@ -285,8 +300,43 @@ Prioritized. Each is scoped to specific SMEdit files.
       so they render without textures; their names show via `BlockGroups.MOD_NAMES`.
 
 **Should-fix**
-- [ ] Model rail docking (metaVersion 5) instead of docking beams. Rails are
-      now *preserved* on save, but they can't be viewed or edited.
+- [ ] Model rail docking (metaVersion 5) instead of docking beams. **Phase 1
+      done:** the `ATTACHED_n` children a meta's dock/rail sections name are read
+      recursively (`BlueprintLogic.readChildren`), opened as scene objects docked to
+      their parent (`SceneObject.attachedName`), and written back into the same
+      folders by `SceneLogic.writeBlueprintTree` (Save As, Export, and `.smedit`
+      scenes, which keep every rail section). **Phase 2 done:** `RailPose` reads
+      each child's rail tag and ports `RailRelation.getBlockTransform`/`getTrans`
+      and the 24 NORMAL24 `Oriencube` algorithms (primary group, secondary Y
+      quarter-turns, mirror), so children are shown where the game docks them,
+      turret aim and rail movement included. Checked against 470 children in 98
+      real blueprints: 468 dockers land exactly on the tag's recorded
+      `railDockerPosOnRail` (the other 2 have a stale contact; the game also
+      recomputes from the blocks). **Phase 3a done:** the Scene panel's Dock
+      section shows the active child's rail and docker, and can undock it (it
+      keeps its place and leaves the parent's rail section), set a Turret Axis
+      dock's aim and set a rotator's angle. The turret aim is the tag's turret
+      matrix, patched in place: every saved aim in a real install (69) is a turn
+      about the docker's Y axis, which is the rail's axis, so one angle covers
+      yaw docks and the pitch dock of a two-axis turret's barrels. A rotator's
+      angle is the number on a display module beside an active activation module
+      linked to the rotator, or beside the rotator
+      (`RailController.calcRotationDecision`); SMEdit edits the one there or places
+      one in a free cell beside the rotator, and says so when there is no room.
+      The rotated pose isn't previewed: the game turns the child when the rotator
+      is triggered. **Phase 3b done:** "Dock to rail…" (Dock section or the
+      object's menu) outlines every free rail in the scene (an orientable block
+      that isn't a docker, with an empty cell in front and no other child on it)
+      and docks on the one clicked, with a box previewing where the object lands.
+      Dragging a docked object with the Move tool snaps it to the nearest free
+      rail (within 3 blocks) instead of moving it freely, and moving a parent
+      takes its docked children along. Docking writes a rail tag in the game's
+      own encoding (`RailTag`; every rail tag in a real install re-encodes byte
+      for byte): a re-dock keeps the old tag's entity ids, flags and own-children
+      list; a fresh one uses placeholder ids, which the game replaces on spawn
+      (`modifyDockingRequestNames`). The docker is the one the object already
+      docks by, else the one nearest the rail. A parent with no rail section
+      gets one. Still to do: dock a blueprint straight from the library (3c).
 - [x] Update importer/exporter block mappings — done: `schematic_map.xml` and
       `color_map.xml` now use StarMade type names (e.g. `GREY_STANDARD_ARMOR`),
       resolved against the live install, rather than frozen numeric IDs.
