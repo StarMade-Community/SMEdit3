@@ -73,11 +73,13 @@ import smc.smedit.ui.act.file.OpenSceneAction;
 import smc.smedit.ui.act.file.QuitAction;
 import smc.smedit.ui.act.file.SaveSceneAction;
 import smc.smedit.ui.act.file.SaveAsSceneAction;
+import smc.smedit.ui.act.file.MigrateBlueprintsAction;
 import smc.smedit.ui.act.file.SaveAsBlueprintAction;
 import smc.smedit.ui.act.file.SaveAsFileAction;
 import smc.smedit.ui.act.view.AxisAction;
 import smc.smedit.ui.act.view.CameraModeAction;
 import smc.smedit.ui.act.view.GridAction;
+import smc.smedit.ship.logic.SaveFormat;
 import smc.smedit.ui.logic.ShipSpec;
 import smc.smedit.ui.logic.ShipTreeLogic;
 import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
@@ -342,6 +344,22 @@ public class RenderFrame extends JFrame {
                     updateContextBar(ToolController.get().getActive());
                 }));
         mStatusPanel = new StatusPanel();
+        // Blueprint format of the open entity, next to the one the installed game writes.
+        javax.swing.JLabel formatLabel = new javax.swing.JLabel();
+        Runnable updateFormat = () -> {
+            ShipSpec spec = StarMadeLogic.getInstance().getCurrentModel();
+            int installed = SaveFormat.installedVersion(StarMadeLogic.getInstance().getBaseDir());
+            int loaded = spec == null ? -1 : spec.getFormatVersion();
+            formatLabel.setText(loaded < 0 ? "" : "Format " + SaveFormat.label(loaded)
+                    + (loaded == installed ? "" : " \u2260 install v" + installed));
+            formatLabel.setToolTipText("Blueprint data format of the open entity, and the one your StarMade install"
+                    + " writes. Save As \u2192 Blueprint can convert between them.");
+        };
+        StarMadeLogic.getInstance().addPropertyChangeListener("currentModel",
+                e -> javax.swing.SwingUtilities.invokeLater(updateFormat));
+        StarMadeLogic.getInstance().addPropertyChangeListener("model",
+                e -> javax.swing.SwingUtilities.invokeLater(updateFormat));
+        mStatusPanel.addRightComponent(formatLabel);
         MemProgressBar memBar = new MemProgressBar();
         memBar.setPreferredSize(new Dimension(200, 20));
         mStatusPanel.addRightComponent(memBar);
@@ -1010,6 +1028,7 @@ public class RenderFrame extends JFrame {
         saveAs.add(new SaveAsBlueprintAction(this, false));
         saveAs.add(new SaveAsBlueprintAction(this, true));
         saveAs.add(new SaveAsFileAction(this));
+        menuFile.add(new MigrateBlueprintsAction(this));
         menuFile.add(new JSeparator());
         menuFile.add(new QuitAction(this));
         menuBar.add(menuEdit);

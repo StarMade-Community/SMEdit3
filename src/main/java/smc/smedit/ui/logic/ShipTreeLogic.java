@@ -151,6 +151,7 @@ public class ShipTreeLogic {
                 StarMadeLogic.getInstance().setLoadedLogic(blueprint.getLogic(), grid);
                 StarMadeLogic.getInstance().setLoadedMeta(blueprint.getMeta(), grid);
                 StarMadeLogic.getInstance().setLoadedChildren(blueprint.getChildren(), grid);
+                spec.setFormatVersion(blueprint.getFormatVersion());
                 return grid;
             } else if (spec.getType() == ShipSpec.DEFAULT_BLUEPRINT) {
                 Blueprint blueprint = BlueprintLogic.readDefaultBlueprint(spec.getName(), cb);
@@ -158,6 +159,7 @@ public class ShipTreeLogic {
                 StarMadeLogic.getInstance().setLoadedLogic(blueprint.getLogic(), grid);
                 StarMadeLogic.getInstance().setLoadedMeta(blueprint.getMeta(), grid);
                 StarMadeLogic.getInstance().setLoadedChildren(blueprint.getChildren(), grid);
+                spec.setFormatVersion(blueprint.getFormatVersion());
                 return grid;
             } else if (spec.getType() == ShipSpec.ENTITY) {
                 Entity e = spec.getEntity();

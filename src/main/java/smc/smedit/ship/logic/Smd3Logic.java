@@ -215,12 +215,21 @@ public final class Smd3Logic {
      * {@code .smd3}/{@code .smd2} files for this blueprint are removed first.
      */
     public static void writeFiles(SparseMatrix<Block> grid, File dataDir, String baseName) throws IOException {
+        writeFiles(grid, dataDir, baseName, existingVersion(dataDir));
+    }
+
+    /** {@link #writeFiles(SparseMatrix, File, String)} at an explicit version (6 or 7). */
+    public static void writeFiles(SparseMatrix<Block> grid, File dataDir, String baseName, int version)
+            throws IOException {
+        if (version != VERSION && version != VERSION_6) {
+            throw new IOException("Cannot write .smd3 version " + version);
+        }
         final File[] existing = dataDir.listFiles();
-        final int version = existingVersion(existing, baseName);
         if (existing != null) {
+            // DATA holds one blueprint's data, whatever its files are named: clear all of it (and the
+            // AppleDouble companions) so no stale region is left beside the new files.
             for (final File f : existing) {
-                if (f.getName().startsWith(baseName)
-                        && (f.getName().endsWith(".smd3") || f.getName().endsWith(".smd2"))) {
+                if (f.getName().endsWith(".smd3") || f.getName().endsWith(".smd2")) {
                     f.delete();
                 }
             }
@@ -243,19 +252,37 @@ public final class Smd3Logic {
      * replaced are v6 (keeps old blueprints loadable by older game builds),
      * otherwise {@link #VERSION}.
      */
-    static int existingVersion(File[] files, String baseName) {
+    static int existingVersion(File dataDir) {
+        return fileVersion(dataDir) == VERSION_6 ? VERSION_6 : VERSION;
+    }
+
+    /**
+     * The container version of the blueprint data in {@code dataDir}: the first {@code .smd3} file's version
+     * byte, 0 if it only has {@code .smd2} files, -1 if neither (or unreadable). File names don't matter:
+     * game-made blueprints name them after the entity UID ({@code ENTITY_SHIP_…}), not the folder.
+     */
+    public static int fileVersion(File dataDir) {
+        final File[] files = dataDir.listFiles();
+        int found = -1;
         if (files != null) {
+            java.util.Arrays.sort(files);
             for (final File f : files) {
-                if (f.getName().startsWith(baseName) && f.getName().endsWith(".smd3")) {
+                if (f.getName().startsWith("._")) {
+                    continue; // macOS AppleDouble metadata
+                }
+                if (f.getName().endsWith(".smd3")) {
                     try (InputStream in = new java.io.FileInputStream(f)) {
-                        return in.read() == VERSION_6 ? VERSION_6 : VERSION;
+                        return in.read();
                     } catch (final IOException e) {
-                        return VERSION;
+                        return -1;
                     }
+                }
+                if (f.getName().endsWith(".smd2")) {
+                    found = 0;
                 }
             }
         }
-        return VERSION;
+        return found;
     }
 
     /** Groups the grid's blocks into 32³ segments keyed by segment origin. */

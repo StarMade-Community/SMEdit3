@@ -36,6 +36,8 @@ public class Blueprint {
     /** Rail-docked children read from this blueprint's ATTACHED_n folders (each named after its folder). */
     private final List<Blueprint> mChildren = new ArrayList<>();
     private Map<Point3i, Data> mData;
+    /** Version byte of the DATA files as read (see Smd3Logic#fileVersion); -1 if unknown. */
+    private int mFormatVersion = -1;
 
     public Blueprint() {
         mData = new HashMap<>();
@@ -84,6 +86,14 @@ public class Blueprint {
 
     public void setKind(Smbp5Logic.EntityKind kind) {
         mKind = kind;
+    }
+
+    public int getFormatVersion() {
+        return mFormatVersion;
+    }
+
+    public void setFormatVersion(int formatVersion) {
+        mFormatVersion = formatVersion;
     }
 
     public Map<Point3i, Data> getData() {

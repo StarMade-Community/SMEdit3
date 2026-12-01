@@ -39,6 +39,16 @@ public class ShipSpec {
     private String mName;
     private Entity mEntity;
     private File mFile;
+    /** Blueprint data version it was loaded from or saved as (Smd3Logic#fileVersion); -1 if unknown. */
+    private int mFormatVersion = -1;
+
+    public int getFormatVersion() {
+        return mFormatVersion;
+    }
+
+    public void setFormatVersion(int formatVersion) {
+        mFormatVersion = formatVersion;
+    }
 
     @Override
     public String toString() {

@@ -64,6 +64,20 @@
   (long→transform map) are, others make that blueprint's text read-only. Pre-v4
   meta still gets the empty default on save. Manager state for blocks an edit
   removed is left in place.
+- **Save format choice**: Save As → Blueprint, the outliner's Export and Export/Template ask which
+  generation to write — 4-byte (`.smd3` v7 / template v8) or 3-byte (`.smd3` v6 / template v5, for
+  builds before `SegmentData4Byte`, e.g. 0.305.x). The default is the install's: `StarMade.jar` in the
+  game folder is checked for `SegmentData4Byte.class` (no jar → 4-byte). Blocks with ids too large for
+  the format (>2047 in 3-byte) or missing from the install's `BlockConfig.xml` (mod-mapped ids excepted)
+  are listed, and can be stripped from the saved copy. Templates v4–v5 are now read too. Not handled:
+  inventory items inside `meta.smbpm` (copied as-is), and the pre-2026-08 ore-in-orientation packing
+  when writing 3-byte data. The status bar shows the open blueprint's data version.
+  **File ▸ Migrate Blueprints…** (`BlueprintMigration`) converts a whole blueprints folder into a
+  separate output folder: each blueprint (and its docked `ATTACHED_n` children) is copied byte-for-byte,
+  then only its block data is rewritten — under the data files' existing name — plus the header when
+  blocks were stripped. A blueprint a child of which can't be converted is skipped whole. A report is
+  written to `migration-report.txt`. Checked against the 127 blueprints of a 0.305.17 install (v2/v3/v6
+  and `.smd2` data → v6): all convert; 5 lose removed legacy modules (ids 40, 335, 417, 418, 421).
 - **LWJGL**: StarMade is now LWJGL 3 and no longer ships LWJGL 2 natives; see
   ARCHITECTURE.md.
 

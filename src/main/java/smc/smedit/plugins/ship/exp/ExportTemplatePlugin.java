@@ -14,6 +14,8 @@ import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.logic.BlueprintMeta;
+import smc.smedit.ship.logic.SaveFormat;
+import smc.smedit.ship.logic.Smd3Logic;
 import smc.smedit.ship.logic.TemplateLogic;
 import smc.smedit.vecmath.Point3i;
 
@@ -48,6 +50,8 @@ public class ExportTemplatePlugin implements IBlocksPlugin {
 
     @Override
     public void initParameterBean(SparseMatrix<Block> original, Object params, StarMade sm, IPluginCallback cb) {
+        ((ExportTemplateParameters) params).setVersion(
+                SaveFormat.templateVersion(SaveFormat.installedVersion(sm.getBaseDir())));
         if (sm.getBaseDir() != null) {
             ((ExportTemplateParameters) params).setFile(
                     new File(new File(sm.getBaseDir(), "templates"), "untitled." + TemplateLogic.EXTENSION).getPath());
@@ -73,17 +77,42 @@ public class ExportTemplatePlugin implements IBlocksPlugin {
         Point3i lower = new Point3i();
         Point3i upper = new Point3i();
         PluginUtils.getEffectiveSelection(sm, original, lower, upper);
+        int version = params.getVersion() == 0 ? TemplateLogic.VERSION : params.getVersion();
+        int smd3Version = version == TemplateLogic.VERSION ? Smd3Logic.VERSION : Smd3Logic.VERSION_6;
+        Map<Short, Integer> bad = SaveFormat.unsupported(selection(original, lower, upper), smd3Version,
+                SaveFormat.installedBlocks());
+        if (!bad.isEmpty() && !params.isStripUnsupported()) {
+            cb.setErrorTitle("Unsupported blocks in the selection");
+            cb.setErrorDescription(("Template v" + version + " or your StarMade install doesn't support:\n"
+                    + SaveFormat.describe(bad, 15) + "\nTick \"Strip unsupported blocks\" to leave them out, "
+                    + "or choose another format.").replace("\n", "<br/>"));
+            cb.setError(new IOException(bad.size() + " unsupported block type(s)"));
+            return null;
+        }
         try {
             File file = new File(path);
             if (file.getParentFile() != null) {
                 file.getParentFile().mkdirs();
             }
             BlueprintMeta meta = PluginUtils.getMeta(sm, original);
-            TemplateLogic.write(original, PluginUtils.getLogic(sm, original, false),
-                    meta == null ? Map.of() : meta.getText(original), lower, upper, file);
+            TemplateLogic.write(SaveFormat.without(original, bad.keySet()), PluginUtils.getLogic(sm, original, false),
+                    meta == null ? Map.of() : meta.getText(original), lower, upper, file, version);
         } catch (IOException e) {
+            cb.setErrorTitle("Could not export template");
             cb.setError(e);
         }
         return null;
+    }
+
+    /** The blocks of {@code grid} inside [lower, upper]. */
+    private static SparseMatrix<Block> selection(SparseMatrix<Block> grid, Point3i lower, Point3i upper) {
+        SparseMatrix<Block> out = new SparseMatrix<>();
+        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+            Point3i p = it.next();
+            if (p.x >= lower.x && p.y >= lower.y && p.z >= lower.z && p.x <= upper.x && p.y <= upper.y && p.z <= upper.z) {
+                out.set(p, grid.get(p));
+            }
+        }
+        return out;
     }
 }

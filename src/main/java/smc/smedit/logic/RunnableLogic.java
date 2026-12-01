@@ -22,6 +22,7 @@ import java.util.logging.Logger;
 import javax.swing.JFrame;
 
 import smc.smedit.mods.IRunnableWithProgress;
+import smc.smedit.ui.DlgError;
 import smc.smedit.ui.act.plugin.PluginProgressDlg;
 
 
@@ -50,6 +51,10 @@ public class RunnableLogic {
             } catch (InterruptedException e) {
                 log.log(Level.WARNING, "run failed!", e);
             }
+        }
+        if (!t.isAlive() && progress.getError() != null) {
+            String errorTitle = progress.getErrorTitle() != null ? progress.getErrorTitle() : title + " failed";
+            DlgError.showError(frame, errorTitle, progress.getErrorDescription(), progress.getError());
         }
     }
 }

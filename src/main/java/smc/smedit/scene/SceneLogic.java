@@ -26,7 +26,10 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -46,6 +49,7 @@ import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.LogicLogic;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ship.logic.Smbp5Logic;
+import smc.smedit.ship.logic.SaveFormat;
 import smc.smedit.ship.logic.Smd3Logic;
 import smc.smedit.vecmath.Matrix4f;
 
@@ -84,7 +88,7 @@ public final class SceneLogic {
             for (SceneObject obj : scene.getObjects()) {
                 File objDir = new File(new File(stage.toFile(), OBJECTS_DIR), obj.getId());
                 // Children are separate objects here, so keep every rail section as-is.
-                writeObjectFolder(obj, objDir, obj.getId(), true);
+                writeObjectFolder(obj, objDir, obj.getId(), true, Smd3Logic.VERSION, Set.of());
             }
             // 2. scene.xml manifest
             writeManifest(scene, new File(stage.toFile(), "scene.xml"));
@@ -100,8 +104,21 @@ public final class SceneLogic {
      * (header/logic/meta + DATA), loadable by the game. Used by the outliner's
      * per-object "Export…" action.
      */
-    public static void writeObjectAsBlueprint(Scene scene, SceneObject obj, File blueprintDir) throws IOException {
-        writeBlueprintTree(scene, obj, blueprintDir);
+    public static void writeObjectAsBlueprint(Scene scene, SceneObject obj, File blueprintDir, int version,
+            Set<Short> strip) throws IOException {
+        writeBlueprintTree(scene, obj, blueprintDir, version, strip);
+    }
+
+    /** The grids {@link #writeBlueprintTree} writes: {@code obj} and its rail-docked children, recursively. */
+    public static List<SparseMatrix<Block>> treeGrids(Scene scene, SceneObject obj) {
+        List<SparseMatrix<Block>> out = new ArrayList<>();
+        out.add(obj.getGrid());
+        for (SceneObject child : scene.childrenOf(obj.getId())) {
+            if (child.getAttachedName() != null) {
+                out.addAll(treeGrids(scene, child));
+            }
+        }
+        return out;
     }
 
     /**
@@ -110,14 +127,20 @@ public final class SceneLogic {
      * recursively. Children go first: the meta keeps only rail entries whose folder exists.
      */
     public static void writeBlueprintTree(Scene scene, SceneObject obj, File dir) throws IOException {
+        writeBlueprintTree(scene, obj, dir, Smd3Logic.VERSION, Set.of());
+    }
+
+    /** As above, with {@code .smd3} data at {@code version}, leaving out blocks whose id is in {@code strip}. */
+    public static void writeBlueprintTree(Scene scene, SceneObject obj, File dir, int version, Set<Short> strip)
+            throws IOException {
         dir.mkdirs();
         for (SceneObject child : scene.childrenOf(obj.getId())) {
             if (child.getAttachedName() != null) {
-                writeBlueprintTree(scene, child, new File(dir, child.getAttachedName()));
+                writeBlueprintTree(scene, child, new File(dir, child.getAttachedName()), version, strip);
             }
         }
         // The game names a blueprint's data files after its folder (e.g. ATTACHED_0.0.0.0.smd3).
-        writeObjectFolder(obj, dir, dir.getName(), false);
+        writeObjectFolder(obj, dir, dir.getName(), false, version, strip);
     }
 
     /**
@@ -125,10 +148,10 @@ public final class SceneLogic {
      * de-singletoned copy of {@link BlueprintLogic#saveBlueprint} that takes the
      * object's own grid/logic instead of reaching into {@code StarMadeLogic}.
      */
-    private static void writeObjectFolder(SceneObject obj, File dir, String dataName, boolean keepAllMeta)
-            throws IOException {
+    private static void writeObjectFolder(SceneObject obj, File dir, String dataName, boolean keepAllMeta,
+            int version, Set<Short> strip) throws IOException {
         dir.mkdirs();
-        SparseMatrix<Block> grid = obj.getGrid();
+        SparseMatrix<Block> grid = SaveFormat.without(obj.getGrid(), strip);
         try (OutputStream headerOut = new FileOutputStream(new File(dir, "header.smbph"))) {
             Smbp5Logic.writeHeader(grid, obj.getKind(), headerOut);
         }
@@ -149,7 +172,7 @@ public final class SceneLogic {
         }
         File dataDir = new File(dir, "DATA");
         dataDir.mkdirs();
-        Smd3Logic.writeFiles(grid, dataDir, dataName);
+        Smd3Logic.writeFiles(grid, dataDir, dataName, version);
     }
 
     private static void writeManifest(Scene scene, File file) throws IOException {

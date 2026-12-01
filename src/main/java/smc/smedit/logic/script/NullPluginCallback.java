@@ -3,7 +3,7 @@ package smc.smedit.logic.script;
 import smc.smedit.mods.IPluginCallback;
 
 /** A tool callback with no progress UI that keeps the tool's error so scripts can raise it. */
-final class NullPluginCallback implements IPluginCallback {
+public final class NullPluginCallback implements IPluginCallback {
 
     private String mTitle;
     private String mDescription;

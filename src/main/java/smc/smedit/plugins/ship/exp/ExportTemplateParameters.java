@@ -28,6 +28,12 @@ public class ExportTemplateParameters {
     @Description(displayName = "File", shortDescription = "Path to .smtpl template")
     private String mFile;
 
+    @Description(displayName = "Format", shortDescription = "Template version; defaults to what your StarMade install uses")
+    private int mVersion;
+
+    @Description(displayName = "Strip unsupported blocks", shortDescription = "Leave out blocks the format or your install doesn't support")
+    private boolean mStripUnsupported;
+
     public ExportTemplateParameters() {
     }
 
@@ -37,5 +43,21 @@ public class ExportTemplateParameters {
 
     public void setFile(String file) {
         mFile = file;
+    }
+
+    public int getVersion() {
+        return mVersion;
+    }
+
+    public void setVersion(int version) {
+        mVersion = version;
+    }
+
+    public boolean isStripUnsupported() {
+        return mStripUnsupported;
+    }
+
+    public void setStripUnsupported(boolean stripUnsupported) {
+        mStripUnsupported = stripUnsupported;
     }
 }

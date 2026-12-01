@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -46,6 +47,7 @@ import smc.smedit.ship.logic.LogicLogic;
 import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ship.logic.Smbp5Logic;
+import smc.smedit.ship.logic.SaveFormat;
 import smc.smedit.ship.logic.Smd3Logic;
 import smc.smedit.ui.logic.ShipSpec;
 import smc.smedit.vecmath.Point3i;
@@ -105,6 +107,7 @@ public class BlueprintLogic {
         readOptionalMetadata(bp, dir);
         File dataDir = new File(dir, "DATA");
         bp.setData(DataLogic.readFiles(dataDir, bp.getName(), cb));
+        bp.setFormatVersion(Smd3Logic.fileVersion(dataDir));
         readChildren(bp, dir, cb);
         return bp;
     }
@@ -162,7 +165,12 @@ public class BlueprintLogic {
         }
     }
 
-    public static void saveBlueprint(SparseMatrix<Block> grid, ShipSpec spec, boolean def, IPluginCallback cb) {
+    /**
+     * Saves {@code grid} as a blueprint with {@code .smd3} data at {@code version} (6 or 7), leaving out
+     * blocks whose id is in {@code strip}. Failures are reported to {@code cb}.
+     */
+    public static void saveBlueprint(SparseMatrix<Block> grid, ShipSpec spec, boolean def, int version,
+            Set<Short> strip, IPluginCallback cb) {
         try {
             File baseDir = spec.getFile();
             if (!baseDir.exists()) {
@@ -177,9 +185,13 @@ public class BlueprintLogic {
             StarMade sm = StarMadeLogic.getInstance();
             SceneObject obj = PluginUtils.owner(sm, grid);
             if (obj != null) {
-                SceneLogic.writeBlueprintTree(sm.getSceneModel().getScene(), obj, baseDir);
+                SceneLogic.writeBlueprintTree(sm.getSceneModel().getScene(), obj, baseDir, version, strip);
                 return;
             }
+            // Logic and meta are looked up by the loaded grid, so fetch them before filtering it.
+            Logic preservedLogic = PluginUtils.getLogic(StarMadeLogic.getInstance(), grid, false);
+            BlueprintMeta preservedMeta = PluginUtils.getMeta(StarMadeLogic.getInstance(), grid);
+            grid = SaveFormat.without(grid, strip);
             // header.smbph, logic.smbpl, meta.smbpm all in the modern format so
             // StarMade can load the blueprint.
             try (OutputStream headerOut = new FileOutputStream(new File(baseDir, "header.smbph"))) {
@@ -188,7 +200,6 @@ public class BlueprintLogic {
             // Preserve the ship's control map when we're saving the same grid we
             // loaded it with; otherwise (edited/imported/new grid) fall back to a
             // valid but empty map rather than risk writing a stale one.
-            Logic preservedLogic = PluginUtils.getLogic(StarMadeLogic.getInstance(), grid, false);
             try (OutputStream logicOut = new FileOutputStream(new File(baseDir, "logic.smbpl"))) {
                 if (preservedLogic != null && !preservedLogic.getControllers().isEmpty()) {
                     LogicLogic.writeFile(preservedLogic, logicOut, false);
@@ -198,7 +209,6 @@ public class BlueprintLogic {
             }
             // Keep rails, docks, AI, cargo and manager state (text, inventories, ...) from the loaded
             // blueprint; a grid that didn't come from one gets a valid empty meta.
-            BlueprintMeta preservedMeta = PluginUtils.getMeta(StarMadeLogic.getInstance(), grid);
             if (preservedMeta != null) {
                 preservedMeta.write(baseDir);
             } else {
@@ -206,16 +216,18 @@ public class BlueprintLogic {
                     Smbp5Logic.writeMeta(metaOut);
                 }
             }
-            // data files: .smd3 (32³): v7, or v6 when overwriting a v6 blueprint. With the v5
+            // data files: .smd3 (32³) at the chosen version. With the v5
             // header/meta and v0 logic written above, this is a full
             // StarMade-loadable blueprint.
             File dataDir = new File(baseDir, "DATA");
             if (!dataDir.exists()) {
                 dataDir.mkdir();
             }
-            Smd3Logic.writeFiles(grid, dataDir, spec.getName());
+            Smd3Logic.writeFiles(grid, dataDir, spec.getName(), version);
         } catch (IOException e1) {
             log.log(Level.WARNING, "saveBlueprint failed!", e1);
+            cb.setErrorTitle("Could not save blueprint");
+            cb.setError(e1);
         }
     }
 

@@ -25,17 +25,28 @@ import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.MethodDescriptor;
 import java.beans.PropertyDescriptor;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.JFileChooser;
 
+import smc.smedit.ship.logic.TemplateLogic;
+import smc.smedit.ui.act.plugin.ComboPropertyDescriptor;
 import smc.smedit.ui.act.plugin.FilePropertyDescriptor;
 import smc.smedit.ui.act.plugin.FilePropertyInfo;
 
 
 public class ExportTemplateParametersBeanInfo implements BeanInfo {
     private static final Logger log = Logger.getLogger(ExportTemplateParametersBeanInfo.class.getName());
+
+    private static final Map<String, Object> VERSIONS = new LinkedHashMap<>();
+
+    static {
+        VERSIONS.put("v" + TemplateLogic.VERSION + " (4-byte blocks, current game)", TemplateLogic.VERSION);
+        VERSIONS.put("v" + TemplateLogic.VERSION_3BYTE + " (3-byte blocks, older game builds)", TemplateLogic.VERSION_3BYTE);
+    }
 
     private final BeanInfo mRootBeanInfo;
     private final FilePropertyInfo mInfo;
@@ -62,6 +73,13 @@ public class ExportTemplateParametersBeanInfo implements BeanInfo {
                             props[i].getReadMethod(), props[i].getWriteMethod(), mInfo);
                 } catch (IntrospectionException e) {
                     log.log(Level.WARNING, "FilePropertyDescriptor failed!", e);
+                }
+            } else if (props[i].getName().equals("version")) {
+                try {
+                    props[i] = new ComboPropertyDescriptor(props[i].getName(),
+                            props[i].getReadMethod(), props[i].getWriteMethod(), VERSIONS);
+                } catch (IntrospectionException e) {
+                    log.log(Level.WARNING, "ComboPropertyDescriptor failed!", e);
                 }
             }
         }

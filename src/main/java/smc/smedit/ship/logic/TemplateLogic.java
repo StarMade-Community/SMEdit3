@@ -40,9 +40,13 @@ import smc.smedit.vecmath.Point3s;
 public final class TemplateLogic {
 
     public static final String EXTENSION = "smtpl";
-    /** Oldest version that stores blocks as 4-byte ints; 1–5 used the old 3-byte layout. */
-    static final int MIN_VERSION = 6;
-    static final int VERSION = 8;
+    /** Oldest version read. v4–v5 store 3 little-endian bytes per block in the v6 segment layout. */
+    static final int MIN_VERSION = 4;
+    /** Last 3-byte version (no stencils); what game builds before 4-byte blocks read and write. */
+    public static final int VERSION_3BYTE = 5;
+    /** Oldest version that stores blocks as 4-byte ints (v7 segment layout). */
+    static final int VERSION_4BYTE = 6;
+    public static final int VERSION = 8;
     /** inventory filters, production, production limit, fill-up filters, stencils. */
     private static final int EMPTY_SECTIONS = 5;
 
@@ -78,7 +82,9 @@ public final class TemplateLogic {
             int x = in.readInt();
             int y = in.readInt();
             int z = in.readInt();
-            Block b = Smd3Logic.decode(in.readInt(), Smd3Logic.VERSION);
+            Block b = version >= VERSION_4BYTE ? Smd3Logic.decode(in.readInt(), Smd3Logic.VERSION)
+                    : Smd3Logic.decode(in.readUnsignedByte() | in.readUnsignedByte() << 8 | in.readUnsignedByte() << 16,
+                            Smd3Logic.VERSION_6);
             if (b != null) {
                 grid.set(x, y, z, b);
             }
@@ -105,13 +111,30 @@ public final class TemplateLogic {
      */
     public static void write(SparseMatrix<Block> grid, Logic logic, Map<Point3i, String> text,
             Point3i lower, Point3i upper, File file) throws IOException {
+        write(grid, logic, text, lower, upper, file, VERSION);
+    }
+
+    /** As above, as {@link #VERSION} or {@link #VERSION_3BYTE} (for older game builds). */
+    public static void write(SparseMatrix<Block> grid, Logic logic, Map<Point3i, String> text,
+            Point3i lower, Point3i upper, File file, int version) throws IOException {
+        // Encode everything before touching the file, so a block the version can't hold leaves it as it was.
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        write(grid, logic, text, lower, upper, bytes, version);
         try (OutputStream os = new FileOutputStream(file)) {
-            write(grid, logic, text, lower, upper, os);
+            bytes.writeTo(os);
         }
     }
 
     public static void write(SparseMatrix<Block> grid, Logic logic, Map<Point3i, String> text,
             Point3i lower, Point3i upper, OutputStream os) throws IOException {
+        write(grid, logic, text, lower, upper, os, VERSION);
+    }
+
+    public static void write(SparseMatrix<Block> grid, Logic logic, Map<Point3i, String> text,
+            Point3i lower, Point3i upper, OutputStream os, int version) throws IOException {
+        if (version != VERSION && version != VERSION_3BYTE) {
+            throw new IOException("Cannot write template version " + version);
+        }
         DataOutputStream out = new DataOutputStream(new BufferedOutputStream(os));
         SparseMatrix<Block> area = new SparseMatrix<>();
         for (Iterator<Point3i> i = grid.iteratorNonNull(); i.hasNext();) {
@@ -139,7 +162,7 @@ public final class TemplateLogic {
             }
         }
 
-        out.writeByte(VERSION);
+        out.writeByte(version);
         out.writeInt(lower.x);
         out.writeInt(lower.y);
         out.writeInt(lower.z);
@@ -152,7 +175,14 @@ public final class TemplateLogic {
             out.writeInt(p.x - lower.x);
             out.writeInt(p.y - lower.y);
             out.writeInt(p.z - lower.z);
-            out.writeInt(Smd3Logic.encode(area.get(p), Smd3Logic.VERSION));
+            if (version == VERSION) {
+                out.writeInt(Smd3Logic.encode(area.get(p), Smd3Logic.VERSION));
+            } else {
+                int v = Smd3Logic.encode(area.get(p), Smd3Logic.VERSION_6); // game: SegmentPiece.serializeData
+                out.writeByte(v);
+                out.writeByte(v >> 8);
+                out.writeByte(v >> 16);
+            }
         }
         out.writeInt(byControlled.size());
         for (Map.Entry<Long, List<Long>> e : byControlled.entrySet()) {
@@ -174,7 +204,8 @@ public final class TemplateLogic {
             out.writeLong(pack(p.x - lower.x, p.y - lower.y, p.z - lower.z));
             out.writeUTF(e.getValue());
         }
-        for (int i = 0; i < EMPTY_SECTIONS; i++) {
+        // v5 has the same sections minus the trailing stencils.
+        for (int i = 0; i < (version == VERSION ? EMPTY_SECTIONS : EMPTY_SECTIONS - 1); i++) {
             out.writeInt(0);
         }
         out.flush();

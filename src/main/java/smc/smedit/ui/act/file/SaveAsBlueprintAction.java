@@ -19,9 +19,11 @@ package smc.smedit.ui.act.file;
 
 import java.awt.event.ActionEvent;
 import java.io.File;
+import java.util.List;
 
 import javax.swing.JOptionPane;
 
+import smc.smedit.data.StarMade;
 import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.logic.RunnableLogic;
 import smc.smedit.logic.PluginUtils;
@@ -29,6 +31,8 @@ import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.logic.utils.StringUtils;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
+import smc.smedit.scene.SceneLogic;
+import smc.smedit.scene.SceneObject;
 import smc.smedit.ui.RenderFrame;
 import smc.smedit.ui.act.GenericAction;
 import smc.smedit.ui.logic.ShipSpec;
@@ -70,16 +74,25 @@ public class SaveAsBlueprintAction extends GenericAction {
         } else {
             prints = new File(StarMadeLogic.getInstance().getBaseDir(), "blueprints");
         }
+        StarMade sm = StarMadeLogic.getInstance();
+        SceneObject obj = PluginUtils.owner(sm, StarMadeLogic.getModel());
+        final SaveFormatDialog.Choice format = SaveFormatDialog.ask(mFrame, "\"" + name + "\"",
+                obj != null ? SceneLogic.treeGrids(sm.getSceneModel().getScene(), obj) : List.of(StarMadeLogic.getModel()),
+                oriSpec.getFormatVersion());
+        if (format == null) {
+            return;
+        }
         File dir = new File(prints, name);
         final ShipSpec spec = new ShipSpec();
         spec.setType(mDef ? ShipSpec.DEFAULT_BLUEPRINT : ShipSpec.BLUEPRINT);
         spec.setKind(PluginUtils.getKind(StarMadeLogic.getInstance(), StarMadeLogic.getModel()));
         spec.setName(name);
         spec.setFile(dir);
+        spec.setFormatVersion(format.version());
         IRunnableWithProgress t = new IRunnableWithProgress() {
             @Override
             public void run(IPluginCallback cb) {
-                BlueprintLogic.saveBlueprint(StarMadeLogic.getModel(), spec, mDef, cb);
+                BlueprintLogic.saveBlueprint(StarMadeLogic.getModel(), spec, mDef, format.version(), format.strip(), cb);
                 StarMadeLogic.getInstance().setCurrentModel(spec);
             }
         };

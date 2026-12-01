@@ -63,7 +63,7 @@ class BlueprintSaveTest {
         spec.setName(src.getName());
         spec.setFile(out);
 
-        BlueprintLogic.saveBlueprint(grid, spec, false, cb);
+        BlueprintLogic.saveBlueprint(grid, spec, false, smc.smedit.ship.logic.Smd3Logic.VERSION, java.util.Set.of(), cb);
 
         byte[] original = Files.readAllBytes(new File(src, "logic.smbpl").toPath());
         byte[] saved = Files.readAllBytes(new File(out, "logic.smbpl").toPath());

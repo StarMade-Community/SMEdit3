@@ -62,6 +62,7 @@ import smc.smedit.scene.SceneGroup;
 import smc.smedit.scene.SceneLogic;
 import smc.smedit.scene.SceneModel;
 import smc.smedit.scene.SceneObject;
+import smc.smedit.ui.act.file.SaveFormatDialog;
 import smc.smedit.ui.act.file.SceneIO;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ui.logic.ShipSpec;
@@ -517,6 +518,11 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
+        final SaveFormatDialog.Choice format = SaveFormatDialog.ask(this, "\"" + o.getName() + "\"",
+                SceneLogic.treeGrids(model().getScene(), o), -1);
+        if (format == null) {
+            return;
+        }
         final File parent = fc.getSelectedFile();
         final File target = new File(parent, safeName(o.getName()));
         mFrame.loadInBackground("Exporting " + o.getName() + "…", new IRunnableWithProgress() {
@@ -524,7 +530,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
             public void run(IPluginCallback cb) {
                 try {
                     target.mkdirs();
-                    SceneLogic.writeObjectAsBlueprint(model().getScene(), o, target);
+                    SceneLogic.writeObjectAsBlueprint(model().getScene(), o, target, format.version(), format.strip());
                 } catch (Exception ex) {
                     error("Could not export object", ex);
                 }
