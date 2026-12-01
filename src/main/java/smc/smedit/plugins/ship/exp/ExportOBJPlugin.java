@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.ship.exp;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.awt.Graphics;
 import java.awt.image.BufferedImage;
 import java.io.BufferedWriter;
@@ -50,13 +53,8 @@ public class ExportOBJPlugin implements IBlocksPlugin {
     public static final String NAME = "Export/OBJ";
     public static final String DESC = "Export OBJ file";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_FILE, 26},
-                {TYPE_STATION, SUBTYPE_FILE, 26},
-                {TYPE_SHOP, SUBTYPE_FILE, 26},
-                {TYPE_FLOATINGROCK, SUBTYPE_FILE, 26},
-                {TYPE_PLANET, SUBTYPE_FILE, 26},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.FILE);
 
     @Override
     public String getName() {
@@ -84,7 +82,7 @@ public class ExportOBJPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

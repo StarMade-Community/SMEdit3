@@ -34,6 +34,8 @@ import smc.smedit.logic.RunnableLogic;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.logic.utils.ConvertLogic;
 import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
 import smc.smedit.ship.data.Block;
@@ -123,16 +125,7 @@ public class BlocksPluginAction extends GenericAction {
 
     /** Whether this is a file-import/export plugin — a returned grid is a new entity, not an edit. */
     private boolean isFileImport() {
-        int[][] cls = mPlugin.getClassifications();
-        if (cls == null) {
-            return false;
-        }
-        for (int[] c : cls) {
-            if (c.length > 1 && c[1] == IBlocksPlugin.SUBTYPE_FILE) {
-                return true;
-            }
-        }
-        return false;
+        return Classification.has(mPlugin.getClassifications(), Subtype.FILE);
     }
 
     /** A display name for an imported entity, derived from the plugin name. */

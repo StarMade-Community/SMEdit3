@@ -16,6 +16,8 @@ import smc.smedit.factories.planet.veg.VegetationFactory;
 import smc.smedit.factories.ship.filter.ViewFilterFactory;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Subtype;
 import smc.smedit.mods.IStarMadePlugin;
 import smc.smedit.mods.IStarMadePluginFactory;
 
@@ -69,10 +71,18 @@ class BuiltinPluginsTest {
     void blockPluginsAreQueryableByCategory() {
         BuiltinPlugins.register();
 
-        // Ship import/export tools classify as SUBTYPE_FILE; there should be some.
+        // Ship import/export tools classify as Subtype.FILE; there should be some.
         List<IBlocksPlugin> file = StarMadeLogic.getBlocksPlugins(
-                IBlocksPlugin.TYPE_SHIP, IBlocksPlugin.SUBTYPE_FILE);
+                EntityType.SHIP, Subtype.FILE);
         assertFalse(file.isEmpty(), "expected ship file (import/export) plugins in the menu query");
+
+        // Type filtering: planet-only generators stay out of ship queries; ALL sees everything.
+        List<IBlocksPlugin> planetGen = StarMadeLogic.getBlocksPlugins(EntityType.PLANET, Subtype.GENERATE);
+        assertFalse(planetGen.isEmpty(), "expected planet generators");
+        List<IBlocksPlugin> shipAll = StarMadeLogic.getBlocksPlugins(EntityType.SHIP, null);
+        assertTrue(planetGen.stream().anyMatch(p -> !shipAll.contains(p)),
+                "planet-only generators must not show for ships");
+        assertTrue(StarMadeLogic.getBlocksPlugins(EntityType.ALL, null).containsAll(planetGen));
 
         // Every built-in must expose a name without throwing (the menus call this).
         for (IBlocksPlugin p : StarMadeLogic.getAllBlocksPlugins()) {

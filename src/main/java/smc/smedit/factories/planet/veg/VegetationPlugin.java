@@ -17,6 +17,9 @@
  **/
 package smc.smedit.factories.planet.veg;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -67,10 +70,8 @@ public class VegetationPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
-        int[][] classifications = new int[][]{
-            {TYPE_PLANET, SUBTYPE_GENERATE, mDef.getPriority()},};
-        return classifications;
+    public List<Classification> getClassifications() {
+        return Classification.of(Subtype.GENERATE, EntityType.PLANET);
     }
 
     @Override

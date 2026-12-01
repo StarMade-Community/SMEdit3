@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.planet.select;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
@@ -39,12 +42,8 @@ public class SelectPastePlugin implements IBlocksPlugin {
     public static final String NAME = "Paste";
     public static final String DESC = "Insert selection from clipboard";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS = {
-        {TYPE_SHIP, SUBTYPE_EDIT, 14},
-        {TYPE_STATION, SUBTYPE_EDIT, 14},
-        {TYPE_SHOP, SUBTYPE_EDIT, 14},
-        {TYPE_FLOATINGROCK, SUBTYPE_EDIT, 14},
-        {TYPE_PLANET, SUBTYPE_EDIT, 14},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.EDIT);
 
     @Override
     public String getName() {
@@ -72,7 +71,7 @@ public class SelectPastePlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

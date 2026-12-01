@@ -17,6 +17,7 @@
  **/
 package smc.smedit.plugins.planet.select;
 
+import smc.smedit.mods.EntityType;
 import java.awt.Image;
 import java.beans.BeanDescriptor;
 import java.beans.BeanInfo;
@@ -30,7 +31,6 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.ui.act.plugin.ComboPropertyDescriptor;
 
 
@@ -40,12 +40,12 @@ public class SelectCopyToParametersBeanInfo implements BeanInfo {
     private static final Logger log = Logger.getLogger(SelectCopyToParametersBeanInfo.class.getName());
 
     static {
-        TYPE_MAP.put("Any", IBlocksPlugin.TYPE_ALL);
-        TYPE_MAP.put("Ship", IBlocksPlugin.TYPE_SHIP);
-        TYPE_MAP.put("Shop", IBlocksPlugin.TYPE_SHOP);
-        TYPE_MAP.put("Station", IBlocksPlugin.TYPE_STATION);
-        TYPE_MAP.put("Floating Rock", IBlocksPlugin.TYPE_FLOATINGROCK);
-        TYPE_MAP.put("Planet", IBlocksPlugin.TYPE_PLANET);
+        TYPE_MAP.put("Any", EntityType.ALL);
+        TYPE_MAP.put("Ship", EntityType.SHIP);
+        TYPE_MAP.put("Shop", EntityType.SHOP);
+        TYPE_MAP.put("Station", EntityType.STATION);
+        TYPE_MAP.put("Floating Rock", EntityType.FLOATINGROCK);
+        TYPE_MAP.put("Planet", EntityType.PLANET);
     }
 
     private final BeanInfo mRootBeanInfo;

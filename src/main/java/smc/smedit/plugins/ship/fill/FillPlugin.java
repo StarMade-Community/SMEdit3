@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.ship.fill;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -43,9 +46,8 @@ public class FillPlugin implements IBlocksPlugin {
     public static final String NAME = "Fill";
     public static final String DESC = "Autofill Ship Interior";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_MODIFY},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.MODIFY, EntityType.SHIP);
     private static final Logger log = Logger.getLogger(FillPlugin.class.getName());
 
     public static void fill(SparseMatrix<Block> modified, List<Point3i> interior, int numBlocks, short controllerID, short blockID, FillStrategy fillStrategy) {
@@ -133,7 +135,7 @@ public class FillPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

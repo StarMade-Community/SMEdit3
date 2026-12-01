@@ -36,6 +36,9 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.utils.BooleanUtils;
 import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import smc.smedit.mods.IStarMadePlugin;
 import smc.smedit.mods.IStarMadePluginFactory;
 import smc.smedit.ship.data.Block;
@@ -189,7 +192,8 @@ public class StarMadeLogic {
         return plugins;
     }
 
-    public static List<IBlocksPlugin> getBlocksPlugins(int type, int subtype) {
+    /** Plugins classified for {@code type} (ALL = any) and {@code subtype} (null = any). */
+    public static List<IBlocksPlugin> getBlocksPlugins(EntityType type, Subtype subtype) {
         List<IBlocksPlugin> plugins = new ArrayList<>();
         for (IBlocksPlugin plugin : getAllBlocksPlugins()) {
             if (isPlugin(plugin, type, subtype)) {
@@ -199,13 +203,11 @@ public class StarMadeLogic {
         return plugins;
     }
 
-    private static boolean isPlugin(IStarMadePlugin plugin, int type, int subtype) {
+    private static boolean isPlugin(IStarMadePlugin plugin, EntityType type, Subtype subtype) {
         try {   // lets be protective against badly written plugins
-            for (int[] classification : plugin.getClassifications()) {
-                if ((type == IBlocksPlugin.TYPE_ALL) || (IBlocksPlugin.TYPE_ALL == classification[0]) || (type == classification[0])) {
-                    if ((subtype == -1) || (subtype == classification[1])) {
-                        return true;
-                    }
+            for (Classification c : plugin.getClassifications()) {
+                if (c.type().matches(type) && (subtype == null || subtype == c.subtype())) {
+                    return true;
                 }
             }
         } catch (Exception e) {
@@ -274,10 +276,6 @@ public class StarMadeLogic {
 
     public static void setProperty(String key, boolean value) {
         setProperty(key, String.valueOf(value));
-    }
-
-    public static boolean isClassification(int class1, int class2) {
-        return ((class1 == IBlocksPlugin.TYPE_ALL) || (class1 == class2));
     }
 
     public static SparseMatrix<Block> getModel() {

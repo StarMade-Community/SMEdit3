@@ -17,6 +17,8 @@
  **/
 package smc.smedit.plugins.planet.info;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
 import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
@@ -46,13 +48,8 @@ public class ObjectReportPlugin implements IBlocksPlugin {
     public static final String NAME = "Object Report";
     public static final String DESC = "Report on object";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_EDIT, 95},
-                {TYPE_STATION, SUBTYPE_EDIT, 95},
-                {TYPE_SHOP, SUBTYPE_EDIT, 95},
-                {TYPE_FLOATINGROCK, SUBTYPE_EDIT, 95},
-                {TYPE_PLANET, SUBTYPE_EDIT, 95},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.EDIT);
 
     @Override
     public String getName() {
@@ -80,7 +77,7 @@ public class ObjectReportPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

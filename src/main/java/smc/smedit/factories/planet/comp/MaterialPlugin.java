@@ -17,6 +17,9 @@
  **/
 package smc.smedit.factories.planet.comp;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -79,11 +82,8 @@ public class MaterialPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
-        int[][] classifications = new int[][]{
-            {TYPE_FLOATINGROCK, SUBTYPE_GENERATE, mDef.getPriority()},
-            {TYPE_PLANET, SUBTYPE_GENERATE, mDef.getPriority()},};
-        return classifications;
+    public List<Classification> getClassifications() {
+        return Classification.of(Subtype.GENERATE, EntityType.FLOATINGROCK, EntityType.PLANET);
     }
 
     @Override

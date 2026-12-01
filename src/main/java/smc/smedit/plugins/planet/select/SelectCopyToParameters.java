@@ -17,7 +17,7 @@
  **/
 package smc.smedit.plugins.planet.select;
 
-import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.mods.EntityType;
 import smc.smedit.ui.act.plugin.Description;
 
 /**
@@ -31,12 +31,12 @@ public class SelectCopyToParameters {
     @Description(displayName = "Author")
     private String mAuthor;
     @Description(displayName = "Type")
-    private int mType;
+    private EntityType mType;
 
     public SelectCopyToParameters() {
         mName = "";
         mAuthor = "";
-        mType = IBlocksPlugin.TYPE_ALL;
+        mType = EntityType.ALL;
     }
 
     public String getName() {
@@ -55,11 +55,11 @@ public class SelectCopyToParameters {
         mAuthor = author;
     }
 
-    public int getType() {
+    public EntityType getType() {
         return mType;
     }
 
-    public void setType(int type) {
+    public void setType(EntityType type) {
         mType = type;
     }
 }

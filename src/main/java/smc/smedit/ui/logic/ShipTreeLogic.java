@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.logic;
 
+import smc.smedit.mods.EntityType;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.io.File;
@@ -29,7 +30,6 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.logic.EntityLogic;
 import smc.smedit.logic.StarMadeLogic;
-import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
@@ -129,15 +129,15 @@ public class ShipTreeLogic {
     private static void determineClassification(ShipSpec spec, Entity e) {
         String fname = e.getFile().getName();
         if (fname.contains("_SHIP_")) {
-            spec.setClassification(IBlocksPlugin.TYPE_SHIP);
+            spec.setClassification(EntityType.SHIP);
         } else if (fname.contains("_FLOATINGROCK_")) {
-            spec.setClassification(IBlocksPlugin.TYPE_FLOATINGROCK);
+            spec.setClassification(EntityType.FLOATINGROCK);
         } else if (fname.contains("_SHOP_")) {
-            spec.setClassification(IBlocksPlugin.TYPE_SHOP);
+            spec.setClassification(EntityType.SHOP);
         } else if (fname.contains("_SPACESTATION_")) {
-            spec.setClassification(IBlocksPlugin.TYPE_STATION);
+            spec.setClassification(EntityType.STATION);
         } else if (fname.contains("_PLANET_")) {
-            spec.setClassification(IBlocksPlugin.TYPE_PLANET);
+            spec.setClassification(EntityType.PLANET);
         }
     }
 

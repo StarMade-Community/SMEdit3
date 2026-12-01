@@ -17,6 +17,8 @@
  **/
 package smc.smedit.mods;
 
+import java.util.List;
+
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
@@ -30,5 +32,5 @@ public interface IStarMadePlugin {
 
     public Object newParameterBean();
 
-    public int[][] getClassifications(); // list of type, subtypes
+    public List<Classification> getClassifications();
 }

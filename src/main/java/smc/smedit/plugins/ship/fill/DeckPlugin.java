@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.ship.fill;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -43,10 +46,8 @@ public class DeckPlugin implements IBlocksPlugin {
     public static final String NAME = "Decks";
     public static final String DESC = "Fill Ship Interior with Decks";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_MODIFY},
-                {TYPE_STATION, SUBTYPE_MODIFY},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.MODIFY, EntityType.SHIP, EntityType.STATION);
 
     @Override
     public String getName() {
@@ -74,7 +75,7 @@ public class DeckPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

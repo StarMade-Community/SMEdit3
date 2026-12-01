@@ -17,6 +17,10 @@
  **/
 package smc.smedit.plugins.ship.imp;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -72,8 +76,8 @@ public class ImportModelPlugin implements IBlocksPlugin {
     public static final String NAME = "Import/3D Model";
     public static final String DESC = "Import & voxelize a 3D model (OBJ, VRML, DAE, Binvox)";
     public static final String AUTH = "SMEdit3";
-    public static final int[][] CLASSIFICATIONS = {
-        {TYPE_SHIP, SUBTYPE_FILE, 25},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.FILE, EntityType.SHIP);
     private static final Logger log = Logger.getLogger(ImportModelPlugin.class.getName());
 
     @Override
@@ -101,7 +105,7 @@ public class ImportModelPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

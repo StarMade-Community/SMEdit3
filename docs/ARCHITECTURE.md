@@ -203,7 +203,8 @@ Maintaining two renderers roughly doubles the rendering surface area
 ## 4. Plugin system
 
 - **Interfaces** (`smc.smedit.mods`): `IStarMadePlugin` (metadata, `newParameterBean()`,
-  `getClassifications()` → untyped `int[][]` type/subtype pairs),
+  `getClassifications()` → `List<Classification>` of (`EntityType`, `Subtype`) pairs,
+  built with `Classification.of(...)` / `everywhere(...)`),
   `IBlocksPlugin` (adds `modify(SparseMatrix<Block>, params, StarMade, callback)`),
   `IStarMadePluginFactory` (`getPlugins()`).
 - **✅ In-tree plugins are now registered (Phase 2).** A new
@@ -224,10 +225,9 @@ Maintaining two renderers roughly doubles the rendering surface area
   `src/main/java` (never packaged); `build.gradle` now ships `**/*.xml`/`**/*.dae`
   from the source tree as classpath resources, and each factory degrades
   gracefully (empty, no throw) if its definitions file is missing.
-- **Remaining modernization (optional, not MVP):** the discovery is still
-  stringly-typed — `int[][]` classifications rather than enums, `Class.newInstance()`,
-  manifest attributes rather than `ServiceLoader`/annotations. Fine for a release;
-  a nice later cleanup.
+- **Remaining modernization (optional, not MVP):** external plugin jars are still
+  loaded with `Class.newInstance()` from manifest attributes. Classifications are
+  typed (`EntityType`/`Subtype` enums) and built-ins use `ServiceLoader`.
 
 **Plugin inventory** (42 `IBlocksPlugin` + 3 factories): selection ops (all/none/copy/cut/paste/delete); ship edit (harden/smooth/soften);
 fill/deck; hull; move/rotate/scale/reflect; paint (stripes/ombre/text/image);
@@ -311,9 +311,9 @@ Python panel's download button again.
    LWJGL 3 natives are now bundled in the jar (see §3), so the
    `org.lwjgl.librarypath` install-natives workaround is gone too.
 3. ✅ **RESOLVED (Phase 2) — plugin registration.** The in-tree plugins are now
-   wired into the menus via `BuiltinPlugins.register()` (see §4). The stringly-typed
-   discovery (`int[][]`, `Class.newInstance()`, manifest attrs) remains as an
-   optional later cleanup, but is no longer a functional gap.
+   wired into the menus via `BuiltinPlugins.register()` (see §4). Classifications are
+   now typed enums; external-jar discovery (`Class.newInstance()`, manifest attrs)
+   remains as an optional later cleanup.
 4. **~30k LOC of vendored `javax.vecmath`** (`smc.smedit.vecmath`, 41 files after the
    Phase-1 dead-file trim). **Deferred:** re-analysis showed no zero-risk deletions
    remain — every class is cross-referenced, and the double-precision cluster is
@@ -433,8 +433,8 @@ working build.
 - ✅ Built-in plugins are compiled into the app and registered directly via
   `BuiltinPlugins.register()` (see §4), replacing the download-a-jar model;
   external plugin jars are still discovered. Factory data files are now packaged.
-- Optional later polish: migrate manifest discovery to `ServiceLoader`/annotations,
-  replace `int[][]` classifications with enums, decouple from concrete
+- Optional later polish: migrate external-jar discovery to `ServiceLoader`
+  (✅ classifications are now enums), decouple from concrete
   `SparseMatrix<Block>`.
 
 **Phase 3 — correctness & format — ✅ DONE** (see [STARMADE_COMPATIBILITY.md](STARMADE_COMPATIBILITY.md))

@@ -17,6 +17,10 @@
  **/
 package smc.smedit.plugins.ship.reflect;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.util.Iterator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -40,11 +44,8 @@ public class DuplicatePlugin implements IBlocksPlugin {
     public static final String NAME = "Reflective Symmetry";
     public static final String DESC = "Make the ship symmetrical along one or more axis.";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_MODIFY},
-                {TYPE_SHOP, SUBTYPE_MODIFY},
-                {TYPE_STATION, SUBTYPE_MODIFY},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.MODIFY, EntityType.SHIP, EntityType.SHOP, EntityType.STATION);
     private static final Logger log = Logger.getLogger(DuplicatePlugin.class.getName());
 
     @Override
@@ -73,7 +74,7 @@ public class DuplicatePlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

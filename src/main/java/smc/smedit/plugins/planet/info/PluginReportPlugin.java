@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.planet.info;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.awt.Desktop;
 import java.beans.PropertyDescriptor;
 import java.io.File;
@@ -38,13 +41,8 @@ public class PluginReportPlugin implements IBlocksPlugin {
     public static final String NAME = "Plugin Report";
     public static final String DESC = "Report on all plugins";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_EDIT, 95},
-                {TYPE_STATION, SUBTYPE_EDIT, 95},
-                {TYPE_SHOP, SUBTYPE_EDIT, 95},
-                {TYPE_FLOATINGROCK, SUBTYPE_EDIT, 95},
-                {TYPE_PLANET, SUBTYPE_EDIT, 95},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.EDIT);
 
     /**
      *
@@ -99,7 +97,7 @@ public class PluginReportPlugin implements IBlocksPlugin {
      * @return
      */
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 
@@ -143,64 +141,8 @@ public class PluginReportPlugin implements IBlocksPlugin {
             wtr.println("<i>" + plugin.getDescription() + "</i><br/>");
             wtr.println("Classifications:<br/>");
             wtr.println("<table>");
-            for (int[] classification : plugin.getClassifications()) {
-                wtr.println("<tr>");
-                wtr.println("<td>");
-                switch (classification[0]) {
-                    case TYPE_ALL:
-                        wtr.print("All ");
-                        break;
-                    case TYPE_FLOATINGROCK:
-                        wtr.print("Floating Rock ");
-                        break;
-                    case TYPE_PLANET:
-                        wtr.print("Planet ");
-                        break;
-                    case TYPE_SHIP:
-                        wtr.print("Ship ");
-                        break;
-                    case TYPE_SHOP:
-                        wtr.print("Shop ");
-                        break;
-                    case TYPE_STATION:
-                        wtr.print("Station ");
-                        break;
-                    default:
-                        wtr.print(classification[0] + " ");
-                        break;
-                }
-                wtr.println("</td>");
-                wtr.println("<td>");
-                switch (classification[1]) {
-                    case SUBTYPE_EDIT:
-                        wtr.print("- Edit ");
-                        break;
-                    case SUBTYPE_FILE:
-                        wtr.print("- File ");
-                        break;
-                    case SUBTYPE_GENERATE:
-                        wtr.print("- Generate ");
-                        break;
-                    case SUBTYPE_MODIFY:
-                        wtr.print("- Modify ");
-                        break;
-                    case SUBTYPE_PAINT:
-                        wtr.print("- Paint ");
-                        break;
-                    case SUBTYPE_VIEW:
-                        wtr.print("- Paint ");
-                        break;
-                    default:
-                        wtr.print("- " + classification[1] + " ");
-                        break;
-                }
-                wtr.println("</td>");
-                wtr.println("<td>");
-                if (classification.length > 2) {
-                    wtr.print("(" + classification[2] + ")");
-                }
-                wtr.println("</td>");
-                wtr.println("</tr>");
+            for (Classification c : plugin.getClassifications()) {
+                wtr.println("<tr><td>" + c.type() + "</td><td>- " + c.subtype() + "</td></tr>");
             }
             wtr.println("</table>");
             if (params == null) {

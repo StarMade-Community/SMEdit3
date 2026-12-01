@@ -17,6 +17,9 @@
  **/
 package smc.smedit.factories.ship.filter;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.mods.IBlocksPlugin;
@@ -60,14 +63,8 @@ public class SelectFilterPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
-        int[][] classifications = new int[][]{
-            {TYPE_SHIP, SUBTYPE_VIEW, mDef.getPriority()},
-            {TYPE_STATION, SUBTYPE_VIEW, mDef.getPriority()},
-            {TYPE_SHOP, SUBTYPE_VIEW, mDef.getPriority()},
-            {TYPE_FLOATINGROCK, SUBTYPE_VIEW, mDef.getPriority()},
-            {TYPE_PLANET, SUBTYPE_VIEW, mDef.getPriority()},};
-        return classifications;
+    public List<Classification> getClassifications() {
+        return Classification.everywhere(Subtype.VIEW);
     }
 
     @Override

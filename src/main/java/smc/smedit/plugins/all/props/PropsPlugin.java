@@ -17,6 +17,10 @@
  **/
 package smc.smedit.plugins.all.props;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.StarMadeLogic;
@@ -32,9 +36,8 @@ public class PropsPlugin implements IBlocksPlugin {
     public static final String NAME = "Properties...";
     public static final String DESC = "System Proeprties";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_ALL, SUBTYPE_FILE, 99},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.FILE, EntityType.ALL);
 
     @Override
     public String getName() {
@@ -65,7 +68,7 @@ public class PropsPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

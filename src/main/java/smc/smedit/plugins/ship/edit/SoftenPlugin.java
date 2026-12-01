@@ -17,6 +17,10 @@
  **/
 package smc.smedit.plugins.ship.edit;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.mods.IBlocksPlugin;
@@ -32,9 +36,8 @@ public class SoftenPlugin implements IBlocksPlugin {
     public static final String NAME = "Soften";
     public static final String DESC = "Convert any powered hull blocks to unpowered.";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_EDIT},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.EDIT, EntityType.SHIP);
 
     @Override
     public String getName() {
@@ -62,7 +65,7 @@ public class SoftenPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

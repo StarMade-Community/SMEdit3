@@ -8,6 +8,9 @@ import java.util.TreeMap;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ui.act.plugin.DescribedBeanInfo;
 
@@ -27,10 +30,9 @@ public final class Tools {
     private static synchronized Map<String, IBlocksPlugin> tools() {
         if (sTools == null) {
             sTools = new TreeMap<>();
-            for (int subtype : new int[]{IBlocksPlugin.SUBTYPE_FILE, IBlocksPlugin.SUBTYPE_EDIT,
-                    IBlocksPlugin.SUBTYPE_GENERATE, IBlocksPlugin.SUBTYPE_MODIFY,
-                    IBlocksPlugin.SUBTYPE_PAINT, IBlocksPlugin.SUBTYPE_VIEW}) {
-                for (IBlocksPlugin p : StarMadeLogic.getBlocksPlugins(IBlocksPlugin.TYPE_ALL, subtype)) {
+            for (Subtype subtype : new Subtype[]{Subtype.FILE, Subtype.EDIT,
+                    Subtype.GENERATE, Subtype.MODIFY, Subtype.PAINT, Subtype.VIEW}) {
+                for (IBlocksPlugin p : StarMadeLogic.getBlocksPlugins(EntityType.ALL, subtype)) {
                     sTools.putIfAbsent(prefix(subtype) + "_" + snake(p.getName()), p);
                 }
             }
@@ -38,15 +40,14 @@ public final class Tools {
         return sTools;
     }
 
-    private static String prefix(int subtype) {
+    private static String prefix(Subtype subtype) {
         return switch (subtype) {
-            case IBlocksPlugin.SUBTYPE_FILE -> "file";
-            case IBlocksPlugin.SUBTYPE_EDIT -> "edit";
-            case IBlocksPlugin.SUBTYPE_GENERATE -> "gen";
-            case IBlocksPlugin.SUBTYPE_MODIFY -> "mod";
-            case IBlocksPlugin.SUBTYPE_PAINT -> "paint";
-            case IBlocksPlugin.SUBTYPE_VIEW -> "view";
-            default -> throw new IllegalStateException("Unknown subtype " + subtype);
+            case FILE -> "file";
+            case EDIT -> "edit";
+            case GENERATE -> "gen";
+            case MODIFY -> "mod";
+            case PAINT -> "paint";
+            case VIEW -> "view";
         };
     }
 
@@ -76,12 +77,7 @@ public final class Tools {
 
     /** A returned grid from a File-menu tool is a new object, not an edit of the one it ran on. */
     static boolean makesNewObject(String name) {
-        for (int[] c : get(name).getClassifications()) {
-            if (c.length > 1 && c[1] == IBlocksPlugin.SUBTYPE_FILE) {
-                return true;
-            }
-        }
-        return false;
+        return Classification.has(get(name).getClassifications(), Subtype.FILE);
     }
 
     /** The tool's description and settings, for {@code help(smedit.ops.<tool>)}. */

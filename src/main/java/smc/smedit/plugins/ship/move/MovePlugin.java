@@ -17,6 +17,10 @@
  **/
 package smc.smedit.plugins.ship.move;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -38,9 +42,8 @@ public class MovePlugin implements IBlocksPlugin {
     public static final String NAME = "Move";
     public static final String DESC = "Move ship's core.";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_MODIFY},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.MODIFY, EntityType.SHIP);
     private static final Logger log = Logger.getLogger(MovePlugin.class.getName());
 
     public static SparseMatrix<Block> shift(SparseMatrix<Block> original, int dx, int dy, int dz, IPluginCallback cb) {
@@ -134,7 +137,7 @@ public class MovePlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

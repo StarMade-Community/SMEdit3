@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.logic;
 
+import smc.smedit.mods.EntityType;
 import java.io.File;
 
 import smc.smedit.data.Entity;
@@ -32,7 +33,7 @@ public class ShipSpec {
     public static final int ENTITY = 2;
     public static final int FILE = 3;
 
-    private int mClassification;
+    private EntityType mClassification = EntityType.SHIP;
     private EntityKind mKind;
     private int mType;
     private String mName;
@@ -76,11 +77,11 @@ public class ShipSpec {
         mFile = file;
     }
 
-    public int getClassification() {
+    public EntityType getClassification() {
         return mClassification;
     }
 
-    public void setClassification(int classification) {
+    public void setClassification(EntityType classification) {
         mClassification = classification;
         mKind = null;
     }

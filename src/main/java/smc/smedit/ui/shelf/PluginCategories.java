@@ -18,6 +18,10 @@ package smc.smedit.ui.shelf;
 
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IBlocksPlugin;
+import java.util.EnumSet;
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import smc.smedit.ui.logic.ShipSpec;
 
 import java.util.ArrayList;
@@ -73,8 +77,8 @@ public final class PluginCategories {
     public static Map<String, List<IBlocksPlugin>> byCategory() {
         List<IBlocksPlugin> plugins;
         try {
-            // subtype -1 = every subtype; type filtering keeps ship vs planet tools apart.
-            plugins = StarMadeLogic.getBlocksPlugins(currentType(), -1);
+            // null subtype = every subtype; type filtering keeps ship vs planet tools apart.
+            plugins = StarMadeLogic.getBlocksPlugins(currentType(), null);
         } catch (Throwable t) {
             log.log(Level.WARNING, "Could not list operations", t);
             plugins = Collections.emptyList();
@@ -95,11 +99,11 @@ public final class PluginCategories {
     }
 
     /**
-     * Classification of the current model, or {@code TYPE_ALL} if none is loaded.
+     * Classification of the current model, or {@code ALL} if none is loaded.
      */
-    private static int currentType() {
+    private static EntityType currentType() {
         ShipSpec spec = StarMadeLogic.getInstance().getCurrentModel();
-        return spec != null ? spec.getClassification() : IBlocksPlugin.TYPE_ALL;
+        return spec != null ? spec.getClassification() : EntityType.ALL;
     }
 
     /**
@@ -115,8 +119,8 @@ public final class PluginCategories {
         if (slash > 0) {
             return name.substring(0, slash).trim();
         }
-        Set<Integer> subtypes = subtypesOf(plugin);
-        if (subtypes.size() == 1 && subtypes.contains(IBlocksPlugin.SUBTYPE_VIEW)) {
+        Set<Subtype> subtypes = subtypesOf(plugin);
+        if (subtypes.size() == 1 && subtypes.contains(Subtype.VIEW)) {
             return "View";
         }
         String lower = name.toLowerCase();
@@ -129,16 +133,16 @@ public final class PluginCategories {
     }
 
     /**
-     * Distinct subtype ids declared by the plugin, resilient to bad plugins.
+     * Distinct subtypes declared by the plugin, resilient to bad plugins.
      */
-    private static Set<Integer> subtypesOf(IBlocksPlugin plugin) {
-        Set<Integer> subtypes = new LinkedHashSet<>();
+    private static Set<Subtype> subtypesOf(IBlocksPlugin plugin) {
+        Set<Subtype> subtypes = EnumSet.noneOf(Subtype.class);
         try {
-            int[][] classifications = plugin.getClassifications();
+            List<Classification> classifications = plugin.getClassifications();
             if (classifications != null) {
-                for (int[] classification : classifications) {
-                    if (classification != null && classification.length > 1) {
-                        subtypes.add(classification[1]);
+                for (Classification c : classifications) {
+                    if (c != null && c.subtype() != null) {
+                        subtypes.add(c.subtype());
                     }
                 }
             }
@@ -151,26 +155,26 @@ public final class PluginCategories {
     /**
      * Fallback category from a tool's subtype(s); universal tools go to General.
      */
-    private static String subtypeCategory(Set<Integer> subtypes) {
+    private static String subtypeCategory(Set<Subtype> subtypes) {
         if (subtypes.size() >= 4) {
             return "General";
         }
-        if (subtypes.contains(IBlocksPlugin.SUBTYPE_MODIFY)) {
+        if (subtypes.contains(Subtype.MODIFY)) {
             return "Modify";
         }
-        if (subtypes.contains(IBlocksPlugin.SUBTYPE_PAINT)) {
+        if (subtypes.contains(Subtype.PAINT)) {
             return "Paint";
         }
-        if (subtypes.contains(IBlocksPlugin.SUBTYPE_GENERATE)) {
+        if (subtypes.contains(Subtype.GENERATE)) {
             return "Generate";
         }
-        if (subtypes.contains(IBlocksPlugin.SUBTYPE_EDIT)) {
+        if (subtypes.contains(Subtype.EDIT)) {
             return "Edit";
         }
-        if (subtypes.contains(IBlocksPlugin.SUBTYPE_FILE)) {
+        if (subtypes.contains(Subtype.FILE)) {
             return "File";
         }
-        if (subtypes.contains(IBlocksPlugin.SUBTYPE_VIEW)) {
+        if (subtypes.contains(Subtype.VIEW)) {
             return "View";
         }
         return "General";

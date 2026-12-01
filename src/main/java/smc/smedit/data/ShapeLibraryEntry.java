@@ -1,8 +1,9 @@
 
 package smc.smedit.data;
 
+import java.util.EnumSet;
+import smc.smedit.mods.EntityType;
 import java.io.File;
-import java.util.HashSet;
 import java.util.Set;
 
 import smc.smedit.vecmath.Point3i;
@@ -21,10 +22,10 @@ public class ShapeLibraryEntry {
     private String mAuthor;
     private Point3i mLower;
     private Point3i mUpper;
-    private Set<Integer> mClassifications;
+    private Set<EntityType> mClassifications;
 
     public ShapeLibraryEntry() {
-        mClassifications = new HashSet<>();
+        mClassifications = EnumSet.noneOf(EntityType.class);
         mUNID = mNextUNID++;
     }
 
@@ -76,11 +77,11 @@ public class ShapeLibraryEntry {
         mUpper = upper;
     }
 
-    public Set<Integer> getClassifications() {
+    public Set<EntityType> getClassifications() {
         return mClassifications;
     }
 
-    public void setClassifications(Set<Integer> classifications) {
+    public void setClassifications(Set<EntityType> classifications) {
         mClassifications = classifications;
     }
 

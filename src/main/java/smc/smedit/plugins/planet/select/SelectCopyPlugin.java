@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.planet.select;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.ClipboardOwner;
@@ -40,13 +43,8 @@ public class SelectCopyPlugin implements IBlocksPlugin, ClipboardOwner {
     public static final String NAME = "Copy";
     public static final String DESC = "Copy selection to clipboard";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_EDIT, 13},
-                {TYPE_STATION, SUBTYPE_EDIT, 13},
-                {TYPE_SHOP, SUBTYPE_EDIT, 13},
-                {TYPE_FLOATINGROCK, SUBTYPE_EDIT, 13},
-                {TYPE_PLANET, SUBTYPE_EDIT, 13},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.EDIT);
 
     @Override
     public String getName() {
@@ -74,7 +72,7 @@ public class SelectCopyPlugin implements IBlocksPlugin, ClipboardOwner {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

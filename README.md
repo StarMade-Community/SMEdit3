@@ -61,11 +61,11 @@ git tag v3.0.1 && git push origin v3.0.1
 - ✅ Blueprint type detection — ships, stations, shops, asteroids and planets keep their type and classification (e.g. Mining, Shipyard) through open and save
 - ✅ Mod blocks — `modmappings.smbmm` travels with the blueprint on save, and mod block names show in the block info panel
 - ✅ Axis-aligned 2D views (front/back/top/bottom/sides) under View → 2D View
+- ✅ Typed plugin classifications — `EntityType` / `Subtype` enums and a `Classification` record replace the `int[][]` arrays
 - ✅ Startup loads the StarMade install off the Swing EDT
 - ✅ Logging — `System.out`/`printStackTrace` calls routed through `java.util.logging` (outside the vendored vecmath)
 
 ### In Progress / Planned
-- 🟡 Code modernization — typed enums instead of `int[][]` plugin classifications
 - 🟡 Editable rail docking (rails are preserved, but not modeled or editable)
 - 🟡 View/edit/export cross-sections
 - 🟡 Modernize UI assets

@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.ship.hull;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -52,10 +55,8 @@ public class HullPlugin implements IBlocksPlugin {
     public static final String NAME = "Hull";
     public static final String DESC = "Generate Basic Hull";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_GENERATE},
-                {TYPE_STATION, SUBTYPE_GENERATE},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.GENERATE, EntityType.SHIP, EntityType.STATION);
 
     private static final Random mRND = new Random();
 
@@ -85,7 +86,7 @@ public class HullPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

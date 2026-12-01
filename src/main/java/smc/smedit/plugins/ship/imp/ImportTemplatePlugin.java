@@ -1,5 +1,8 @@
 package smc.smedit.plugins.ship.imp;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.io.File;
 import java.io.IOException;
 
@@ -22,12 +25,8 @@ public class ImportTemplatePlugin implements IBlocksPlugin {
     public static final String NAME = "Paste template";
     public static final String DESC = "Paste a StarMade template (.smtpl) at the selection";
     public static final String AUTH = "SMEdit3";
-    public static final int[][] CLASSIFICATIONS = {
-        {TYPE_SHIP, SUBTYPE_EDIT, 15},
-        {TYPE_STATION, SUBTYPE_EDIT, 15},
-        {TYPE_SHOP, SUBTYPE_EDIT, 15},
-        {TYPE_FLOATINGROCK, SUBTYPE_EDIT, 15},
-        {TYPE_PLANET, SUBTYPE_EDIT, 15},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.EDIT);
 
     @Override
     public String getName() {
@@ -54,7 +53,7 @@ public class ImportTemplatePlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

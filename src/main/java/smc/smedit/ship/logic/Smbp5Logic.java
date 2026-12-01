@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import smc.smedit.data.SparseMatrix;
-import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.mods.EntityType;
 import smc.smedit.ship.data.Block;
 import smc.smedit.vecmath.Point3i;
 
@@ -77,13 +77,13 @@ public final class Smbp5Logic {
 
         public static final EntityKind SHIP = new EntityKind(ENTITY_TYPE_SHIP, 0);
 
-        /** The default kind for an SMEdit plugin type ({@code IBlocksPlugin.TYPE_*}). */
-        public static EntityKind forPluginType(int pluginType) {
+        /** The default kind for an SMEdit plugin entity type. */
+        public static EntityKind forPluginType(EntityType pluginType) {
             return ofType(switch (pluginType) {
-                case IBlocksPlugin.TYPE_STATION -> ENTITY_TYPE_STATION;
-                case IBlocksPlugin.TYPE_SHOP -> ENTITY_TYPE_SHOP;
-                case IBlocksPlugin.TYPE_FLOATINGROCK -> ENTITY_TYPE_ASTEROID;
-                case IBlocksPlugin.TYPE_PLANET -> ENTITY_TYPE_PLANET;
+                case STATION -> ENTITY_TYPE_STATION;
+                case SHOP -> ENTITY_TYPE_SHOP;
+                case FLOATINGROCK -> ENTITY_TYPE_ASTEROID;
+                case PLANET -> ENTITY_TYPE_PLANET;
                 default -> ENTITY_TYPE_SHIP;
             });
         }
@@ -104,14 +104,14 @@ public final class Smbp5Logic {
             });
         }
 
-        /** The SMEdit plugin type ({@code IBlocksPlugin.TYPE_*}) that edits this kind. */
-        public int pluginType() {
+        /** The SMEdit plugin entity type that edits this kind. */
+        public EntityType pluginType() {
             return switch (entityType) {
-                case ENTITY_TYPE_STATION -> IBlocksPlugin.TYPE_STATION;
-                case ENTITY_TYPE_SHOP -> IBlocksPlugin.TYPE_SHOP;
-                case ENTITY_TYPE_ASTEROID, ENTITY_TYPE_MANAGED_ASTEROID -> IBlocksPlugin.TYPE_FLOATINGROCK;
-                case ENTITY_TYPE_PLANET -> IBlocksPlugin.TYPE_PLANET;
-                default -> IBlocksPlugin.TYPE_SHIP;
+                case ENTITY_TYPE_STATION -> EntityType.STATION;
+                case ENTITY_TYPE_SHOP -> EntityType.SHOP;
+                case ENTITY_TYPE_ASTEROID, ENTITY_TYPE_MANAGED_ASTEROID -> EntityType.FLOATINGROCK;
+                case ENTITY_TYPE_PLANET -> EntityType.PLANET;
+                default -> EntityType.SHIP;
             };
         }
     }

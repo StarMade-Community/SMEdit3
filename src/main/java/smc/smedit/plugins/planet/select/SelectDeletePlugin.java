@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.planet.select;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.GridLogic;
@@ -33,13 +36,8 @@ public class SelectDeletePlugin implements IBlocksPlugin {
     public static final String NAME = "Delete";
     public static final String DESC = "Delete selection";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_EDIT, 22},
-                {TYPE_STATION, SUBTYPE_EDIT, 22},
-                {TYPE_SHOP, SUBTYPE_EDIT, 22},
-                {TYPE_FLOATINGROCK, SUBTYPE_EDIT, 22},
-                {TYPE_PLANET, SUBTYPE_EDIT, 22},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.EDIT);
 
     @Override
     public String getName() {
@@ -67,7 +65,7 @@ public class SelectDeletePlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

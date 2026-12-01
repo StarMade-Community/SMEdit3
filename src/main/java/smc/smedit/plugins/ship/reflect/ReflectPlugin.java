@@ -17,6 +17,10 @@
  **/
 package smc.smedit.plugins.ship.reflect;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.util.Iterator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -40,9 +44,8 @@ public class ReflectPlugin implements IBlocksPlugin {
     public static final String NAME = "Reflect";
     public static final String DESC = "Reflect ship around the core.";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_MODIFY},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.MODIFY, EntityType.SHIP);
     private static final Logger log = Logger.getLogger(ReflectPlugin.class.getName());
 
     @Override
@@ -71,7 +74,7 @@ public class ReflectPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

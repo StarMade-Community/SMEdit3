@@ -17,6 +17,10 @@
  */
 package smc.smedit.plugins.ship.text;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.EntityType;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.awt.Graphics;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -47,11 +51,8 @@ public class ImagePlugin implements IBlocksPlugin {
     public static final String NAME = "Image";
     public static final String DESC = "Paint image on the hull.";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_PAINT},
-                {TYPE_STATION, SUBTYPE_PAINT},
-                {TYPE_SHOP, SUBTYPE_PAINT},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.of(Subtype.PAINT, EntityType.SHIP, EntityType.STATION, EntityType.SHOP);
     private static final Logger log = Logger.getLogger(ImagePlugin.class.getName());
 
     private Point3i mStartingPoint;
@@ -88,7 +89,7 @@ public class ImagePlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 

@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.act.file;
 
+import smc.smedit.mods.EntityType;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.awt.event.ActionEvent;
@@ -36,7 +37,6 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.logic.utils.DebugLogic;
 import smc.smedit.mods.IRunnableWithProgress;
-import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Data;
@@ -151,7 +151,7 @@ public class OpenFileAction extends GenericAction {
             ShipSpec spec = new ShipSpec();
             spec.setName(name);
             spec.setType(ShipSpec.FILE);
-            spec.setClassification(IBlocksPlugin.TYPE_SHIP);
+            spec.setClassification(EntityType.SHIP);
             if (header != null) {
                 // Legacy HeaderLogic: unknown1 = header version, unknown2 = entity type.
                 spec.setKind(Smbp5Logic.EntityKind.ofType(header.getUnknown2()));

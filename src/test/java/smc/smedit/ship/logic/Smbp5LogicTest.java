@@ -58,9 +58,9 @@ class Smbp5LogicTest {
             Smbp5Logic.writeHeader(grid, shipyard, out);
         }
         assertEquals(shipyard, Smbp5Logic.readKind(header));
-        assertEquals(smc.smedit.mods.IBlocksPlugin.TYPE_STATION, shipyard.pluginType());
+        assertEquals(smc.smedit.mods.EntityType.STATION, shipyard.pluginType());
         assertEquals(new Smbp5Logic.EntityKind(2, 9),
-                Smbp5Logic.EntityKind.forPluginType(smc.smedit.mods.IBlocksPlugin.TYPE_STATION));
+                Smbp5Logic.EntityKind.forPluginType(smc.smedit.mods.EntityType.STATION));
         assertEquals(null, Smbp5Logic.EntityKind.ofType(42));
         assertEquals(null, Smbp5Logic.readKind(new java.io.File(dir, "missing.smbph")));
     }

@@ -32,7 +32,7 @@ import smc.smedit.logic.utils.FileUtils;
 import smc.smedit.logic.utils.StringUtils;
 import smc.smedit.logic.utils.XMLEditUtils;
 import smc.smedit.logic.utils.XMLUtils;
-import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.mods.EntityType;
 import smc.smedit.ship.data.Block;
 import smc.smedit.util.Paths;
 import smc.smedit.vecmath.Point3i;
@@ -108,24 +108,14 @@ public class ShapeLibraryLogic {
         String classes = getAttribute(xml, "classifications");
         if (!StringUtils.isTrivial(classes)) {
             classes = classes.toLowerCase();
-            if (classes.contains("ship")) {
-                entry.getClassifications().add(IBlocksPlugin.TYPE_SHIP);
-            }
-            if (classes.contains("shop")) {
-                entry.getClassifications().add(IBlocksPlugin.TYPE_SHOP);
-            }
-            if (classes.contains("station")) {
-                entry.getClassifications().add(IBlocksPlugin.TYPE_STATION);
-            }
-            if (classes.contains("planet")) {
-                entry.getClassifications().add(IBlocksPlugin.TYPE_PLANET);
-            }
-            if (classes.contains("floatingrock")) {
-                entry.getClassifications().add(IBlocksPlugin.TYPE_FLOATINGROCK);
+            for (EntityType t : EntityType.values()) {
+                if (t != EntityType.ALL && classes.contains(t.name().toLowerCase())) {
+                    entry.getClassifications().add(t);
+                }
             }
         }
         if (entry.getClassifications().isEmpty()) {
-            entry.getClassifications().add(IBlocksPlugin.TYPE_ALL);
+            entry.getClassifications().add(EntityType.ALL);
         }
         entry.setLastRead(entry.getShape().lastModified());
     }
@@ -169,7 +159,7 @@ public class ShapeLibraryLogic {
         return null;
     }
 
-    public static List<ShapeLibraryEntry> getEntries(int type) {
+    public static List<ShapeLibraryEntry> getEntries(EntityType type) {
         update();
         List<ShapeLibraryEntry> entries = new ArrayList<>();
         for (ShapeLibraryEntry entry : mEntries) {
@@ -189,7 +179,7 @@ public class ShapeLibraryLogic {
         return null;
     }
 
-    public static void addEntry(SparseMatrix<Block> grid, String name, String author, int type) {
+    public static void addEntry(SparseMatrix<Block> grid, String name, String author, EntityType type) {
         Document doc = GridLogic.toDocument(grid);
         Node root = doc.getFirstChild();
         if (!StringUtils.isTrivial(name)) {
@@ -198,29 +188,8 @@ public class ShapeLibraryLogic {
         if (!StringUtils.isTrivial(author)) {
             XMLEditUtils.addAttribute(root, "author", author);
         }
-        switch (type) {
-            case IBlocksPlugin.TYPE_ALL:
-                XMLEditUtils.addAttribute(root, "classifications", "all");
-                break;
-            case IBlocksPlugin.TYPE_FLOATINGROCK:
-                XMLEditUtils.addAttribute(root, "classifications", "floatingrock");
-                break;
-            case IBlocksPlugin.TYPE_SHIP:
-                XMLEditUtils.addAttribute(root, "classifications", "ship");
-                break;
-            case IBlocksPlugin.TYPE_SHOP:
-                XMLEditUtils.addAttribute(root, "classifications", "shop");
-                break;
-            case IBlocksPlugin.TYPE_STATION:
-                XMLEditUtils.addAttribute(root, "classifications", "station");
-                break;
-            case IBlocksPlugin.TYPE_PLANET:
-                XMLEditUtils.addAttribute(root, "classifications", "planet");
-                break;
-            default:
-                XMLEditUtils.addAttribute(root, "classifications", "all");
-                break;
-        }
+        XMLEditUtils.addAttribute(root, "classifications",
+                (type == null ? EntityType.ALL : type).name().toLowerCase());
         File plugins = new File(Paths.getPluginsDirectory());
         File shapeLibDir = new File(plugins, "shapeLibrary");
         if (!shapeLibDir.exists()) {
@@ -231,22 +200,14 @@ public class ShapeLibraryLogic {
         mLastRead = 0;
     }
 
-    private static boolean isType(ShapeLibraryEntry entry, int type) {
-        if (type == IBlocksPlugin.TYPE_ALL) {
-            return true;
-        }
-        if (entry.getClassifications().isEmpty()) {
-            return true;
-        }
-        if (entry.getClassifications().contains(IBlocksPlugin.TYPE_ALL)) {
-            return true;
-        }
-        return entry.getClassifications().contains(type);
+    private static boolean isType(ShapeLibraryEntry entry, EntityType type) {
+        return entry.getClassifications().isEmpty()
+                || entry.getClassifications().stream().anyMatch(c -> c.matches(type));
     }
 
     public static Map<String, Object> getEntryMap() {
         Map<String, Object> shapeMap = new HashMap<>();
-        int type = StarMadeLogic.getInstance().getCurrentModel().getType();
+        EntityType type = StarMadeLogic.getInstance().getCurrentModel().getClassification();
         for (ShapeLibraryEntry entry : ShapeLibraryLogic.getEntries(type)) {
             shapeMap.put(entry.getName(), entry.getUNID());
         }

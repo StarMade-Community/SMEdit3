@@ -17,6 +17,9 @@
  **/
 package smc.smedit.plugins.ship.imp;
 
+import smc.smedit.mods.Subtype;
+import smc.smedit.mods.Classification;
+import java.util.List;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -53,13 +56,8 @@ public class ImportSchematicPlugin implements IBlocksPlugin {
     public static final String NAME = "Import/Schematic";
     public static final String DESC = "Import Schematic file";
     public static final String AUTH = "Jo Jaquinta";
-    public static final int[][] CLASSIFICATIONS
-            = {
-                {TYPE_SHIP, SUBTYPE_FILE, 25},
-                {TYPE_STATION, SUBTYPE_FILE, 25},
-                {TYPE_SHOP, SUBTYPE_FILE, 25},
-                {TYPE_PLANET, SUBTYPE_FILE, 25},
-                {TYPE_FLOATINGROCK, SUBTYPE_FILE, 25},};
+    public static final List<Classification> CLASSIFICATIONS
+            = Classification.everywhere(Subtype.FILE);
     private static final Map<Integer, MCMap> BLOCK_MAP = new HashMap<>();
     private static long mLastRead = 0;
     private static final Logger log = Logger.getLogger(ImportSchematicPlugin.class.getName());
@@ -90,7 +88,7 @@ public class ImportSchematicPlugin implements IBlocksPlugin {
     }
 
     @Override
-    public int[][] getClassifications() {
+    public List<Classification> getClassifications() {
         return CLASSIFICATIONS;
     }
 
