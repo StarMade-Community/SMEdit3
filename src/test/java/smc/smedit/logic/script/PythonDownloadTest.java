@@ -1,4 +1,4 @@
-package smc.smedit.logic.macro;
+package smc.smedit.logic.script;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;

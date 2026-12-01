@@ -34,12 +34,12 @@ import java.util.logging.Logger;
 /**
  * Sorts the editor's block plugins ("operations") into named categories and
  * exposes them for the UI. Each operation is a one-shot command (Select All,
- * Fill, Import, Export, a macro …); this class decides which bucket it belongs
+ * Fill, Import, Export …); this class decides which bucket it belongs
  * in so the context bar can surface the operations for the active tool and the
  * <em>Operations</em> menu can list the rest.
  *
  * <p>Categorisation is data-driven (see {@link #categoryOf}): a {@code Group/Name}
- * prefix in the tool name wins (Import, Export, Shape, Macro), view-only tools go
+ * prefix in the tool name wins (Import, Export, Shape), view-only tools go
  * to <em>View</em>, then a small keyword map yields the finer buckets (Select,
  * Clipboard, Transform, Build, Surface, Paint, Info), and finally the plugin's
  * subtype is the fallback. New or external plugins are placed automatically.
@@ -58,7 +58,7 @@ public final class PluginCategories {
      * Preferred left-to-right / top-to-bottom category order; unlisted categories
      * are appended, sorted.
      */
-    private static final List<String> CATEGORY_ORDER = Arrays.asList("Select", "Clipboard", "Transform", "Build", "Surface", "Paint", "Shape", "Generate", "Import", "Export", "Macro", "Info", "Edit", "Modify", "View", "File", "General");
+    private static final List<String> CATEGORY_ORDER = Arrays.asList("Select", "Clipboard", "Transform", "Build", "Surface", "Paint", "Shape", "Generate", "Import", "Export", "Info", "Edit", "Modify", "View", "File", "General");
 
     /**
      * Keyword (lower-case, substring) → category, tested in order.

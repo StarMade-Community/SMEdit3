@@ -22,7 +22,8 @@ nav:
   - Tutorials:
       - Overview: tutorials/index.md
       - Opening a blueprint: tutorials/opening-a-blueprint.md
-  - Macros: macros.md
+      - Your first Python script: tutorials/first-script.md
+  - Python scripting: scripting.md
   - Reference:
       - Architecture: ARCHITECTURE.md
       - StarMade compatibility: STARMADE_COMPATIBILITY.md

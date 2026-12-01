@@ -1,4 +1,4 @@
-package smc.smedit.logic.macro;
+package smc.smedit.logic.script;
 
 import java.io.BufferedReader;
 import java.io.File;

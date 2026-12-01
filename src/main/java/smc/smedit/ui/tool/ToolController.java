@@ -441,7 +441,7 @@ public final class ToolController {
     }
 
     /** Notifies listeners that the grid changed, so status readouts can refresh. */
-    private void fireEdited() {
+    public void fireEdited() {
         for (Listener l : new ArrayList<>(listeners)) {
             l.modelEdited();
         }

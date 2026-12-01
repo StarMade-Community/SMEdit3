@@ -24,8 +24,6 @@ import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.InvocationTargetException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Properties;
 
 import javax.swing.JFrame;
@@ -82,7 +80,6 @@ public class BlocksPluginAction extends GenericAction {
                         SparseMatrix<Block> original = StarMadeLogic.getModel();
                         mPanel.getUndoer().checkpoint(original);
                         StarMade sm = StarMadeLogic.getInstance();
-                        pluginInvoked(mPlugin, original, params, sm, cb);
                         SparseMatrix<Block> modified = mPlugin.modify(original, params, sm, cb);
                         if (!cb.isPleaseCancel()) {
                             if (modified != null) {
@@ -254,21 +251,5 @@ public class BlocksPluginAction extends GenericAction {
             }
         }
         return null;
-    }
-
-    private static final List<IPluginInvocationListener> mListeners = new ArrayList<>();
-
-    public static void addPluginInvocationListener(IPluginInvocationListener listener) {
-        mListeners.add(listener);
-    }
-
-    public static void removePluginInvocationListener(IPluginInvocationListener listener) {
-        mListeners.remove(listener);
-    }
-
-    private void pluginInvoked(IBlocksPlugin plugin, SparseMatrix<Block> original, Object params, StarMade sm, IPluginCallback cb) {
-        for (IPluginInvocationListener listener : mListeners.toArray(new IPluginInvocationListener[0])) {
-            listener.pluginInvoked(plugin, original, params, sm, cb);
-        }
     }
 }

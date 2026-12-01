@@ -34,8 +34,9 @@ transforms (smooth, hull, fill, import/export, etc.).
 | `smc.smedit.logic` | 11+ | App logic: `StarMadeLogic` (app-state singleton), `BlueprintLogic`, `IOLogic`, `RenderLogic`, `RenderPolyLogic` |
 | `smc.smedit.ui` + `smc.smedit.ui.act` | ~90 | Swing UI: `RenderFrame` (main window), render panels, ~50 `AbstractAction`s, JavaBeans property-editor framework for plugin dialogs |
 | `smc.smedit.ui.lwjgl` | 5 | Hardware render panel bridging to `smc.smedit.util.jgl` |
-| `smc.smedit.plugins` | 121 | 45 `IBlocksPlugin` transforms (import/export/edit/select/paint/terrain), registered by `BuiltinPlugins` |
-| `smc.smedit.factories` | 18 | 4 data-driven plugin factories (definition XMLs packaged as resources) |
+| `smc.smedit.plugins` | 121 | 42 `IBlocksPlugin` transforms (import/export/edit/select/paint/terrain), registered by `BuiltinPlugins` |
+| `smc.smedit.factories` | 18 | 3 data-driven plugin factories (definition XMLs packaged as resources) |
+| `smc.smedit.logic.script` | 5 | Python scripting on GraalPy: runtime download, console/script engine, the `smedit` API bridge (§4a) |
 | `smc.smedit.mods` | 5 | Plugin interfaces (`IBlocksPlugin`, `IStarMadePluginFactory`, …) |
 | `smc.smedit.util.jgl` | 34 | Bespoke OpenGL-agnostic scene-graph library |
 | `smc.smedit.util.lwjgl` | 10 | Viewport host, render thread and the Vulkan/OpenGL `RenderDevice`s — the main code touching `org.lwjgl.*` |
@@ -206,7 +207,7 @@ Maintaining two renderers roughly doubles the rendering surface area
   `IStarMadePluginFactory` (`getPlugins()`).
 - **✅ In-tree plugins are now registered (Phase 2).** A new
   [`smc.smedit.plugins.BuiltinPlugins`](../src/main/java/smc/smedit/plugins/BuiltinPlugins.java)`.register()`
-  instantiates all **45 built-in `IBlocksPlugin`s + 4 factories** directly from
+  instantiates all **42 built-in `IBlocksPlugin`s + 3 factories** directly from
   the application classpath (via method-reference `Supplier`s, so the compiler
   verifies each has a no-arg constructor), each isolated in `try/catch` so one
   bad plugin can't stop the rest. It is called from `StarMadeLogic.setBaseDir`
@@ -227,8 +228,7 @@ Maintaining two renderers roughly doubles the rendering surface area
   manifest attributes rather than `ServiceLoader`/annotations. Fine for a release;
   a nice later cleanup.
 
-**Plugin inventory** (45 `IBlocksPlugin` + 4 factories): macro record/run;
-selection ops (all/none/copy/cut/paste/delete); ship edit (harden/smooth/soften);
+**Plugin inventory** (42 `IBlocksPlugin` + 3 factories): selection ops (all/none/copy/cut/paste/delete); ship edit (harden/smooth/soften);
 fill/deck; hull; move/rotate/scale/reflect; paint (stripes/ombre/text/image);
 terrain generators (dome/causeway/volcano); a unified **Import/3D Model** importer
 (auto-detects OBJ, VRML, DAE, Binvox and voxelizes meshes in-house via
@@ -236,6 +236,65 @@ terrain generators (dome/causeway/volcano); a unified **Import/3D Model** import
 Minecraft `.schematic` import; **exporters** OBJ, DAE, Images. Each plugin ships
 as a triad: `XxxPlugin` + `XxxParameters` + `XxxParametersBeanInfo` (the last
 drives an auto-generated Swing dialog).
+
+---
+
+## 4a. Python scripting
+
+Python 3 scripting (user guide: [scripting.md](scripting.md)) replaced the old
+macro recorder. Users get a Blender-style console panel and an `smedit` module;
+scripts drive the same `IBlocksPlugin`s the menus do.
+
+```
+PythonConsolePanel (Swing, ui/)          ScriptingTest (tests)
+        │  push(line) / runFile / complete / interrupt
+        ▼
+ScriptEngine ── one GraalPy Context per session (console vars persist)
+        │  BOOT: redirect stdout/stderr, load smedit.py as module `smedit`,
+        │        code.InteractiveConsole + rlcompleter for the REPL
+        ▼
+smedit.py (resource) ── Python-side API: Grid, Object, context, data, ops, blocks
+        │  calls _host.<method>()
+        ▼
+ScriptHost ── public Java bridge: grid/scene/selection access, undo, refresh
+        │
+        ├─ StarMadeLogic / SceneModel / SelectionModel   (app state)
+        └─ Tools ── menu tools by script name → IBlocksPlugin.modify
+```
+
+| Class | Role |
+|---|---|
+| `PythonRuntime` | GraalPy is ~160 MB, so it isn't bundled. Downloads the jars pinned in `graalpy.lock` from Maven Central (SHA-256 checked) into `<home>/python/<version>/` and loads them in an isolated `URLClassLoader`. SMEdit has no compile-time GraalPy dependency. |
+| `ScriptEngine` | Owns the Python session. Drives the polyglot API by reflection (it lives in the isolated loader). One shared `Engine`; one `Context` built with `allowAllAccess(true)` — scripts are trusted, like Blender's. `interrupt()` is the only thread-safe call. |
+| `ScriptHost` | Everything `smedit.py` can call. Each console command / script is one undo step: the first edit to the active grid checkpoints the `UndoBuffer`; at the end the viewport refreshes and `ToolController.fireEdited()` updates the status bar. Scene and selection changes run on the EDT because their listeners update Swing. |
+| `Tools` | Maps `IBlocksPlugin`s to script names: menu prefix (`edit`, `file`, `gen`, `mod`, `paint`, `view`) + snake_case name, e.g. `mod_move`. Fills the parameter bean from positional settings (dialog order, `DescribedBeanInfo`) or keyword settings (bean property names); strings go through the dialog's own property editors. A tool's reported error (via its callback) is thrown, so Python sees it. |
+| `smedit.py` | The Python API, kept thin: wrappers that make Java objects feel like Python (`grid[x, y, z]`, properties, `help()` text from `Tools.describe`). |
+| `PythonConsolePanel` | The dock panel (`"python"`, tabbed with Console). Runs Python on a single daemon thread so long scripts don't freeze the UI; shows the download button until `PythonRuntime.isInstalled()`. |
+
+**Extending the API.** Add a public method to `ScriptHost`, then wrap it in
+`smedit.py` so it reads like Python (a property, a method on `Grid`/`Object`).
+Only *public* methods on *public* classes are callable from Python. Pass
+simple types across the boundary — Python lists arrive as `java.util.List`,
+ints as `Number`; return Java collections or arrays and convert in `smedit.py`.
+Anything that fires Swing listeners must go through `ScriptHost.onEdt`. Add a
+console-level test to `ScriptingTest`.
+
+**Threading.** Python runs on the panel's `python` thread and edits grids in
+place, the same way plugins already edit them from `RunnableLogic`'s worker
+thread; the renderer may briefly see a half-edited grid until the end-of-command
+refresh.
+
+**Tests.** `ScriptingTest` runs real Python. Gradle resolves the `graalpy`
+configuration and passes the jar paths as `-Dsmedit.graalpy.classpath`, which
+`PythonRuntime` uses instead of the download (only the `test` task does this, so
+`jar`/`run`/release builds never fetch GraalPy). The same property works for a
+manual run without downloading:
+`./gradlew run -Dsmedit.graalpy.classpath=<jars>`.
+
+**Upgrading GraalPy.** Change `graalpyVersion` in `build.gradle`, run
+`./gradlew generateGraalPyLock`, and commit the regenerated `graalpy.lock`.
+It installs into a new versioned folder, so after updating SMEdit users see the
+Python panel's download button again.
 
 ---
 
@@ -403,4 +462,4 @@ working build.
   startup I/O errors now logged (no longer swallowed); redundant `printStackTrace`
   removed. Remaining: the bulk `System.out/err`→logger sweep and the non-critical
   empty catches. Further README items (improved camera/2D modes, cross-sections,
-  workspace layouts, scripting) are post-release.
+  workspace layouts) are post-release. Python scripting shipped (§4a).

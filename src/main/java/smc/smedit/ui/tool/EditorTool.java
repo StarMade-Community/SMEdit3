@@ -26,7 +26,7 @@ import org.kordamp.ikonli.feather.Feather;
  * left-click in the viewport is routed to whichever tool that is.
  *
  * <p>This is deliberately separate from one-shot <em>operations</em> (import,
- * generate, export, macros), which stay in the plugin shelf / menus / command
+ * generate, export), which stay in the plugin shelf / menus / command
  * palette. A tool is a persistent mode you paint with; an operation is a command
  * you run once.
  *
@@ -103,7 +103,7 @@ public enum EditorTool {
     /**
      * The operation categories (see {@code PluginCategories}) whose one-shot
      * plugins are surfaced in this tool's context bar. Categories with no tool
-     * home (Import, Export, Macro, …) are reached from the Operations menu / the
+     * home (Import, Export, …) are reached from the Operations menu / the
      * context bar's overflow instead. Empty for tools that carry no operations.
      */
     public String[] operationCategories() {

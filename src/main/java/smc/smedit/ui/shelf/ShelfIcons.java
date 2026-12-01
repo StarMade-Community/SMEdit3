@@ -83,7 +83,6 @@ public final class ShelfIcons {
         {"shape", Feather.HEXAGON},
         {"record", Feather.DISC},
         {"run", Feather.PLAY},
-        {"macro", Feather.TERMINAL},
         {"report", Feather.INFO},
         {"propert", Feather.SLIDERS},
         {"filter", Feather.FILTER},
@@ -103,7 +102,6 @@ public final class ShelfIcons {
         CATEGORY_GLYPHS.put("Generate", Feather.BOX);
         CATEGORY_GLYPHS.put("Import", Feather.DOWNLOAD);
         CATEGORY_GLYPHS.put("Export", Feather.UPLOAD);
-        CATEGORY_GLYPHS.put("Macro", Feather.TERMINAL);
         CATEGORY_GLYPHS.put("Info", Feather.INFO);
         CATEGORY_GLYPHS.put("Edit", Feather.EDIT_2);
         CATEGORY_GLYPHS.put("Modify", Feather.TOOL);

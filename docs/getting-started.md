@@ -47,3 +47,4 @@ To build a runnable jar instead:
 ## Next steps
 
 - [Opening a blueprint](tutorials/opening-a-blueprint.md)
+- [Your first Python script](tutorials/first-script.md)

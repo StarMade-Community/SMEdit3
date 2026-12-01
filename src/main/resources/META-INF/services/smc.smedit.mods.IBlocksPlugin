@@ -1,8 +1,5 @@
 # java.util.ServiceLoader providers: built-in block plugins (edit/import/export/generate/select tools).
 # Discovered by smc.smedit.plugins.BuiltinPlugins. Add a class here to register a new one.
-smc.smedit.plugins.all.macro.MacroDeletePlugin
-smc.smedit.plugins.all.macro.MacroRecordPlugin
-smc.smedit.plugins.all.macro.MacroRunPlugin
 smc.smedit.plugins.all.props.PropsPlugin
 smc.smedit.plugins.planet.gen.DomePlugin
 smc.smedit.plugins.planet.gen.GiantsCausewayPlugin

@@ -232,6 +232,7 @@ public class RenderFrame extends JFrame {
     private DockPanel mBlockInfoDock;
     private DockPanel mLayersDock;
     private DockPanel mSceneDock;
+    private DockPanel mPythonDock;
     private JMenu mWindowMenu;
     /** Menu bar home for one-shot operations (plugins) with no left-rail tool. */
     private JMenu mOperationsMenu;
@@ -380,6 +381,7 @@ public class RenderFrame extends JFrame {
         mBlockInfoDock = new DockPanel("blockinfo", "Inspector", new BlockInfoPanel(), true, true, true);
         mLayersDock = new DockPanel("layers", "Layers", new LayersPanel(getClient()), true, true, true);
         mSceneDock = new DockPanel("scene", "Scene", new ScenePanel(this), true, true, true);
+        mPythonDock = new DockPanel("python", "Python", new PythonConsolePanel(getClient()), true, true, true);
 
         // Default layout: the viewport owns the whole middle band, a full-width
         // console spans the bottom (docked to the window root), the Brush, Inspector
@@ -392,6 +394,8 @@ public class RenderFrame extends JFrame {
         // live in the active tool's context bar and the Operations menu, not a shelf.
         Docking.dock(mViewportDock, this);
         Docking.dock(mConsoleDock, this, DockingRegion.SOUTH, 0.22);
+        Docking.dock(mPythonDock, mConsoleDock, DockingRegion.CENTER);
+        Docking.bringToFront(mConsoleDock);
         Docking.dock(mBrushDock, mViewportDock, DockingRegion.WEST, 0.20);
         Docking.dock(mBlockInfoDock, mBrushDock, DockingRegion.CENTER);
         Docking.dock(mLayersDock, mBrushDock, DockingRegion.CENTER);
@@ -457,6 +461,18 @@ public class RenderFrame extends JFrame {
                 }
                 StarMadeLogic.setProperty("scene.introduced", true);
             }
+            // Same for the Python console — it tabs in with the log Console.
+            if (!StarMadeLogic.isProperty("python.introduced")) {
+                if (!Docking.isDocked(mPythonDock)) {
+                    if (Docking.isDocked(mConsoleDock)) {
+                        Docking.dock(mPythonDock, mConsoleDock, DockingRegion.CENTER);
+                        Docking.bringToFront(mConsoleDock);
+                    } else {
+                        Docking.dock(mPythonDock, this, DockingRegion.SOUTH, 0.25);
+                    }
+                }
+                StarMadeLogic.setProperty("python.introduced", true);
+            }
         } catch (Exception e) {
             log.log(Level.WARNING, "Could not restore docking layout; using default.", e);
         }
@@ -500,11 +516,13 @@ public class RenderFrame extends JFrame {
         JCheckBoxMenuItem blockInfoToggle = panelToggle(mBlockInfoDock, DockingRegion.WEST, 0.20);
         JCheckBoxMenuItem layersToggle = panelToggle(mLayersDock, DockingRegion.WEST, 0.20);
         JCheckBoxMenuItem sceneToggle = panelToggle(mSceneDock, DockingRegion.EAST, 0.20);
+        JCheckBoxMenuItem pythonToggle = panelToggle(mPythonDock, DockingRegion.SOUTH, 0.25);
         mWindowMenu.add(brushToggle);
         mWindowMenu.add(consoleToggle);
         mWindowMenu.add(blockInfoToggle);
         mWindowMenu.add(layersToggle);
         mWindowMenu.add(sceneToggle);
+        mWindowMenu.add(pythonToggle);
         mWindowMenu.addSeparator();
         JMenuItem reset = new JMenuItem("Reset Layout");
         reset.addActionListener(e -> resetLayout());
@@ -521,6 +539,7 @@ public class RenderFrame extends JFrame {
                 blockInfoToggle.setSelected(Docking.isDocked(mBlockInfoDock));
                 layersToggle.setSelected(Docking.isDocked(mLayersDock));
                 sceneToggle.setSelected(Docking.isDocked(mSceneDock));
+                pythonToggle.setSelected(Docking.isDocked(mPythonDock));
             }
             @Override public void menuDeselected(javax.swing.event.MenuEvent e) { }
             @Override public void menuCanceled(javax.swing.event.MenuEvent e) { }
@@ -966,7 +985,7 @@ public class RenderFrame extends JFrame {
         menuView.add(orthoItem);
         // Operations menu — every one-shot plugin, grouped by category into
         // submenus. This is the durable home for operations without a left-rail
-        // tool (Import, Export, Macro, …); tool-matched ones also appear here as
+        // tool (Import, Export, …); tool-matched ones also appear here as
         // well as in the active tool's context bar. Rebuilt when the model changes.
         mOperationsMenu = new JMenu("Operations");
         mOperationsMenu.setMnemonic(KeyEvent.VK_O);

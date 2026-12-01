@@ -52,7 +52,8 @@
 - **LWJGL**: StarMade is now LWJGL 3 and no longer ships LWJGL 2 natives; see
   ARCHITECTURE.md.
 
-The sections below are the original 2026-07 analysis.
+The sections below are the original 2026-07 analysis (kept as history); the
+§7 checklist is kept current.
 
 ## TL;DR
 
@@ -252,33 +253,40 @@ Prioritized. Each is scoped to specific SMEdit files.
       the v6 container (index table, 49152-byte sectors, per-segment deflate,
       region grouping by StarMade's slot/region math). `saveBlueprint` now writes
       `.smd3` DATA. Verified by in-memory and multi-region write→read round-trip
-      tests. **Caveat:** header/logic/meta are still written in the legacy format,
-      so SMEdit reopens its own saves but StarMade needs v5 header/meta (below).
+      tests. Header and logic are written as v5/v0 by `Smbp5Logic`, and meta is
+      written back verbatim by `BlueprintMeta` (see the 2026-11 update), so the
+      game opens SMEdit's saves.
 - [x] Keep reading legacy `.smd2` for backward compatibility — `DataLogic` still
       reads `.smd2` when no `.smd3` is present.
 
 **Must-fix to render/edit correctly**
-- [ ] Read `BlockStyle` from `BlockConfig.xml` and treat shape as a property; stop
-      relying on the hardcoded shape-ID tables. — `BlockTypeColors`, `BlockTypes`,
-      `SmoothLogic`, `HullLogic`, `WedgeLogic`, `CornerLogic`.
-- [ ] Support 24-orientation space for corners/NORMAL24. — orientation logic.
-- [ ] Make the runtime `BlockConfig.xml` load authoritative for names, HP,
-      texture, shape, and controller relationships; treat the hardcoded
-      `BlockTypes` constants as fallback only (or delete them). — `BlockTypeColors`,
-      `BlockTypes`.
+- [x] Read `BlockStyle` from `BlockConfig.xml` and treat shape as a property —
+      done: `BlockTypeColors` loads `<BlockStyle>` into `BLOCK_STYLE`, and the
+      shape predicates in `BlockGroups` (`isWedge`, …) used by `SmoothLogic` and
+      the brush read from it instead of hardcoded ID tables.
+- [x] Support 24-orientation space for NORMAL24 — done for rendering:
+      `BlockTypeColors.declaredSideForFace` maps NORMAL24 orientations
+      (`ORIENT_MAP_24`), and `LWJGLRenderLogic` draws the shaped styles.
+- [x] Make the runtime `BlockConfig.xml` load authoritative — done: `BlockTypes`
+      was deleted. Names, HP, textures, shapes, controller links and hull
+      families come from the install (`BlockGroups`), and fixed references use
+      the generated `Blocks` enum.
 
 **Must-fix to avoid data loss**
-- [ ] Stop downgrading meta on save (`MetaLogic.make` `unknown2=1`); round-trip
-      docks + the tag tree, or at minimum preserve unread bytes verbatim.
+- [x] Stop downgrading meta on save — done: `BlueprintMeta` writes v4+
+      `meta.smbpm` back byte-for-byte (docks, rails, AI, cargo, manager tag), with
+      only block text rewritten. Pre-v4 meta still gets the empty default.
 - [x] Persist real per-block hit points/active instead of the lookup default —
       done: `Block` now stores hp/active (falling back to the type default only
       when unset).
 - [ ] Read/preserve `modmappings.smbmm` so mod blocks survive a round-trip.
 
 **Should-fix**
-- [ ] Model rail docking (metaVersion 5) instead of docking beams.
-- [ ] Update importer/exporter block mappings (`schematic_map.xml`,
-      `color_map.xml`) against current IDs.
+- [ ] Model rail docking (metaVersion 5) instead of docking beams. Rails are
+      now *preserved* on save, but they can't be viewed or edited.
+- [x] Update importer/exporter block mappings — done: `schematic_map.xml` and
+      `color_map.xml` now use StarMade type names (e.g. `GREY_STANDARD_ARMOR`),
+      resolved against the live install, rather than frozen numeric IDs.
 - [x] Format tests — `Smd3LogicTest` covers `.smd3` read (synthetic exact-value
       + real Isanth), the 32³→model mapping, and read/write round-trips
       (in-memory + multi-region files); `BlueprintLoadTest` opens the real Isanth

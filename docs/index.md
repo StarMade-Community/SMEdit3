@@ -21,6 +21,8 @@ current StarMade format.
   with a configurable block-conversion palette.
 - Plugin-driven tools: export (OBJ, DAE, images), smoothing, hull generation,
   fill, rotate, mirror, painting, Minecraft-schematic import, and more.
+- Python 3 scripting, Blender-style: a console panel and an `smedit` API that
+  reads and edits blocks and runs any menu tool.
 
 ## Get started
 
@@ -29,6 +31,7 @@ current StarMade format.
 - [Getting Started](getting-started.md) — build from source and point SMEdit at
   your StarMade folder.
 - [Tutorials](tutorials/index.md) — step-by-step guides.
+- [Python scripting](scripting.md) — the Python console and the `smedit` API.
 
 ## For contributors
 

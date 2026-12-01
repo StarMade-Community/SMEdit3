@@ -47,16 +47,28 @@ git tag v3.0.1 && git push origin v3.0.1
 - ✅ UI style modernization — FlatLaf dark theme
 - ✅ Test suite + CI — JUnit coverage of the format/save/plugin core (with bundled blueprint fixtures), GitHub Actions build, and a published docs site
 - ✅ Improved documentation — MkDocs site plus architecture and StarMade-compatibility references
+- ✅ Modern block shapes (wedges, corners, tetras, heptas) read from `BlockConfig.xml`, with LOD models for non-cube blocks
+- ✅ Byte-for-byte preservation of modern `meta.smbpm` — rails, docks, AI, cargo and text survive a save
+- ✅ Editing tools — brush panel (block/brush shape, size, fill mode, symmetry), move gizmo, multi-level undo/redo, layers and scene panels
+- ✅ Camera options — reset, first-person mode, orthographic projection
+- ✅ Panel layout presets / workspaces, with the last layout restored on startup
+- ✅ Plugin discovery via `ServiceLoader` (`META-INF/services`)
+- ✅ Model importing — mesh voxelization with shape refinement (slopes/corners instead of stair-steps)
+- ✅ Template import/export (StarMade `.smtpl`)
+- ✅ Python 3 scripting — Blender-style console and `smedit` API (GraalPy, downloaded on first use), replacing macros
+- ✅ Release pipeline — `.dmg` / `.msi` / `.deb` installers, in-app auto-updater, and in-app bug reporting
+- ✅ Dead-code cleanup — ~5k lines of unused legacy JGL rendering classes removed
 
 ### In Progress / Planned
-- 🟡 Further code modernization & refactoring (route remaining prints through the logging framework, EDT hardening, deprecated-API cleanup)
-- 🟡 Simplify the plugin discovery model (ServiceLoader/annotations, typed classifications)
-- 🟡 Improved model importing
-- 🟡 Improved 3d camera controls, and the ability to switch to a 2d mode for different axes
-- 🟡 Ability to view/edit/export cross-sections
+- 🟡 Code modernization — ~210 `System.out`/`printStackTrace` calls still bypass the logging framework; heavy `preLoad()` still runs on the EDT; leftover duplicates (`*Action1`, `SparseMatrixNew/Old`); typed enums instead of `int[][]` plugin classifications
+- 🟡 Auto-detect blueprint type (ship/station/planet) on open — currently always assumes ship
+- 🟡 Read `modmappings.smbmm` so mod blocks resolve to the right types
+- 🟡 Editable rail docking (rails are preserved, but not modeled or editable)
+- 🟡 Refresh importer/exporter block mappings (`schematic_map.xml`, `color_map.xml`) against current block IDs
+- 🟡 Axis-locked 2D views (front/top/side) on top of the existing orthographic mode
+- 🟡 View/edit/export cross-sections
 - 🟡 Modernize UI assets
-- 🟡 Ability to create and set different panel layout presets / workspaces and fast switching between them
-- 🟡 Python scripting — macros now run on Python 3 (GraalPy, downloaded on first use); extend scripting beyond macros
+- 🟡 Python scripting extras — startup scripts, script-defined menu items, a built-in script editor
 
 ## License
 
