@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui.act.plugin;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dialog;
@@ -46,6 +48,8 @@ import smc.smedit.logic.utils.StringUtils;
 @SuppressWarnings("serial")
 public class BeanEditDlg extends JDialog {
 
+    private static final Logger log = Logger.getLogger(BeanEditDlg.class.getName());
+
     private Object mBean;
     private final Class<?> mBeanClass;
     private BeanInfo mBeanInfo;
@@ -58,7 +62,7 @@ public class BeanEditDlg extends JDialog {
         try {
             mBeanInfo = Introspector.getBeanInfo(mBeanClass);
         } catch (IntrospectionException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
             return;
         }
         // instantiate
@@ -69,7 +73,7 @@ public class BeanEditDlg extends JDialog {
         try {
             mCustomizer = (Customizer) customizerClass.newInstance();
         } catch (IllegalAccessException | InstantiationException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
             return;
         }
         JButton ok = new JButton("OK");

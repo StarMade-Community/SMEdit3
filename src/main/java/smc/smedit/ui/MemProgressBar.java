@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui;
 
+import java.util.logging.Logger;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import javax.swing.JProgressBar;
@@ -27,6 +28,8 @@ import javax.swing.SwingUtilities;
  * @author elkes
  */
 public class MemProgressBar extends JProgressBar {
+
+    private static final Logger log = Logger.getLogger(MemProgressBar.class.getName());
 
     private final long kbFactor = (long) Math.pow(1024, 2);
     private final int maxHeapSizeMb;
@@ -78,7 +81,7 @@ public class MemProgressBar extends JProgressBar {
                     Thread.sleep(1000);
                 }
             } catch (InterruptedException exc) {
-                System.err.println("MemProgressBar.MemoryMonitorTimer: "+exc);
+                log.warning("MemProgressBar.MemoryMonitorTimer: "+exc);
             }
         }
     }

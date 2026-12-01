@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui.act.plugin;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.beans.BeanInfo;
 import java.beans.IntrospectionException;
 import java.beans.Introspector;
@@ -36,6 +38,8 @@ import smc.smedit.logic.utils.StringUtils;
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
 public class DescribedBeanInfo {
+
+    private static final Logger log = Logger.getLogger(DescribedBeanInfo.class.getName());
 
     private Object mBean;
     private final Class<?> mBeanClass;
@@ -60,7 +64,7 @@ public class DescribedBeanInfo {
         try {
             mBeanInfo = Introspector.getBeanInfo(mBeanClass);
         } catch (IntrospectionException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
             return;
         }
         setupProps();
@@ -118,7 +122,7 @@ public class DescribedBeanInfo {
                     }
                     mDescriptions.put(prop.getName(), d);
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    log.log(Level.WARNING, e.toString(), e);
                 }
                 mOrderedProps.add(prop);
                 mProps.put(prop.getName(), prop);

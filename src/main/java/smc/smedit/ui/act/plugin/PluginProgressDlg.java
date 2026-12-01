@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.act.plugin;
 
+import java.util.logging.Logger;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.event.ActionEvent;
@@ -37,6 +38,8 @@ import smc.smedit.mods.IPluginCallback;
  **/
 @SuppressWarnings("serial")
 public class PluginProgressDlg extends JDialog implements IPluginCallback {
+
+    private static final Logger log = Logger.getLogger(PluginProgressDlg.class.getName());
 
     private final JLabel mMessage;
     private final JProgressBar mProgress;
@@ -82,7 +85,7 @@ public class PluginProgressDlg extends JDialog implements IPluginCallback {
 
     @Override
     public void setStatus(String status) {
-        System.out.println(status);
+        log.fine(String.valueOf(status));
         mMessage.setText(status);
     }
 

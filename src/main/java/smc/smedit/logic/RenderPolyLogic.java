@@ -60,7 +60,7 @@ public class RenderPolyLogic {
         /*
          for (int z = lower.z; z <= upper.z; z++)
          {
-         System.out.println("Z="+z);
+         log.fine("Z="+z);
          for (int y = lower.y; y <= upper.y; y++)
          {
          if (y < 10)
@@ -70,9 +70,7 @@ public class RenderPolyLogic {
          {
          Block b = blocks.get(x, y, z);
          //                    if (b == null)
-         //                        System.out.print(" ------------------------");
          //                    else
-         //                        System.out.print(" "+b.getOrientation()+":"+StringUtils.zeroPrefix(Integer.toBinaryString(b.getBitfield()), 24));
          if (b == null)
          System.out.print(" --");
          else
@@ -119,7 +117,6 @@ public class RenderPolyLogic {
     }
 
     private static void doCorner(SparseMatrix<Block> blocks, Point3i p, List<RenderPoly> polys) {
-        //System.out.println("Corner, ori="+blocks.get(p).getOrientation());
         switch (blocks.get(p).getOrientation()) {
             case 0: // spire: xp,zm>yp
                 doYMSquare(blocks, p, polys, RenderPoly.SQUARE); // bottom
@@ -512,9 +509,6 @@ public class RenderPolyLogic {
         //log.log(Level.INFO, "Unit X="+unitX+", Y="+unitY+", Z="+unitZ);
         //log.log(Level.INFO, "Showing +x="+showing[0]+", -x="+showing[1]+", +y="+showing[2]+", -y="+showing[3]+", +z="+showing[4]+", -z="+showing[5]);
         //log.log(Level.INFO, "Showing XPYP="+showing[RenderPoly.XPYP]);
-        //System.out.println("Unit X="+unitX+", Y="+unitY+", Z="+unitZ);
-        //System.out.println("Showing +x="+showing[0]+", -x="+showing[1]+", +y="+showing[2]+", -y="+showing[3]+", +z="+showing[4]+", -z="+showing[5]);
-        //System.out.println("Showing XPYP="+showing[RenderPoly.XPYP]);
         for (RenderPoly tile : tiles) {
             if (showing[tile.getNormal()]) {
                 visible.add(tile);
@@ -531,7 +525,6 @@ public class RenderPolyLogic {
             }
         });
         //log.log(Level.INFO, "TransformAndSort, visible="+set.getVisiblePolys().size());
-        //System.out.println("TransformAndSort, visible="+set.getVisiblePolys().size());
     }
 
     private static float getX(Point3i p, RenderSet set) {
@@ -584,7 +577,6 @@ public class RenderPolyLogic {
     private static void renderTriangle(Graphics2D g2, RenderSet set,
             RenderPoly tile, ImageIcon icon) {
         //log.log(Level.INFO, "Render triangle "+tile.getType());
-        //System.out.println("Render triangle "+tile.getType());
         Point3f[] corners = getCorners(tile, set);
         int pCenter = (tile.getType() - RenderPoly.TRI1);
         int pLeft = (pCenter + 1) % 4;

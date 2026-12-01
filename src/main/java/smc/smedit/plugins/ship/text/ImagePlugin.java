@@ -147,7 +147,6 @@ public class ImagePlugin implements IBlocksPlugin {
                 }
                 height.add(mHeightVector);
             }
-            System.out.println();
             advance.add(mAdvanceVector);
             if (cb != null) {
                 cb.workTask(1);

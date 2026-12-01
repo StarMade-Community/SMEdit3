@@ -110,7 +110,6 @@ public class MetaLogic {
 
     public static void dump(Meta meta) {
         log.log(Level.INFO, "Meta (u1=" + meta.getUnknown1() + ", u2=" + meta.getUnknown2() + ", u3=" + meta.getUnknown3() + ")");
-        //System.out.println("Meta (u1=" + meta.getUnknown1() + ", u2=" + meta.getUnknown2() + ", u3=" + meta.getUnknown3() + ")");
         for (DockEntry entry : meta.getDocks()) {
             log.log(Level.INFO, "    " + entry.getSubFolder() + " @" + entry.getPosition() + "/" + entry.getA()
                     + " " + BlockGroups.BLOCK_NAMES.get(entry.getBlockID()) + " (" + entry.getUnknown1() + ")");

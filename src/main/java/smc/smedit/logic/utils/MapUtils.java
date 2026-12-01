@@ -163,7 +163,7 @@ public class MapUtils {
                 }
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
         }
     }
 

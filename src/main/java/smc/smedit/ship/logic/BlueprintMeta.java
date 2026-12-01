@@ -10,11 +10,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.InflaterInputStream;
 
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
@@ -60,6 +62,11 @@ public final class BlueprintMeta {
     private final List<Section> sections;
     /** Manager tag bytes (version short onwards), or null when the file ended with FINISH. */
     private byte[] manager;
+    /**
+     * The blueprint's {@code modmappings.smbmm} as read, or null. It tells the game which mod block
+     * each saved id was; SMEdit keeps ids verbatim, so it must travel with the blocks (Save As).
+     */
+    private byte[] modMappings;
 
     private BlueprintMeta(int version, List<Section> sections, byte[] manager) {
         this.version = version;
@@ -68,7 +75,44 @@ public final class BlueprintMeta {
     }
 
     public static BlueprintMeta read(File file) throws IOException {
-        return read(Files.readAllBytes(file.toPath()));
+        BlueprintMeta meta = read(Files.readAllBytes(file.toPath()));
+        File mappings = new File(file.getParentFile(), MOD_MAPPINGS);
+        if (mappings.isFile()) {
+            meta.modMappings = Files.readAllBytes(mappings.toPath());
+        }
+        return meta;
+    }
+
+    public static final String MOD_MAPPINGS = "modmappings.smbmm";
+
+    /**
+     * Saved block id → {@code "mod~block"} from this blueprint's {@code modmappings.smbmm}; empty if
+     * it has none. SM: {@code BlueprintEntry.readModMappings} — lines of {@code mod~block~id}, either
+     * deflated (older StarLoader) or plain text.
+     */
+    public Map<Short, String> getModBlocks() {
+        Map<Short, String> out = new LinkedHashMap<>();
+        if (modMappings == null) {
+            return out;
+        }
+        String text;
+        try {
+            text = new String(new InflaterInputStream(new ByteArrayInputStream(modMappings)).readAllBytes(),
+                    StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            text = new String(modMappings, StandardCharsets.UTF_8);
+        }
+        for (String line : text.split("\\R")) {
+            String[] parts = line.split("~");
+            if (parts.length == 3) {
+                try {
+                    out.put(Short.parseShort(parts[2].trim()), parts[0] + "~" + parts[1]);
+                } catch (NumberFormatException ignored) {
+                    // not a mapping line
+                }
+            }
+        }
+        return out;
     }
 
     public static BlueprintMeta read(byte[] bytes) throws IOException {
@@ -140,6 +184,9 @@ public final class BlueprintMeta {
      * to load the parent otherwise.
      */
     public void write(File dir) throws IOException {
+        if (modMappings != null) {
+            Files.write(new File(dir, MOD_MAPPINGS).toPath(), modMappings);
+        }
         try (OutputStream os = new FileOutputStream(new File(dir, "meta.smbpm"))) {
             DataOutputStream out = new DataOutputStream(os);
             out.writeInt(version);

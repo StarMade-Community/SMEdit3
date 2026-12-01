@@ -68,12 +68,10 @@ public class FillStrategy implements Comparator<Point3i> {
         }
 //        if (!done.contains(o1))
 //        {
-//            System.out.println(o1+" weight of "+weight1+" axis="+Integer.toHexString(mAxis)+", low="+mLower+", high="+mUpper);
 //            done.add(o1);
 //        }
 //        if (!done.contains(o2))
 //        {
-//            System.out.println(o2+" weight of "+weight2+" axis="+Integer.toHexString(mAxis)+", low="+mLower+", high="+mUpper);
 //            done.add(o2);
 //        }
         return weight1 - weight2;

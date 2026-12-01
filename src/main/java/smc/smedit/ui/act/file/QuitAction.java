@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.act.file;
 
+import java.util.logging.Logger;
 import java.awt.event.ActionEvent;
 
 import smc.smedit.ui.RenderFrame;
@@ -27,6 +28,8 @@ import smc.smedit.ui.act.GenericAction;
  **/
 @SuppressWarnings("serial")
 public class QuitAction extends GenericAction {
+
+    private static final Logger log = Logger.getLogger(QuitAction.class.getName());
 
     private final RenderFrame mFrame;
 
@@ -39,7 +42,7 @@ public class QuitAction extends GenericAction {
     @Override
     public void actionPerformed(ActionEvent ev) {
         mFrame.dispose();
-        System.out.println("Exit");
+        log.fine("Exit");
         System.exit(0);
     }
 }

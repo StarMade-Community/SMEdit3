@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ship.logic;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -36,6 +38,8 @@ import smc.smedit.vecmath.Point3i;
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
 public class ShipLogic {
+
+    private static final Logger log = Logger.getLogger(ShipLogic.class.getName());
 
     public static void getBounds(Data datum, Point3i lower, Point3i upper) {
         boolean first = true;
@@ -90,9 +94,9 @@ public class ShipLogic {
             Point3i lower = new Point3i();
             Point3i upper = new Point3i();
             getBounds(datum, lower, upper);
-            System.out.println("Datum: " + p + ", " + lower + " -- " + upper);
+            log.fine("Datum: " + p + ", " + lower + " -- " + upper);
             for (Chunk c : datum.getChunks()) {
-                System.out.println("  Chunk: " + c.getPosition() + ", type=" + c.getType());
+                log.fine("  Chunk: " + c.getPosition() + ", type=" + c.getType());
             }
         }
     }
@@ -148,14 +152,14 @@ public class ShipLogic {
             try {
                 chunk.getBlocks()[chunkOffset.x][chunkOffset.y][chunkOffset.z] = blocks.get(universePoint);
             } catch (ArrayIndexOutOfBoundsException e) {
-                System.out.println("Universe Point: " + universePoint);
-                System.out.println("Super Chunk Index: " + superChunkIndex);
-                System.out.println("Super Chunk Origin: " + superChunkOrigin);
-                System.out.println("Super Chunk Lower: " + superChunkLower);
-                System.out.println("Chunk Index: " + chunkIndex);
-                System.out.println("Chunk Position: " + chunkPosition);
-                System.out.println("Chunk Offset: " + chunkOffset);
-                e.printStackTrace();
+                log.warning("Universe Point: " + universePoint);
+                log.warning("Super Chunk Index: " + superChunkIndex);
+                log.warning("Super Chunk Origin: " + superChunkOrigin);
+                log.warning("Super Chunk Lower: " + superChunkLower);
+                log.warning("Chunk Index: " + chunkIndex);
+                log.warning("Chunk Position: " + chunkPosition);
+                log.warning("Chunk Offset: " + chunkOffset);
+                log.log(Level.WARNING, e.toString(), e);
             }
         }
         Map<Point3i, Data> data = new HashMap<Point3i, Data>();
@@ -174,8 +178,8 @@ public class ShipLogic {
          blocks.getBounds(lowerUniverse, upperUniverse);
          Point3i lowerData = getSuperChunkIndexFromPoint(lowerUniverse);
          Point3i upperData = getSuperChunkIndexFromPoint(upperUniverse);
-         System.out.println("Universe: "+lowerUniverse+" -- "+upperUniverse);
-         System.out.println("Superchunks: "+lowerData+" -- "+upperData);
+         log.fine("Universe: "+lowerUniverse+" -- "+upperUniverse);
+         log.fine("Superchunks: "+lowerData+" -- "+upperData);
          for (Iterator<Point3i> i = new CubeIterator(lowerData, upperData); i.hasNext(); )
          {
          Point3i superChunkIndex = i.next();
@@ -183,9 +187,9 @@ public class ShipLogic {
          Point3i superChunkOrigin = getSuperChunkOriginFromIndex(superChunkIndex);
          Point3i lowerSuperChunk = getSuperChunkLowerFromOrigin(superChunkOrigin);
          Point3i upperSuperChunk = getSuperChunkUpperFromOrigin(superChunkOrigin);
-         System.out.println("  Index="+superChunkIndex+", origin="+superChunkOrigin+", lower="+lowerSuperChunk+", upper="+upperSuperChunk);
+         log.fine("  Index="+superChunkIndex+", origin="+superChunkOrigin+", lower="+lowerSuperChunk+", upper="+upperSuperChunk);
          List<Chunk> chunks = new ArrayList<Chunk>();
-         System.out.println("Splitting "+superChunkIndex+" -> "+lowerSuperChunk+" / "+upperSuperChunk);
+         log.fine("Splitting "+superChunkIndex+" -> "+lowerSuperChunk+" / "+upperSuperChunk);
          for (Iterator<Point3i> j = new CubeIterator(lowerSuperChunk, upperSuperChunk, new Point3i(16, 16, 16)); j.hasNext(); )
          {
          Point3i chunkOrigin = j.next();

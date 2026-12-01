@@ -112,7 +112,7 @@ public final class SceneLogic {
         dir.mkdirs();
         SparseMatrix<Block> grid = obj.getGrid();
         try (OutputStream headerOut = new FileOutputStream(new File(dir, "header.smbph"))) {
-            Smbp5Logic.writeHeader(grid, headerOut);
+            Smbp5Logic.writeHeader(grid, obj.getKind(), headerOut);
         }
         try (OutputStream logicOut = new FileOutputStream(new File(dir, "logic.smbpl"))) {
             Logic preserved = obj.getLogic();
@@ -245,6 +245,7 @@ public final class SceneLogic {
             obj.setGrid(ShipLogic.getBlocks(bp.getData()));
             obj.setLogic(bp.getLogic());
             obj.setMeta(bp.getMeta());
+            obj.setKind(bp.getKind());
 
             scene.getObjects().add(obj);
         }

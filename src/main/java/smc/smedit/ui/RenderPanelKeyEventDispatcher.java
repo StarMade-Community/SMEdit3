@@ -64,7 +64,6 @@ public class RenderPanelKeyEventDispatcher implements KeyEventDispatcher {
     }
 
     public void doKeyDown(int keyCode, int keyMod) {
-        //System.out.println("code="+Integer.toHexString(keyCode)+", mod="+Integer.toHexString(keyMod));
         Point3i lower = StarMadeLogic.getInstance().getSelectedLower();
         Point3i upper = StarMadeLogic.getInstance().getSelectedUpper();
         if ((lower != null) && (upper != null)) {

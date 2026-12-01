@@ -116,7 +116,11 @@ public class RenderFrame extends JFrame {
     private static String[] mArgs;
     private static boolean debugLogging = true;
 
-    public static void preLoad() {
+    /**
+     * Resolves the StarMade install folder (may prompt, so call on the EDT) and
+     * returns it. Loading it is {@link StarMadeLogic#setBaseDir}'s job.
+     */
+    private static String resolveHome() {
         Properties props = StarMadeLogic.getProps();
         String home = props.getProperty("starmade.home", "");
         if (!StarMadeLogic.isStarMadeDirectory(home)) {
@@ -133,12 +137,26 @@ public class RenderFrame extends JFrame {
             props.put("starmade.home", home);
             StarMadeLogic.saveProps();
         }
-        StarMadeLogic.setBaseDir(home);
+        return home;
     }
 
+    /**
+     * Call on the EDT. Resolves the install folder here (it may show a chooser), then
+     * registers plugins and loads the block config (~1s, see setBaseDir) on a worker
+     * thread so the EDT stays responsive, and builds the editor back on the EDT.
+     */
     public static void main(String[] args) {
-        preLoad();
-        startup(args);
+        String home = resolveHome();
+        Thread loader = new Thread(() -> {
+            try {
+                StarMadeLogic.setBaseDir(home);
+            } catch (Throwable t) {
+                // Open the editor anyway (with whatever loaded) rather than leave no window.
+                log.log(Level.SEVERE, "Loading the StarMade install failed: " + home, t);
+            }
+            javax.swing.SwingUtilities.invokeLater(() -> startup(args));
+        }, "SMEdit preload");
+        loader.start();
     }
 
     /**
@@ -962,14 +980,29 @@ public class RenderFrame extends JFrame {
         JMenuItem resetCamItem = new JMenuItem("Reset Camera");
         resetCamItem.addActionListener(e -> getClient().resetCamera());
         menuView.add(resetCamItem);
+        // Axis-aligned 2D views (orthographic). StarMade: +Z forward, +Y up.
+        JMenu views = new JMenu("2D View");
+        Object[][] presets = {
+            {"Front (+Z)", 0f, 0f, 1f}, {"Back (−Z)", 0f, 0f, -1f},
+            {"Top (+Y)", 0f, 1f, 0f}, {"Bottom (−Y)", 0f, -1f, 0f},
+            {"Side (+X)", 1f, 0f, 0f}, {"Side (−X)", -1f, 0f, 0f},
+        };
+        for (Object[] p : presets) {
+            JMenuItem item = new JMenuItem((String) p[0]);
+            item.addActionListener(e -> getClient().viewAlong((float) p[1], (float) p[2], (float) p[3]));
+            views.add(item);
+        }
+        menuView.add(views);
         JCheckBoxMenuItem fpItem = new JCheckBoxMenuItem(new CameraModeAction(this));
         menuView.add(fpItem);
+        JCheckBoxMenuItem orthoItem = new JCheckBoxMenuItem("Orthographic");
         // Camera mode also toggles from the viewport ('C'), so re-sync the tick each
         // time the menu opens rather than leaving it stale.
         menuView.addMenuListener(new javax.swing.event.MenuListener() {
             @Override
             public void menuSelected(javax.swing.event.MenuEvent e) {
                 fpItem.setSelected(getClient().getCameraMode() == RenderPanel.CameraMode.FIRST_PERSON);
+                orthoItem.setSelected(getClient().isOrthographic());
             }
 
             @Override
@@ -980,7 +1013,6 @@ public class RenderFrame extends JFrame {
             public void menuCanceled(javax.swing.event.MenuEvent e) {
             }
         });
-        JCheckBoxMenuItem orthoItem = new JCheckBoxMenuItem("Orthographic");
         orthoItem.addActionListener(e -> getClient().setOrthographic(orthoItem.isSelected()));
         menuView.add(orthoItem);
         // Operations menu — every one-shot plugin, grouped by category into

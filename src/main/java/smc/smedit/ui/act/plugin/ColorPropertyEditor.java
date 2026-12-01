@@ -69,7 +69,6 @@ public class ColorPropertyEditor extends PropertyEditorSupport {
         if (c == Blocks.WHITE_STANDARD_ARMOR.getId()) {
             return "White";
         }
-        //System.out.println("Getting "+getValue()+" -> "+txt);
         return txt;
     }
 

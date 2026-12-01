@@ -26,6 +26,7 @@ import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.BlueprintMeta;
+import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.vecmath.Point3i;
 
 /**
@@ -96,6 +97,15 @@ public class PluginUtils {
         SceneObject obj = owner(sm, grid);
         BlueprintMeta meta = obj == null ? null : obj.getMeta();
         return meta != null ? meta : sm.getMetaFor(grid);
+    }
+
+    /** The blueprint type/classification {@code grid} saves as: its scene object's, else the current spec's. */
+    public static Smbp5Logic.EntityKind getKind(StarMade sm, SparseMatrix<Block> grid) {
+        SceneObject obj = owner(sm, grid);
+        if (obj != null) {
+            return obj.getKind();
+        }
+        return sm.getCurrentModel() != null ? sm.getCurrentModel().getKind() : Smbp5Logic.EntityKind.SHIP;
     }
 
     /** The scene object whose grid this is (only the active one can be edited), or null. */

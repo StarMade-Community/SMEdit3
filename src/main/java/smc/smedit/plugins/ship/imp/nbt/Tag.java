@@ -23,6 +23,7 @@
  */
 package smc.smedit.plugins.ship.imp.nbt;
 
+import java.util.logging.Logger;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -45,6 +46,8 @@ import java.util.Map;
  * @version 19133
  */
 public abstract class Tag implements Cloneable {
+
+    private static final Logger log = Logger.getLogger(Tag.class.getName());
 
     /**
      * The name of this tag.
@@ -841,16 +844,15 @@ public abstract class Tag implements Cloneable {
                 throw new FormatException("Byte Array size was negative: " + size);
             }
             //if (size > 4096)
-            //    System.out.println("Suspect size="+size);
             if (Runtime.getRuntime().freeMemory() < 1024 * 1024) {
-                System.err.println("Low memory! " + Runtime.getRuntime().freeMemory());
+                log.warning("Low memory! " + Runtime.getRuntime().freeMemory());
             }
             try {
                 v = new byte[size];
             } catch (OutOfMemoryError e) {
-                System.err.println("Out of memory allocating " + size + "! " + Runtime.getRuntime().freeMemory());
+                log.warning("Out of memory allocating " + size + "! " + Runtime.getRuntime().freeMemory());
                 Runtime.getRuntime().gc();
-                System.err.println("After gc: " + Runtime.getRuntime().freeMemory());
+                log.warning("After gc: " + Runtime.getRuntime().freeMemory());
                 v = new byte[size];
             }
             dis.readFully(v);

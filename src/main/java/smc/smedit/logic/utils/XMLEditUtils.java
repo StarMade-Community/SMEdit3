@@ -72,7 +72,7 @@ public class XMLEditUtils {
             parent.getAttributes().setNamedItem(node);
         } catch (DOMException e) {
             log.log(Level.WARNING, "Problem rewriting " + parent.getNodeName() + "." + name + "='" + node.getValue() + "' -> '" + value + "'");
-            System.out.println("Problem rewriting " + parent.getNodeName() + "." + name + "='" + node.getValue() + "' -> '" + value + "'");
+            log.fine("Problem rewriting " + parent.getNodeName() + "." + name + "='" + node.getValue() + "' -> '" + value + "'");
         }
         return node;
     }
@@ -208,9 +208,9 @@ public class XMLEditUtils {
                 } catch (DOMException e) {
                     log.log(Level.WARNING, "Problem adding duplicate for '" + XMLUtils.writeString(n) + "'");
                     log.log(Level.WARNING, "Full text: '" + xml + "'");
-                    System.out.println("Problem adding duplicate for '" + XMLUtils.writeString(n) + "'");
-                    System.out.println("Full text: '" + xml + "'");
-                    e.printStackTrace();
+                    log.fine("Problem adding duplicate for '" + XMLUtils.writeString(n) + "'");
+                    log.fine("Full text: '" + xml + "'");
+                    log.log(Level.WARNING, e.toString(), e);
                 }
             }
         }

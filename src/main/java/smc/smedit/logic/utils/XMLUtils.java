@@ -79,7 +79,7 @@ public class XMLUtils {
             DocumentBuilder builder = mFactory.newDocumentBuilder();
             return builder.parse(is);
         } catch (IOException | ParserConfigurationException | SAXException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
             return null;
         }
     }
@@ -589,7 +589,7 @@ public class XMLUtils {
                 fw.write(sb.toString());
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
             return false;
         }
         return true;

@@ -34,6 +34,14 @@ public abstract class RenderPanel extends JPanel {
     /** Resets the camera to a default 3/4 view looking down on the ship from the top-left. */
     public abstract void resetCamera();
 
+    /**
+     * Switches to an orthographic 2D view looking at the scene from direction
+     * ({@code x}, {@code y}, {@code z}), e.g. (0, 1, 0) for top. Orbiting leaves it.
+     * No-op where unsupported.
+     */
+    public void viewAlong(float x, float y, float z) {
+    }
+
     /** Toggles orthographic (vs. perspective) projection. */
     public abstract void setOrthographic(boolean orthographic);
 

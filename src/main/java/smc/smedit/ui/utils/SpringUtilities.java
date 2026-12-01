@@ -30,6 +30,7 @@
  */
 package smc.smedit.ui.utils;
 
+import java.util.logging.Logger;
 import java.awt.Component;
 import java.awt.Container;
 
@@ -43,15 +44,17 @@ import javax.swing.SpringLayout;
  */
 public class SpringUtilities {
 
+    private static final Logger log = Logger.getLogger(SpringUtilities.class.getName());
+
     /**
      * A debugging utility that prints to stdout the component's minimum,
      * preferred, and maximum sizes.
      * @param c
      */
     public static void printSizes(Component c) {
-        System.out.println("minimumSize = " + c.getMinimumSize());
-        System.out.println("preferredSize = " + c.getPreferredSize());
-        System.out.println("maximumSize = " + c.getMaximumSize());
+        log.fine("minimumSize = " + c.getMinimumSize());
+        log.fine("preferredSize = " + c.getPreferredSize());
+        log.fine("maximumSize = " + c.getMaximumSize());
     }
 
     /**
@@ -75,7 +78,7 @@ public class SpringUtilities {
         try {
             layout = (SpringLayout) parent.getLayout();
         } catch (ClassCastException exc) {
-            System.err.println("The first argument to makeGrid must use SpringLayout.");
+            log.warning("The first argument to makeGrid must use SpringLayout.");
             return;
         }
 
@@ -178,7 +181,7 @@ public class SpringUtilities {
         try {
             layout = (SpringLayout) parent.getLayout();
         } catch (ClassCastException exc) {
-            System.err.println("The first argument to makeCompactGrid must use SpringLayout.");
+            log.warning("The first argument to makeCompactGrid must use SpringLayout.");
             return;
         }
 

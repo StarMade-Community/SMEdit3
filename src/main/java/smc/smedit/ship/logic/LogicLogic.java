@@ -178,18 +178,14 @@ public class LogicLogic {
 
     public static void dump(Logic logic, SparseMatrix<Block> grid) {
         log.log(Level.INFO, "Logic, unknown=" + logic.getUnknown1() + ", #controllers=" + logic.getControllers().size());
-        //System.out.println("Logic, unknown=" + logic.getUnknown1() + ", #controllers=" + logic.getControllers().size());
         for (ControllerEntry controller : logic.getControllers()) {
             Block controllerBlock = grid.get(controller.getPosition());
             log.log(Level.INFO, "  Controller at " + controller.getPosition() + " (" + BlockGroups.BLOCK_NAMES.get(controllerBlock.getBlockID()) + "), #groups=" + controller.getGroups().size());
-            //System.out.println("  Controller at " + controller.getPosition() + " (" + BlockGroups.BLOCK_NAMES.get(controllerBlock.getBlockID()) + "), #groups=" + controller.getGroups().size());
             for (GroupEntry group : controller.getGroups()) {
                 log.log(Level.INFO, "    Group of " + group.getBlocks().size() + " " + BlockGroups.BLOCK_NAMES.get(group.getBlockID()));
-                //System.out.println("    Group of " + group.getBlocks().size() + " " + BlockGroups.BLOCK_NAMES.get(group.getBlockID()));
 //                for (Point3s block : group.getBlocks())
 //                {
 //                    Block groupBlock = grid.get(block);
-//                    System.out.println("      "+block+" ("+BlockGroups.BLOCK_NAMES.get(groupBlock.getBlockID())+")");
 //                }
             }
         }

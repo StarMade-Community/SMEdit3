@@ -98,10 +98,8 @@ public class HeaderLogic {
 
     public static void dump(Header header) {
         log.log(Level.INFO, "Header " + header.getLowerBound() + " -- " + header.getUpperBound() + " (u1=" + header.getUnknown1() + ", u2=" + header.getUnknown2() + ")");
-        //System.out.println("Header " + header.getLowerBound() + " -- " + header.getUpperBound() + " (u1=" + header.getUnknown1() + ", u2=" + header.getUnknown2() + ")");
         for (BlockEntry entry : header.getManifest()) {
             log.log(Level.INFO, "  " + entry.getBlockQuantity() + "x " + BlockGroups.BLOCK_NAMES.get(entry.getBlockID()));
-            //System.out.println("  " + entry.getBlockQuantity() + "x " + BlockGroups.BLOCK_NAMES.get(entry.getBlockID()));
         }
     }
 

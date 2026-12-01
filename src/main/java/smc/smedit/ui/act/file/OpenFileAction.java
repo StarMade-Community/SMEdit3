@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui.act.file;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.awt.event.ActionEvent;
 import java.io.File;
 import java.io.FileInputStream;
@@ -35,6 +37,7 @@ import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.logic.utils.DebugLogic;
 import smc.smedit.mods.IRunnableWithProgress;
 import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Data;
 import smc.smedit.ship.data.Header;
@@ -55,6 +58,8 @@ import smc.smedit.vecmath.Point3i;
  **/
 @SuppressWarnings("serial")
 public class OpenFileAction extends GenericAction {
+
+    private static final Logger log = Logger.getLogger(OpenFileAction.class.getName());
 
     private final RenderFrame mFrame;
 
@@ -146,7 +151,11 @@ public class OpenFileAction extends GenericAction {
             ShipSpec spec = new ShipSpec();
             spec.setName(name);
             spec.setType(ShipSpec.FILE);
-            spec.setClassification(IBlocksPlugin.TYPE_SHIP); // TODO: autodetect
+            spec.setClassification(IBlocksPlugin.TYPE_SHIP);
+            if (header != null) {
+                // Legacy HeaderLogic: unknown1 = header version, unknown2 = entity type.
+                spec.setKind(Smbp5Logic.EntityKind.ofType(header.getUnknown2()));
+            }
             spec.setFile(smb2);
             // Opening a file ADDS it to the scene as a new object (see SceneModel).
             StarMadeLogic.getInstance().getSceneModel().openEntity(name, grid, spec);
@@ -163,7 +172,7 @@ public class OpenFileAction extends GenericAction {
                 }
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
         }
     }
 

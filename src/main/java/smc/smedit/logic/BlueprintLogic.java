@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import smc.smedit.data.BlockGroups;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.mods.IPluginCallback;
@@ -114,6 +115,7 @@ public class BlueprintLogic {
     private static void readOptionalMetadata(Blueprint bp, File dir) {
         File header = new File(dir, "header.smbph");
         if (header.isFile()) {
+            bp.setKind(Smbp5Logic.readKind(header));
             try (InputStream is = new FileInputStream(header)) {
                 bp.setHeader(HeaderLogic.readFile(is, true));
             } catch (Exception e) {
@@ -132,6 +134,7 @@ public class BlueprintLogic {
         if (meta.isFile()) {
             try {
                 bp.setMeta(BlueprintMeta.read(meta));
+                BlockGroups.MOD_NAMES.putAll(bp.getMeta().getModBlocks());
             } catch (Exception e) {
                 log.log(Level.WARNING, "Could not parse meta.smbpm (pre-32³ format?); it won't be kept on save. {0}", e.toString());
             }
@@ -152,7 +155,7 @@ public class BlueprintLogic {
             // header.smbph, logic.smbpl, meta.smbpm all in the modern format so
             // StarMade can load the blueprint.
             try (OutputStream headerOut = new FileOutputStream(new File(baseDir, "header.smbph"))) {
-                Smbp5Logic.writeHeader(grid, headerOut);
+                Smbp5Logic.writeHeader(grid, spec.getKind(), headerOut);
             }
             // Preserve the ship's control map when we're saving the same grid we
             // loaded it with; otherwise (edited/imported/new grid) fall back to a

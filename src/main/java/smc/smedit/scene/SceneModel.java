@@ -236,6 +236,7 @@ public final class SceneModel {
         o.setName(name == null || name.isEmpty() ? "Object " + mScene.getObjects().size() : name);
         o.setGrid(grid);
         adoptLoaded(o);
+        o.setKind(spec != null ? spec.getKind() : null);
         if (spec != null) {
             mStarMade.setCurrentModel(spec);
             mLastSpec = spec;
@@ -389,6 +390,7 @@ public final class SceneModel {
         o.setName(name);
         o.setGrid(grid);
         adoptLoaded(o);
+        o.setKind(spec != null ? spec.getKind() : null);
         return o;
     }
 

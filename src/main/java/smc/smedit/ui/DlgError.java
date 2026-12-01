@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.Desktop.Action;
@@ -41,6 +43,8 @@ import smc.smedit.logic.utils.StringUtils;
 
 @SuppressWarnings("serial")
 public class DlgError extends JDialog {
+
+    private static final Logger log = Logger.getLogger(DlgError.class.getName());
 
     private final JEditorPane mMessage;
     private JScrollPane mScroller;
@@ -89,7 +93,7 @@ public class DlgError extends JDialog {
                 try {
                     Thread.sleep(250);
                 } catch (InterruptedException e) {
-                    e.printStackTrace();
+                    log.log(Level.WARNING, e.toString(), e);
                 }
                 mScroller.getVerticalScrollBar().getModel().setValue(mScroller.getVerticalScrollBar().getModel().getMinimum());
             }

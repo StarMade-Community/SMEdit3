@@ -153,7 +153,6 @@ public class AWTRenderPanel extends RenderPanel {
 
     private void doMouseDown(Point p, int modifiers) {
         mMouseDownAt = p;
-        //System.out.println("MouseMod="+Integer.toHexString(modifiers));
         if ((modifiers & MouseEvent.SHIFT_MASK) != 0) {
             RenderPoly tile = getTileAt(p.x, p.y);
             if (tile == null) {
@@ -292,7 +291,6 @@ public class AWTRenderPanel extends RenderPanel {
         Dimension s = getSize();
         float maxScreen = Math.max(s.width, s.height);
         mScale = maxScreen / maxModel / 2f;
-        //System.out.println("Scale="+mScale+", preTrans="+mPreTranslate);
         //mTransform.setTranslation(new Vector3f(s.width/2f, s.height/2f, 0));
         updateTiles();
     }

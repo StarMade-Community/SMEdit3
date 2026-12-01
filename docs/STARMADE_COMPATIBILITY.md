@@ -279,7 +279,10 @@ Prioritized. Each is scoped to specific SMEdit files.
 - [x] Persist real per-block hit points/active instead of the lookup default —
       done: `Block` now stores hp/active (falling back to the type default only
       when unset).
-- [ ] Read/preserve `modmappings.smbmm` so mod blocks survive a round-trip.
+- [x] Read/preserve `modmappings.smbmm` so mod blocks survive a round-trip —
+      done: `BlueprintMeta` reads it (plain or deflated) and writes it back with
+      the meta, including on Save As. Mod blocks aren't in the install's config,
+      so they render without textures; their names show via `BlockGroups.MOD_NAMES`.
 
 **Should-fix**
 - [ ] Model rail docking (metaVersion 5) instead of docking beams. Rails are

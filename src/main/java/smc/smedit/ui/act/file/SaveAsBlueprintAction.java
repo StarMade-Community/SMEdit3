@@ -24,9 +24,9 @@ import javax.swing.JOptionPane;
 
 import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.logic.RunnableLogic;
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.logic.utils.StringUtils;
-import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
 import smc.smedit.ui.RenderFrame;
@@ -73,7 +73,7 @@ public class SaveAsBlueprintAction extends GenericAction {
         File dir = new File(prints, name);
         final ShipSpec spec = new ShipSpec();
         spec.setType(mDef ? ShipSpec.DEFAULT_BLUEPRINT : ShipSpec.BLUEPRINT);
-        spec.setClassification(IBlocksPlugin.TYPE_SHIP); // TODO: autodetect
+        spec.setKind(PluginUtils.getKind(StarMadeLogic.getInstance(), StarMadeLogic.getModel()));
         spec.setName(name);
         spec.setFile(dir);
         IRunnableWithProgress t = new IRunnableWithProgress() {

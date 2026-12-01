@@ -174,9 +174,7 @@ public class GiantsCausewayPlugin implements IBlocksPlugin {
 //            for (fieldXY[0] = 0; fieldXY[0] < hparams.fieldWidth; fieldXY[0]++)
 //            {
 //                getHexPosition(fieldXY, blockXY, hparams, params);
-//                System.out.print(blockXY[0]+","+blockXY[1]+"\t");
 //            }
-//            System.out.println();
 //        }
 //    }
     private void fillAndMove(HexParams hparams) {

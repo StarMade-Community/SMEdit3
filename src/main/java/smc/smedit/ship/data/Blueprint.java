@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import smc.smedit.ship.logic.BlueprintMeta;
+import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.vecmath.Point3i;
 
 public class Blueprint {
@@ -29,6 +30,7 @@ public class Blueprint {
     private Header mHeader;
     private Logic mLogic;
     private BlueprintMeta mMeta;
+    private Smbp5Logic.EntityKind mKind;
     private Map<Point3i, Data> mData;
 
     public Blueprint() {
@@ -65,6 +67,15 @@ public class Blueprint {
 
     public void setMeta(BlueprintMeta meta) {
         mMeta = meta;
+    }
+
+    /** Type/classification from header.smbph, or null when it couldn't be read. */
+    public Smbp5Logic.EntityKind getKind() {
+        return mKind;
+    }
+
+    public void setKind(Smbp5Logic.EntityKind kind) {
+        mKind = kind;
     }
 
     public Map<Point3i, Data> getData() {

@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui.logic;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.io.File;
 import java.io.IOException;
 
@@ -28,6 +30,7 @@ import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.logic.EntityLogic;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Blueprint;
@@ -38,6 +41,8 @@ import smc.smedit.util.Paths;
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
 public class ShipTreeLogic {
+
+    private static final Logger log = Logger.getLogger(ShipTreeLogic.class.getName());
 
     public static DefaultMutableTreeNode getShipTree() {
         DefaultMutableTreeNode root = new DefaultMutableTreeNode("Root");
@@ -76,11 +81,10 @@ public class ShipTreeLogic {
     public static ShipSpec getBlueprintSpec(String name, boolean def) {
         ShipSpec spec = new ShipSpec();
         spec.setType(def ? ShipSpec.DEFAULT_BLUEPRINT : ShipSpec.BLUEPRINT);
-        spec.setClassification(IBlocksPlugin.TYPE_SHIP);
         spec.setName(name);
-        spec.setClassification(IBlocksPlugin.TYPE_SHIP);
         File bpDir = new File(StarMadeLogic.getInstance().getBaseDir(), def ? "blueprints-default" : "blueprints");
         File baseDir = new File(bpDir, name);
+        spec.setKind(Smbp5Logic.readKind(new File(baseDir, "header.smbph")));
         spec.setFile(baseDir);
         return spec;
     }
@@ -114,7 +118,7 @@ public class ShipTreeLogic {
                 addedAny = true;
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
         }
         if (!addedAny) {
             return;
@@ -164,7 +168,7 @@ public class ShipTreeLogic {
                 throw new IllegalArgumentException("Unknown ship type " + spec.getType());
             }
         } catch (IOException | IllegalArgumentException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
         }
         return null;
     }

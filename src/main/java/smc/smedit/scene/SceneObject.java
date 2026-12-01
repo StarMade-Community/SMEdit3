@@ -23,6 +23,7 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.BlueprintMeta;
+import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.vecmath.Matrix4f;
 
 /**
@@ -51,6 +52,8 @@ public final class SceneObject {
     /** Preserved control map, when this object came from a blueprint. May be {@code null}. */
     private Logic logic;
     private BlueprintMeta meta;
+    /** Blueprint type/classification written to header.smbph; null = ship. */
+    private Smbp5Logic.EntityKind kind;
 
     /** Provenance (mirrors {@code ShipSpec}): where this object was imported from. */
     private String sourceType;
@@ -137,6 +140,14 @@ public final class SceneObject {
 
     public void setMeta(BlueprintMeta meta) {
         this.meta = meta;
+    }
+
+    public Smbp5Logic.EntityKind getKind() {
+        return kind != null ? kind : Smbp5Logic.EntityKind.SHIP;
+    }
+
+    public void setKind(Smbp5Logic.EntityKind kind) {
+        this.kind = kind;
     }
 
     public String getSourceType() {

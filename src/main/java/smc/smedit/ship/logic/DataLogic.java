@@ -132,7 +132,6 @@ public class DataLogic {
                 Integer.parseInt(parts[l - 3]),
                 Integer.parseInt(parts[l - 2]));
         log.log(Level.INFO, "Reading from " + dataFile.getName() + " - " + position);
-        //System.out.println("Reading from " + dataFile.getName() + " - " + position);
         Data datum = DataLogic.readFile(new FileInputStream(dataFile), true, position);
         data.put(position, datum);
     }
@@ -142,12 +141,11 @@ public class DataLogic {
     }
 
     public static Data readFile(InputStream is, boolean close, Point3i superChunkIndex) throws IOException {
-        //System.out.println("Reading...");
         Point3i superChunkOrigin = ShipLogic.getSuperChunkOriginFromIndex(superChunkIndex);
-        System.out.println("Super Chunk Index: " + superChunkIndex);
-        System.out.println("Super Chunk Origin: " + superChunkOrigin);
-        System.out.println("Super Chunk Lower: " + ShipLogic.getSuperChunkLowerFromOrigin(superChunkOrigin));
-        System.out.println("Super Chunk Upper: " + ShipLogic.getSuperChunkUpperFromOrigin(superChunkOrigin));
+        log.fine("Super Chunk Index: " + superChunkIndex);
+        log.fine("Super Chunk Origin: " + superChunkOrigin);
+        log.fine("Super Chunk Lower: " + ShipLogic.getSuperChunkLowerFromOrigin(superChunkOrigin));
+        log.fine("Super Chunk Upper: " + ShipLogic.getSuperChunkUpperFromOrigin(superChunkOrigin));
         Point3i min = null;
         Point3i max = null;
         DataInputStream dis;
@@ -182,15 +180,12 @@ public class DataLogic {
             } catch (EOFException e) {
                 break;
             }
-            //System.out.println(ByteUtils.toStringDump(chunkData));
             DataInputStream dis2 = new DataInputStream(new ByteArrayInputStream(chunkData));
             Chunk chunk = new Chunk();
             chunk.setTimestamp(dis2.readLong());
             chunk.setPosition(IOLogic.readPoint3i(dis2));
             chunk.setType(dis2.readByte());
             int compressedLen = dis2.readInt();
-            //System.out.println("Chunk "+chunk.getPosition());
-            //System.out.println("CompressedLen="+compressedLen);
             byte[] compressedData = new byte[compressedLen];
             dis2.readFully(compressedData);
             DataInputStream dis3 = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(compressedData)));
@@ -224,7 +219,6 @@ public class DataLogic {
                     }
                 }
             }
-            //System.out.println("Block count="+blockCount);
             chunk.setBlocks(blocks);
             min = Point3iLogic.min(min, chunk.getPosition());
             max = Point3iLogic.max(max, chunk.getPosition());
@@ -233,13 +227,11 @@ public class DataLogic {
                 Point3i expected = ShipLogic.getChunkPositionFromSuperchunkOriginAndChunkIndex(superChunkOrigin, chunkIndex);
                 if (!chunk.getPosition().equals(expected)) {
                     log.log(Level.INFO, "Chunk #" + offset + "/" + chunkOffsets.get(offset) + " expected in position " + expected + ", but actually in " + chunk.getPosition());
-                    //System.out.println("Chunk #" + offset + "/" + chunkOffsets.get(offset) + " expected in position " + expected + ", but actually in " + chunk.getPosition());
                     chunk.setPosition(expected);
                 }
                 chunks.add(chunk);
             } else {
                 log.log(Level.INFO, "Orphan chunk '" + chunk.getPosition() + "/" + offset);
-                //System.out.println("Orphan chunk '" + chunk.getPosition() + "/" + offset);
             }
             // backtrack offset table
             /*
@@ -247,7 +239,7 @@ public class DataLogic {
              {
              if ((chunk.getPosition().x == 0) && (chunk.getPosition().y == 0))
              {
-             System.out.println("Chunk "+chunk.getPosition());
+             log.fine("Chunk "+chunk.getPosition());
              for (int z = 0; z < 16; z++)
              {
              System.out.print("|");	                
@@ -271,7 +263,7 @@ public class DataLogic {
              if (!any)
              System.out.print(" ");
              }
-             System.out.println("|");
+             log.fine("|");
              }
              }
              }
@@ -283,13 +275,10 @@ public class DataLogic {
         }
         if (chunks.isEmpty()) {
             log.log(Level.INFO, "NO CHUNKS!");
-            //System.out.println("NO CHUNKS!");
         } else if (chunkOffsets.isEmpty()) {
             log.log(Level.INFO, "NO OFFSET TABLE!");
-            //System.out.println("NO OFFSET TABLE!");
         }
         log.log(Level.INFO, "Range: " + min + " -> " + max);
-        //System.out.println("Range: " + min + " -> " + max);
         return data;
     }
 
@@ -345,12 +334,10 @@ public class DataLogic {
                 }
             }
             byte[] compressedData = baos3.toByteArray();
-            //System.out.println("Block count="+blockCount);
 
             dos2.writeLong(chunk.getTimestamp());
             IOLogic.write(dos2, chunk.getPosition());
             dos2.writeByte(chunk.getType());
-            //System.out.println("CompressedLen="+compressedData.length);
             dos2.writeInt(compressedData.length);
             dos2.write(compressedData);
             for (int j = 25 + compressedData.length; j < 5120; j++) {
@@ -362,9 +349,8 @@ public class DataLogic {
                 offsetSizeTable[chunkIndex.z][chunkIndex.y][chunkIndex.x][0] = i;
                 timestampTable[chunkIndex.z][chunkIndex.y][chunkIndex.x] = chunk.getTimestamp();
             } catch (ArrayIndexOutOfBoundsException e) {
-                e.printStackTrace();
+                log.log(Level.WARNING, e.toString(), e);
                 log.log(Level.INFO, "ChunkPosition: " + chunk.getPosition() + "SuperChunkIndex: " + superChunkIndex + ", index=" + chunkIndex);
-                //System.out.println("ChunkPosition: " + chunk.getPosition() + "SuperChunkIndex: " + superChunkIndex + ", index=" + chunkIndex);
             }
         }
         dos2.flush();
@@ -445,7 +431,7 @@ public class DataLogic {
              byte[] save = baos.toByteArray();
              String sTxt = ByteUtils.toStringDump(save);
              if (oTxt.equals(sTxt))
-             System.out.println("Identical");
+             log.fine("Identical");
              else
              {
              StringTokenizer oST = new StringTokenizer(oTxt, "\r\n");
@@ -456,8 +442,8 @@ public class DataLogic {
              String sLine = sST.nextToken();
              if (!oLine.equals(sLine))
              {
-             System.out.println("O: "+oLine);
-             System.out.println("S: "+sLine);
+             log.fine("O: "+oLine);
+             log.fine("S: "+sLine);
              }
              }
              }
@@ -467,7 +453,7 @@ public class DataLogic {
              }
              catch (Exception e)
              {
-             e.printStackTrace();
+             log.log(Level.WARNING, e.toString(), e);
              return;
              }
              */

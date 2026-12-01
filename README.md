@@ -58,14 +58,15 @@ git tag v3.0.1 && git push origin v3.0.1
 - ✅ Python 3 scripting — Blender-style console and `smedit` API (GraalPy, downloaded on first use), replacing macros
 - ✅ Release pipeline — `.dmg` / `.msi` / `.deb` installers, in-app auto-updater, and in-app bug reporting
 - ✅ Dead-code cleanup — ~5k lines of unused legacy JGL rendering classes removed
+- ✅ Blueprint type detection — ships, stations, shops, asteroids and planets keep their type and classification (e.g. Mining, Shipyard) through open and save
+- ✅ Mod blocks — `modmappings.smbmm` travels with the blueprint on save, and mod block names show in the block info panel
+- ✅ Axis-aligned 2D views (front/back/top/bottom/sides) under View → 2D View
+- ✅ Startup loads the StarMade install off the Swing EDT
+- ✅ Logging — `System.out`/`printStackTrace` calls routed through `java.util.logging` (outside the vendored vecmath)
 
 ### In Progress / Planned
-- 🟡 Code modernization — ~210 `System.out`/`printStackTrace` calls still bypass the logging framework; heavy `preLoad()` still runs on the EDT; leftover duplicates (`*Action1`, `SparseMatrixNew/Old`); typed enums instead of `int[][]` plugin classifications
-- 🟡 Auto-detect blueprint type (ship/station/planet) on open — currently always assumes ship
-- 🟡 Read `modmappings.smbmm` so mod blocks resolve to the right types
+- 🟡 Code modernization — typed enums instead of `int[][]` plugin classifications
 - 🟡 Editable rail docking (rails are preserved, but not modeled or editable)
-- 🟡 Refresh importer/exporter block mappings (`schematic_map.xml`, `color_map.xml`) against current block IDs
-- 🟡 Axis-locked 2D views (front/top/side) on top of the existing orthographic mode
 - 🟡 View/edit/export cross-sections
 - 🟡 Modernize UI assets
 - 🟡 Python scripting extras — startup scripts, script-defined menu items, a built-in script editor

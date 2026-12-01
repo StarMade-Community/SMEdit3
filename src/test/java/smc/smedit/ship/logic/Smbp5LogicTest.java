@@ -49,6 +49,23 @@ class Smbp5LogicTest {
     }
 
     @Test
+    void headerKindRoundTrips(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws IOException {
+        SparseMatrix<Block> grid = new SparseMatrix<>();
+        grid.set(0, 0, 0, blk(5));
+        Smbp5Logic.EntityKind shipyard = new Smbp5Logic.EntityKind(2, 10); // SPACE_STATION, SHIPYARD_STATION
+        java.io.File header = new java.io.File(dir, "header.smbph");
+        try (java.io.OutputStream out = new java.io.FileOutputStream(header)) {
+            Smbp5Logic.writeHeader(grid, shipyard, out);
+        }
+        assertEquals(shipyard, Smbp5Logic.readKind(header));
+        assertEquals(smc.smedit.mods.IBlocksPlugin.TYPE_STATION, shipyard.pluginType());
+        assertEquals(new Smbp5Logic.EntityKind(2, 9),
+                Smbp5Logic.EntityKind.forPluginType(smc.smedit.mods.IBlocksPlugin.TYPE_STATION));
+        assertEquals(null, Smbp5Logic.EntityKind.ofType(42));
+        assertEquals(null, Smbp5Logic.readKind(new java.io.File(dir, "missing.smbph")));
+    }
+
+    @Test
     void writesMinimalValidV5Meta() throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         Smbp5Logic.writeMeta(baos);

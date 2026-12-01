@@ -50,7 +50,7 @@ public class EntityLogic {
                         sm.getEntities().add(entity);
                     } catch (Exception e) {
                         log.log(Level.WARNING, "Bad entity read!", e);
-                        System.out.println("Bad entity read: " + e);
+                        log.fine("Bad entity read: " + e);
                         //e.printStackTrace();
                     }
                 }

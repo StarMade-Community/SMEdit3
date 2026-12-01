@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.lwjgl;
 
+import java.util.logging.Logger;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.File;
@@ -62,6 +63,8 @@ import smc.smedit.util.lwjgl.win.JGLTextureCache;
  * texture (e.g. all console colours → {@code Consoles.png}) share the id.
  */
 public final class LodModelCache {
+
+    private static final Logger log = Logger.getLogger(LodModelCache.class.getName());
 
     private LodModelCache() {
     }
@@ -186,7 +189,7 @@ public final class LodModelCache {
             return new LodModel(positions, toFloatArray(uv), toIntArray(tris), textureId);
         } catch (RuntimeException e) {
             // Never let a malformed model take down the render thread — fall back.
-            System.err.println("[LOD] failed to load model '" + lodShape + "': " + e);
+            log.warning("[LOD] failed to load model '" + lodShape + "': " + e);
             return null;
         }
     }

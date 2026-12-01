@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui.act.plugin;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.beans.IntrospectionException;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
@@ -29,6 +31,8 @@ import java.lang.reflect.Method;
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
 public class FilePropertyDescriptor extends PropertyDescriptor {
+
+    private static final Logger log = Logger.getLogger(FilePropertyDescriptor.class.getName());
 
     private final FilePropertyInfo mInfo;
 
@@ -62,7 +66,7 @@ public class FilePropertyDescriptor extends PropertyDescriptor {
         try {
             pe.setValue(getReadMethod().invoke(bean));
         } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException e1) {
-            e1.printStackTrace();
+            log.log(Level.WARNING, e1.toString(), e1);
         }
         pe.addPropertyChangeListener(new PropertyChangeListener() {
             @Override
@@ -70,7 +74,7 @@ public class FilePropertyDescriptor extends PropertyDescriptor {
                 try {
                     getWriteMethod().invoke(bean, pe.getValue());
                 } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException e) {
-                    e.printStackTrace();
+                    log.log(Level.WARNING, e.toString(), e);
                 }
             }
         });

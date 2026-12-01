@@ -17,7 +17,10 @@
  */
 package smc.smedit.ship.logic;
 
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Iterator;
@@ -25,6 +28,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.ship.data.Block;
 import smc.smedit.vecmath.Point3i;
 
@@ -47,9 +51,13 @@ public final class Smbp5Logic {
     /** ControlElementMap disk serialization version (marker = -(1024 + this)). */
     private static final int CONTROL_MAP_SERIALIZATION_VERSION = 2;
 
-    /** Entity type ordinal for a ship. */
-    private static final int ENTITY_TYPE_SHIP = 0;
-    private static final int CLASSIFICATION_GENERAL = 0;
+    // StarMade BlueprintType ordinals (SM: blueprintnw/BlueprintType).
+    static final int ENTITY_TYPE_SHIP = 0;
+    static final int ENTITY_TYPE_SHOP = 1;
+    static final int ENTITY_TYPE_STATION = 2;
+    static final int ENTITY_TYPE_MANAGED_ASTEROID = 3;
+    static final int ENTITY_TYPE_ASTEROID = 4;
+    static final int ENTITY_TYPE_PLANET = 5;
     private static final byte META_FINISH = 1;
 
     /**
@@ -59,6 +67,70 @@ public final class Smbp5Logic {
     private static String gameVersion = "0.203.0";
 
     private Smbp5Logic() {
+    }
+
+    /**
+     * What a blueprint is: its header's StarMade {@code BlueprintType} and
+     * {@code BlueprintClassification} ordinals (e.g. a station classed as a shipyard).
+     */
+    public record EntityKind(int entityType, int classification) {
+
+        public static final EntityKind SHIP = new EntityKind(ENTITY_TYPE_SHIP, 0);
+
+        /** The default kind for an SMEdit plugin type ({@code IBlocksPlugin.TYPE_*}). */
+        public static EntityKind forPluginType(int pluginType) {
+            return ofType(switch (pluginType) {
+                case IBlocksPlugin.TYPE_STATION -> ENTITY_TYPE_STATION;
+                case IBlocksPlugin.TYPE_SHOP -> ENTITY_TYPE_SHOP;
+                case IBlocksPlugin.TYPE_FLOATINGROCK -> ENTITY_TYPE_ASTEROID;
+                case IBlocksPlugin.TYPE_PLANET -> ENTITY_TYPE_PLANET;
+                default -> ENTITY_TYPE_SHIP;
+            });
+        }
+
+        /** {@code entityType} with the game's default classification for it, or null if unknown. */
+        public static EntityKind ofType(int entityType) {
+            if (entityType < ENTITY_TYPE_SHIP || entityType > ENTITY_TYPE_PLANET) {
+                return null;
+            }
+            // SM: EntityType.getDefaultClassification -> BlueprintClassification ordinals.
+            return new EntityKind(entityType, switch (entityType) {
+                case ENTITY_TYPE_SHOP -> 21;             // NONE_SHOP
+                case ENTITY_TYPE_STATION -> 9;           // NONE_STATION
+                case ENTITY_TYPE_MANAGED_ASTEROID -> 19; // NONE_ASTEROID_MANAGED
+                case ENTITY_TYPE_ASTEROID -> 18;         // NONE_ASTEROID
+                case ENTITY_TYPE_PLANET -> 20;           // NONE_PLANET
+                default -> 0;                            // NONE
+            });
+        }
+
+        /** The SMEdit plugin type ({@code IBlocksPlugin.TYPE_*}) that edits this kind. */
+        public int pluginType() {
+            return switch (entityType) {
+                case ENTITY_TYPE_STATION -> IBlocksPlugin.TYPE_STATION;
+                case ENTITY_TYPE_SHOP -> IBlocksPlugin.TYPE_SHOP;
+                case ENTITY_TYPE_ASTEROID, ENTITY_TYPE_MANAGED_ASTEROID -> IBlocksPlugin.TYPE_FLOATINGROCK;
+                case ENTITY_TYPE_PLANET -> IBlocksPlugin.TYPE_PLANET;
+                default -> IBlocksPlugin.TYPE_SHIP;
+            };
+        }
+    }
+
+    /**
+     * Reads the entity type and classification from a {@code header.smbph} of any
+     * version (SM: {@code BlueprintEntry.readHeader}); null if it can't be read.
+     */
+    public static EntityKind readKind(File header) {
+        try (DataInputStream in = new DataInputStream(new FileInputStream(header))) {
+            int version = in.readInt();
+            if (version >= 5) {
+                in.readUTF(); // game version
+            }
+            EntityKind kind = EntityKind.ofType(in.readInt());
+            return kind != null && version >= 3 ? new EntityKind(kind.entityType(), in.readInt()) : kind;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     public static void setGameVersion(String version) {
@@ -73,6 +145,11 @@ public final class Smbp5Logic {
      * mass/price from the element counts).
      */
     public static void writeHeader(SparseMatrix<Block> grid, OutputStream os) throws IOException {
+        writeHeader(grid, EntityKind.SHIP, os);
+    }
+
+    /** {@link #writeHeader(SparseMatrix, OutputStream)} for a blueprint of the given kind. */
+    public static void writeHeader(SparseMatrix<Block> grid, EntityKind kind, OutputStream os) throws IOException {
         final DataOutputStream out = new DataOutputStream(os);
 
         // Tally element counts (ascending block id) and the bounding box.
@@ -108,8 +185,8 @@ public final class Smbp5Logic {
 
         out.writeInt(HEADER_VERSION);
         out.writeUTF(gameVersion);
-        out.writeInt(ENTITY_TYPE_SHIP);
-        out.writeInt(CLASSIFICATION_GENERAL);
+        out.writeInt(kind.entityType());
+        out.writeInt(kind.classification());
         out.writeFloat(minX);
         out.writeFloat(minY);
         out.writeFloat(minZ);

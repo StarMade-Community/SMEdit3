@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui.act.plugin;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Rectangle;
@@ -31,6 +33,8 @@ import smc.smedit.logic.utils.ConvertLogic;
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
 public class GenericPropertyEditor implements PropertyEditor {
+
+    private static final Logger log = Logger.getLogger(GenericPropertyEditor.class.getName());
 
     private final Object mBean;
     private final PropertyDescriptor mDescriptor;
@@ -87,7 +91,7 @@ public class GenericPropertyEditor implements PropertyEditor {
                 return null;
             }
         } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
             return null;
         }
     }
@@ -118,7 +122,7 @@ public class GenericPropertyEditor implements PropertyEditor {
             try {
                 mDescriptor.getWriteMethod().invoke(mBean, val);
             } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException e) {
-                e.printStackTrace();
+                log.log(Level.WARNING, e.toString(), e);
             }
         }
     }

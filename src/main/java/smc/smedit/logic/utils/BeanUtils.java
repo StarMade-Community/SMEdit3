@@ -7,6 +7,8 @@
  */
 package smc.smedit.logic.utils;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.beans.BeanInfo;
 import java.beans.IntrospectionException;
 import java.beans.Introspector;
@@ -26,6 +28,8 @@ import java.util.Map;
 import smc.smedit.data.Bean;
 
 public class BeanUtils {
+
+    private static final Logger log = Logger.getLogger(BeanUtils.class.getName());
 
     @SuppressWarnings("unchecked")
     public static void set(Object to, Object from) {
@@ -52,11 +56,8 @@ public class BeanUtils {
                     Method read = fromProp.getReadMethod();
                     Method write = toProp.getWriteMethod();
                     if ((read != null) && (write != null)) {
-                    //System.out.println("From: "+fromClass.getName()+", "+fromProps[i].getName()+", "+fromType.getName()+", "+read.getName());
-                    //System.out.println("  To: "+toClass.getName()+", "+toProps[j].getName()+", "+toType.getName()+", "+write.getName());	                	
                         Object[] args = new Object[1];
                         args[0] = read.invoke(from, new Object[0]);
-                    //System.out.println(" Val: "+args[0]);                        
                         if (args[0] instanceof Bean) {
                             try {
                                 args[0] = ((Bean) args[0]).clone();
@@ -70,7 +71,7 @@ public class BeanUtils {
                 }
             }
         } catch (IntrospectionException | IllegalAccessException e1) {
-            e1.printStackTrace();
+            log.log(Level.WARNING, e1.toString(), e1);
         } catch (InvocationTargetException e3) {
         }
     }
@@ -101,22 +102,19 @@ public class BeanUtils {
                     } else if (type.equals("boolean")) {
                         value = new Boolean((String) value);
                     } else {
-                        System.err.println("BeanUtils.set, need to convert " + type);
+                        log.warning("BeanUtils.set, need to convert " + type);
                     }
                 }
                 Method write = toProp.getWriteMethod();
                 if (write != null) {
-                //System.out.println("From: "+fromClass.getName()+", "+fromProps[i].getName()+", "+fromType.getName()+", "+read.getName());
-                //System.out.println("  To: "+toClass.getName()+", "+toProps[j].getName()+", "+toType.getName()+", "+write.getName());                      
                     Object[] args = new Object[1];
                     args[0] = value;
-                    //System.out.println(" Val: "+args[0]);                        
                     write.invoke(to, args);
                     return true;
                 }
             }
         } catch (IntrospectionException | IllegalAccessException e1) {
-            e1.printStackTrace();
+            log.log(Level.WARNING, e1.toString(), e1);
         } catch (InvocationTargetException e3) {
         }
         return false;
@@ -149,7 +147,7 @@ public class BeanUtils {
                 return read.invoke(bean, new Object[0]);
             }
         } catch (IntrospectionException | IllegalAccessException e1) {
-            e1.printStackTrace();
+            log.log(Level.WARNING, e1.toString(), e1);
         } catch (InvocationTargetException e3) {
         }
         return null;
@@ -217,9 +215,9 @@ public class BeanUtils {
             }
             return true;
         } catch (IntrospectionException | IllegalAccessException e1) {
-            e1.printStackTrace();
+            log.log(Level.WARNING, e1.toString(), e1);
         } catch (InvocationTargetException e3) {
-            e3.getTargetException().printStackTrace();
+            log.log(Level.WARNING, e3.getTargetException().toString(), e3.getTargetException());
         }
         return false;
     }
@@ -305,11 +303,10 @@ public class BeanUtils {
                 Method write = beanProps[i].getWriteMethod();
                 if ((read != null) && (write != null)) {
                     list.add(beanProps[i].getName());
-                    //System.out.println("Adding property '"+beanProps[i].getName()+" with read="+read.getName()+", write="+write.getName());
                 }
             }
         } catch (IntrospectionException e1) {
-            e1.printStackTrace();
+            log.log(Level.WARNING, e1.toString(), e1);
         }
         return list;
     }

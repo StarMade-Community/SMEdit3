@@ -37,6 +37,29 @@ class BlueprintMetaTest {
     }
 
     @Test
+    void modMappingsTravelWithMetaAndParse(@TempDir Path tmp) throws IOException {
+        Path src = Files.createDirectories(tmp.resolve("src"));
+        Files.write(src.resolve("meta.smbpm"), new byte[]{0, 0, 0, 5, 1});
+        // Older StarLoader deflated the file; current builds write plain text.
+        ByteArrayOutputStream deflated = new ByteArrayOutputStream();
+        try (java.util.zip.DeflaterOutputStream z = new java.util.zip.DeflaterOutputStream(deflated)) {
+            z.write("MyMod~Plasma Block~1830\nbad line\nMyMod~Glow~1831\n".getBytes());
+        }
+        Files.write(src.resolve(BlueprintMeta.MOD_MAPPINGS), deflated.toByteArray());
+
+        BlueprintMeta meta = BlueprintMeta.read(src.resolve("meta.smbpm").toFile());
+        assertEquals(Map.of((short) 1830, "MyMod~Plasma Block", (short) 1831, "MyMod~Glow"), meta.getModBlocks());
+
+        Path dst = Files.createDirectories(tmp.resolve("dst")); // Save As to a new folder
+        meta.write(dst.toFile());
+        assertArrayEquals(deflated.toByteArray(), Files.readAllBytes(dst.resolve(BlueprintMeta.MOD_MAPPINGS)));
+
+        Files.writeString(src.resolve(BlueprintMeta.MOD_MAPPINGS), "MyMod~Glow~1900\n");
+        assertEquals(Map.of((short) 1900, "MyMod~Glow"),
+                BlueprintMeta.read(src.resolve("meta.smbpm").toFile()).getModBlocks());
+    }
+
+    @Test
     void putTextReplacesOnlyGivenPositionsAndKeepsEverythingElse(@TempDir Path tmp) throws IOException {
         // An older-build duplicate keyed by block type (479) beside the orientation-keyed live entry.
         long live = (2L << 48) | TemplateLogic.pack(1, 2, 3);

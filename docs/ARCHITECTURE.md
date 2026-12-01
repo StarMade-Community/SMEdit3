@@ -60,9 +60,10 @@ now launched directly:
    StarMade game folder), persisted to `~/.josm`. Its **"Start SMEdit"** button
    launches the editor directly.
 3. `smc.smedit.ui.RenderFrame` — the actual main editor window. `RenderFrame.main`
-   → `preLoad()` (`StarMadeLogic.setBaseDir()`: resolves the install, registers
-   the built-in plugins and discovers any external plugin jars) →
-   `startup()` builds the UI. The viewport renders through Vulkan, falling back
+   resolves the install folder on the EDT (`resolveHome()`, may prompt), then runs
+   `StarMadeLogic.setBaseDir()` on a worker thread (registers the built-in plugins,
+   discovers external plugin jars, and loads the block config via the plugin
+   factories — ~1s) → `startup()` builds the UI back on the EDT. The viewport renders through Vulkan, falling back
    to OpenGL and then to a software renderer (see §3). Auto-loads a hardcoded default blueprint `"Omen-Navy-Class"`
    ([RenderFrame.java:141](../src/main/java/smc/smedit/ui/RenderFrame.java)).
 
@@ -79,7 +80,7 @@ removed. Validation is now consistent (`StarMade.jar` present, dropping the
 extra `CrashAndBugReport.jar` requirement that modern StarMade may not ship). The
 OptionScreen also has a **Browse…** button for manual selection. (Minor
 follow-up: the resolver still exists in two places — `Paths` and
-`StarMadeLogic`/`RenderFrame.preLoad` — worth consolidating into one.)
+`StarMadeLogic`/`RenderFrame.resolveHome` — worth consolidating into one.)
 
 ---
 
@@ -320,13 +321,13 @@ Python panel's download button again.
    cross-type-method surgery that previously produced 182 compile errors. It's pure
    LOC cleanup with no functional payoff, so it's parked until after the initial
    release.
-5. 🟡 **Swing EDT — top-level path fixed.** `SMEdit.main` now marshals all Swing
+5. ✅ **Swing EDT — startup fixed.** `SMEdit.main` now marshals all Swing
    startup (look-and-feel, folder chooser, `OptionScreen`) onto the EDT via
    `SwingUtilities.invokeLater` (`GpuOffload` stays first on the main thread, before
    any AWT init); `RenderFrame.startup()` is reached only from `OptionScreen`'s
-   EDT button handler, so the frame is now built/shown on the EDT. Remaining: the
-   heavy `preLoad()` still runs on the EDT (a brief freeze, not a race), and the
-   separate LWJGL render thread coexists by design.
+   EDT button handler, so the frame is now built/shown on the EDT. The ~1s install
+   load (plugin registration + block config) runs on a worker thread before the
+   frame is built. The separate LWJGL render thread coexists by design.
 6. 🟡 **Logging — critical paths use the framework; bulk sweep pending.** Config/
    startup errors now go through `java.util.logging` (routed to the log tab/file by
    `smc.smedit.log`), and 11 redundant `printStackTrace()`-after-`log.log` calls

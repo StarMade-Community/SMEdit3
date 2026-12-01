@@ -132,7 +132,7 @@ public class VegetationFactory implements IStarMadePluginFactory {
             if (val > 0) {
                 entry.setBlockID(val);
             } else {
-                System.err.println("Unknown block type '" + id + "' : " + XMLUtils.writeString(b));
+                log.warning("Unknown block type '" + id + "' : " + XMLUtils.writeString(b));
                 return null;
             }
         }

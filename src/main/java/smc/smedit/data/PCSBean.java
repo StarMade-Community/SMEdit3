@@ -69,19 +69,19 @@ public class PCSBean extends Bean {
             listeners.add(pcl);
         }
         if (debug) {
-            System.out.println(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
+            log.fine(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
         }
     }
 
     public void addPropertyChangeListener(java.beans.PropertyChangeListener pcl) {
         if (pcl == null) {
-            System.out.println("addPropertyChangeListener - wtf???");
+            log.fine("addPropertyChangeListener - wtf???");
         }
         synchronized (mGenericListeners) {
             mGenericListeners.add(pcl);
         }
         if (debug) {
-            System.out.println(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
+            log.fine(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
         }
     }
 
@@ -95,7 +95,7 @@ public class PCSBean extends Bean {
             }
         }
         if (debug) {
-            System.out.println(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
+            log.fine(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
         }
     }
 
@@ -145,7 +145,7 @@ public class PCSBean extends Bean {
         queueEvent = null;
         for (PropertyChangeListener pcl : pcls) {
             if (debug) {
-                System.out.println(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
+                log.fine(shortName(pcl) + " hears change on " + shortName(this) + " for " + queueEvent.getPropertyName());
             }
             pcl.propertyChange(ev);
         }

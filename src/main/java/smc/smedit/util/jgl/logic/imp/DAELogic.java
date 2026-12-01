@@ -21,6 +21,7 @@
  */
 package smc.smedit.util.jgl.logic.imp;
 
+import java.util.logging.Logger;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,6 +42,8 @@ import org.w3c.dom.Node;
 
 public class DAELogic {
 
+    private static final Logger log = Logger.getLogger(DAELogic.class.getName());
+
     private static final Map<String, Point4f> mGeometryMaterials = new HashMap<>();
     private static final Map<String, Point4f> mLibraryMaterials = new HashMap<>();
     private static final Map<String, Point4f> mLibraryEffects = new HashMap<>();
@@ -48,20 +51,19 @@ public class DAELogic {
     public static JGLNode readDAE(InputStream is) {
         JGLGroup dae = new JGLGroup();
         Document doc = XMLUtils.readStream(is);
-        System.out.println("Indexing");
+        log.fine("Indexing");
         indexLibraryEffects(doc);
         indexLibraryMaterials(doc);
         indexGeometryMaterials(doc);
-        System.out.println("Looking for geometries");
+        log.fine("Looking for geometries");
         for (Node g : XMLUtils.findNodes(doc, "COLLADA/library_geometries/geometry")) {
-            System.out.println("Geometry " + XMLUtils.getAttribute(g, "id"));
+            log.fine("Geometry " + XMLUtils.getAttribute(g, "id"));
             for (Node t : XMLUtils.findNodes(g, "mesh/triangles")) {
                 JGLObj o = new JGLObj();
-                //System.out.println("Triangles");
                 int triCount = IntegerUtils.parseInt(XMLUtils.getAttribute(t, "count"));
                 Point4f color = getColor(t);
                 if (color == null) {
-                    System.out.println("no color");
+                    log.fine("no color");
                     color = new Point4f(.9f, .9f, .9f, .9f);
                 }
                 Map<Integer, String> offsetToSemantic;
@@ -81,7 +83,7 @@ public class DAELogic {
                     }
                     List<Point3f> positions = findFloatArray(t.getParentNode(), source);
                     if (positions == null) {
-                        System.out.println("  no position source, sematic=" + semantic + ", offset=" + offset + ", source=" + source);
+                        log.fine("  no position source, sematic=" + semantic + ", offset=" + offset + ", source=" + source);
                         continue;
                     }
                     offsetToSemantic.put(offset, semantic);
@@ -90,7 +92,7 @@ public class DAELogic {
                 }
                 Node p = XMLUtils.findFirstNode(t, "p");
                 if (p == null) {
-                    System.out.println("  no p node");
+                    log.fine("  no p node");
                     continue;
                 }
                 //List<Short> triangles = new ArrayList<Short>();
@@ -98,9 +100,9 @@ public class DAELogic {
                 StringTokenizer st = new StringTokenizer(triTxt, " \r\n\t");
                 int count = st.countTokens();
                 if (count != triCount * 3 * offsetToSemantic.size()) {
-                    System.err.println("Odd count of triangles! Expected " + triCount + " -> " + triCount * 3 * offsetToSemantic.size() + ", got " + count);
-                    System.err.println(triTxt);
-                    System.err.println("--------------------------------------------------");
+                    log.warning("Odd count of triangles! Expected " + triCount + " -> " + triCount * 3 * offsetToSemantic.size() + ", got " + count);
+                    log.warning(String.valueOf(triTxt));
+                    log.warning("--------------------------------------------------");
                     continue;
                 }
                 for (int i = 0; i < triCount * 3; i++) {
@@ -120,19 +122,18 @@ public class DAELogic {
                         nn = semanticToTriangles.get("NORMAL").get(i);
                     }
                     String id = vv + "-" + nn;
-                    //System.out.println("  "+id);
                     if (combos.containsKey(id)) {
                         oTris.add(combos.get(id).shortValue());
                     } else {
                         if (vv >= semanticToFloats.get("VERTEX").size()) {
-                            System.out.println("Bad position index " + vv + " (out of " + semanticToFloats.get("VERTEX").size() + ")");
+                            log.fine("Bad position index " + vv + " (out of " + semanticToFloats.get("VERTEX").size() + ")");
                             continue;
                         }
                         Point3f vvp = semanticToFloats.get("VERTEX").get(vv);
                         oVerts.add(vvp);
                         if (semanticToTriangles.containsKey("NORMAL")) {
                             if (nn >= semanticToFloats.get("NORMAL").size()) {
-                                System.out.println("Bad normal index " + nn + " (out of " + semanticToFloats.get("NORMALS").size() + ")");
+                                log.fine("Bad normal index " + nn + " (out of " + semanticToFloats.get("NORMALS").size() + ")");
                                 continue;
                             }
                             Point3f nnp = semanticToFloats.get("NORMAL").get(nn);
@@ -148,7 +149,6 @@ public class DAELogic {
                     o.setNormals(oNorms);
                 }
                 o.setIndices(oTris);
-                //System.out.println("Converted to verts="+oVerts.size()+", norms="+oNorms.size()+", tris="+oTris.size());
                 if (color == null) {
                 } else {
                     List<Point4f> colors = new ArrayList<>();
@@ -157,11 +157,11 @@ public class DAELogic {
                     }
                     o.setColors(colors);
                 }
-                System.out.println("  added");
+                log.fine("  added");
                 dae.add(o);
             }
         }
-        System.out.println("Created " + dae.getChildren().size() + " objects");
+        log.fine("Created " + dae.getChildren().size() + " objects");
         return dae;
     }
 
@@ -203,7 +203,7 @@ public class DAELogic {
             floats.add(p);
         }
         if (st.countTokens() != 0) {
-            System.err.println("Odd numer of tokens for " + XMLUtils.getText(fsrc));
+            log.warning("Odd numer of tokens for " + XMLUtils.getText(fsrc));
         }
         return floats;
     }

@@ -74,8 +74,7 @@ public class SMEdit {
             }
             GlobalConfiguration.createDirectories();
             BugReport.startFileLog(); // needs the Logs directory created above
-            // preLoad() resolves the StarMade base dir into StarMadeLogic, then
-            // opens the editor (this is exactly what the old "Start SMEdit" did).
+            // Resolves the install folder, loads it off the EDT, then opens the editor.
             RenderFrame.main(args);
         });
     }

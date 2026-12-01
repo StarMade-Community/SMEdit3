@@ -17,6 +17,8 @@
  */
 package smc.smedit.ui;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Paint;
@@ -50,6 +52,8 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
 public class BlockTypeColors {
+
+    private static final Logger log = Logger.getLogger(BlockTypeColors.class.getName());
 
     public static final Paint HULL_RED = Color.red;
 
@@ -126,7 +130,7 @@ public class BlockTypeColors {
                 }
             }
         } catch (Exception e) {
-            System.err.println("Block color approximation failed: " + e);
+            log.warning("Block color approximation failed: " + e);
         } finally {
             // Publish results and avoid recomputing on every getFillColor call,
             // even if sampling failed (fallback colors then cover the gaps).
@@ -635,7 +639,7 @@ public class BlockTypeColors {
                 String name = XMLUtils.getAttribute(n, "name");
                 String type = XMLUtils.getAttribute(n, "type");
                 if (!mBlockTypes.containsKey(type)) {
-                    System.err.println("No ID found for '" + type + "', - " + name);
+                    log.warning("No ID found for '" + type + "', - " + name);
                     continue;
                 }
                 short id = ShortUtils.parseShort(mBlockTypes.get(type));
@@ -796,7 +800,7 @@ public class BlockTypeColors {
                 }
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            log.log(Level.WARNING, e.toString(), e);
         }
         mBlockIconsLoaded = true;
     }

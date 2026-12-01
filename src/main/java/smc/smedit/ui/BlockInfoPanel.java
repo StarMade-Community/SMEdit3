@@ -244,7 +244,7 @@ public class BlockInfoPanel extends JPanel {
             }
             short id = b.getBlockID();
             String pos = "(" + p.x + ", " + p.y + ", " + p.z + ")";
-            String name = BlockGroups.BLOCK_NAMES.getOrDefault(id, "?");
+            String name = BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "?"));
             if (full) {
                 rows.add(new Object[]{pos, id, name, (int) b.getOrientation(),
                     styleName(BlockTypeColors.getBlockStyle(id)), BlockTypeColors.getBlockSlab(id),

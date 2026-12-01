@@ -20,6 +20,7 @@ package smc.smedit.ui.logic;
 import java.io.File;
 
 import smc.smedit.data.Entity;
+import smc.smedit.ship.logic.Smbp5Logic.EntityKind;
 
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
@@ -32,6 +33,7 @@ public class ShipSpec {
     public static final int FILE = 3;
 
     private int mClassification;
+    private EntityKind mKind;
     private int mType;
     private String mName;
     private Entity mEntity;
@@ -80,5 +82,19 @@ public class ShipSpec {
 
     public void setClassification(int classification) {
         mClassification = classification;
+        mKind = null;
+    }
+
+    /** The blueprint type/classification to save as; defaults from the plugin classification. */
+    public EntityKind getKind() {
+        return mKind != null ? mKind : EntityKind.forPluginType(mClassification);
+    }
+
+    /** Sets the kind (null is ignored) and the matching plugin classification. */
+    public void setKind(EntityKind kind) {
+        if (kind != null) {
+            mClassification = kind.pluginType();
+            mKind = kind;
+        }
     }
 }

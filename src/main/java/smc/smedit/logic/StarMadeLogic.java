@@ -146,7 +146,6 @@ public class StarMadeLogic {
                             for (StringTokenizer st = new StringTokenizer(plugins, ","); st.hasMoreTokens();) {
                                 String plugin = st.nextToken();
                                 blocksPlugins.add(plugin);
-                                //System.out.println("BLock Plugin = "+plugin);
                             }
                         }
                         String factories = manifest.getMainAttributes().getValue("PluginFactories");
@@ -154,7 +153,6 @@ public class StarMadeLogic {
                             for (StringTokenizer st = new StringTokenizer(factories, ","); st.hasMoreTokens();) {
                                 String factory = st.nextToken();
                                 pluginFactories.add(factory);
-                                //System.out.println("Plugin Factory = "+factory);
                             }
                         }
                     } catch (IOException e) {

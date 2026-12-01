@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.lwjgl;
 
+import java.util.logging.Logger;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.FocusEvent;
@@ -56,6 +57,8 @@ import smc.smedit.vecmath.Vector3f;
 
 @SuppressWarnings("serial")
 public class LWJGLRenderPanel extends RenderPanel {
+
+    private static final Logger log = Logger.getLogger(LWJGLRenderPanel.class.getName());
 
     private final JGLCanvas mCanvas;
     private final JGLScene mScene;
@@ -185,7 +188,7 @@ public class LWJGLRenderPanel extends RenderPanel {
     public void toggleCameraMode() {
         mCameraMode = (mCameraMode == CameraMode.ORBIT)
                 ? CameraMode.FIRST_PERSON : CameraMode.ORBIT;
-        System.out.println("Camera mode: " + mCameraMode);
+        log.fine("Camera mode: " + mCameraMode);
     }
 
     @Override
@@ -260,6 +263,12 @@ public class LWJGLRenderPanel extends RenderPanel {
             axis.scale(1f / len);
         }
         setLookAt(axis);
+    }
+
+    @Override
+    public void viewAlong(float x, float y, float z) {
+        setOrthographic(true);
+        setLookAt(new Point3f(x, y, z));
     }
 
     public void setLookAt(Point3f axis) {
@@ -1094,15 +1103,12 @@ public class LWJGLRenderPanel extends RenderPanel {
         mUniverse.getCamera().moveRight(delta.x);
         mUniverse.getCamera().moveUp(delta.y);
         mUniverse.getCamera().moveForward(delta.z);
-        //System.out.println("After moveCamera=\n"+mUniverse.getCamera());
     }
 
     public void rotateCamera(Point3i delta) {
-        //System.out.println("Before rotate:\n"+mUniverse.getCamera());
         mUniverse.getCamera().yaw(delta.x * LWJGLMouseAdapter.PIXEL_TO_RADIANS);
         mUniverse.getCamera().pitch(delta.y * LWJGLMouseAdapter.PIXEL_TO_RADIANS);
         mUniverse.getCamera().roll(delta.z * LWJGLMouseAdapter.PIXEL_TO_RADIANS);
-        //System.out.println("After rotate "+delta+":\n"+mUniverse.getCamera());
     }
 
     @Override
