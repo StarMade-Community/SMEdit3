@@ -17,6 +17,7 @@
  **/
 package smc.smedit.plugins.ship.rotate;
 
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
@@ -157,18 +158,12 @@ public class RotatePlugin implements IBlocksPlugin {
             grid = rotateAround(grid, params, center);
             GridLogic.insert(modified, grid, lower);
         }
-        ShipLogic.ensureCore(modified);
+        ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         return modified;
     }
 
     private Point3i findCore(SparseMatrix<Block> grid) {
-        for (Iterator<Point3i> i = grid.iteratorNonNull(); i.hasNext();) {
-            Point3i xyz;
-            xyz = i.next();
-            if (grid.get(xyz).getBlockID() == Blocks.SHIP_CORE.getId()) {
-                return xyz;
-            }
-        }
-        return null;
+        Point3i core = ShipLogic.findCore(grid);
+        return core != null ? core : ShipLogic.core(); // a coreless entity turns about its origin
     }
 }

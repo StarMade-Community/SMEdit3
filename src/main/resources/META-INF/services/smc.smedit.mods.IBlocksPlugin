@@ -42,3 +42,4 @@ smc.smedit.plugins.ship.stripes.OmbrePlugin
 smc.smedit.plugins.ship.stripes.StripesPlugin
 smc.smedit.plugins.ship.text.ImagePlugin
 smc.smedit.plugins.ship.text.TextPlugin
+smc.smedit.plugins.all.kind.ChangeTypePlugin

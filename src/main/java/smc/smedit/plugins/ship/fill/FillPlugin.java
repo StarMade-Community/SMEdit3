@@ -17,6 +17,7 @@
  **/
 package smc.smedit.plugins.ship.fill;
 
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
@@ -98,8 +99,7 @@ public class FillPlugin implements IBlocksPlugin {
         cb.endTask();
         Point3i core = ShipLogic.findCore(modified);
         if (core == null) {
-            core = new Point3i(8, 8, 8);
-            modified.set(core, new Block(Blocks.SHIP_CORE.getId()));
+            core = ShipLogic.core(); // modify() adds it for ships; others are reached from the origin
         }
         int accessRadius = (int) (Math.pow(interior.size(), .333) / 200);
         for (Iterator<Point3i> i = interior.iterator(); i.hasNext();) {
@@ -150,6 +150,7 @@ public class FillPlugin implements IBlocksPlugin {
         Point3i upper = new Point3i();
         original.getBounds(lower, upper);
         scopeInterior(original, modified, interior, exterior, lower, upper, cb);
+        ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         int interiorSize = interior.size();
         int oneHundredPercent = params.getEmpty() + params.getMissileDumb()
                 + params.getPower() + params.getSalvage()

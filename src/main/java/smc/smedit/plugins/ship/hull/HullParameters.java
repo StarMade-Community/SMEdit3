@@ -56,9 +56,9 @@ public class HullParameters {
         mSizeX = 20;
         mSizeY = 10;
         mSizeZ = 40;
-        mCenterX = 8;
-        mCenterY = 8;
-        mCenterZ = 8;
+        mCenterX = 16; // the entity origin (ship core position)
+        mCenterY = 16;
+        mCenterZ = 16;
     }
 
     public int getType() {

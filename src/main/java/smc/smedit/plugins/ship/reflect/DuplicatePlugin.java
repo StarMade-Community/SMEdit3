@@ -17,6 +17,7 @@
  **/
 package smc.smedit.plugins.ship.reflect;
 
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
@@ -88,7 +89,7 @@ public class DuplicatePlugin implements IBlocksPlugin {
         reflectX(params, modified, sm, cb);
         reflectY(params, modified, sm, cb);
         reflectZ(params, modified, sm, cb);
-        ShipLogic.ensureCore(modified);
+        ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         return modified;
     }
 

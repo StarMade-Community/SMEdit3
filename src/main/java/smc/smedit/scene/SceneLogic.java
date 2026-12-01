@@ -17,6 +17,10 @@
  **/
 package smc.smedit.scene;
 
+import smc.smedit.vecmath.Point3i;
+
+import smc.smedit.vecmath.Point3f;
+
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -133,14 +137,74 @@ public final class SceneLogic {
     /** As above, with {@code .smd3} data at {@code version}, leaving out blocks whose id is in {@code strip}. */
     public static void writeBlueprintTree(Scene scene, SceneObject obj, File dir, int version, Set<Short> strip)
             throws IOException {
+        if (obj.getMeta() != null && railTreeChanged(scene, obj)) {
+            // The game saves the root's box around everything docked to it (it checks spawn room).
+            obj.getMeta().setRailBounds(railBounds(scene, obj));
+        }
+        writeTree(scene, obj, dir, version, strip);
+    }
+
+    private static void writeTree(Scene scene, SceneObject obj, File dir, int version, Set<Short> strip)
+            throws IOException {
         dir.mkdirs();
         for (SceneObject child : scene.childrenOf(obj.getId())) {
             if (child.getAttachedName() != null) {
-                writeBlueprintTree(scene, child, new File(dir, child.getAttachedName()), version, strip);
+                writeTree(scene, child, new File(dir, child.getAttachedName()), version, strip);
             }
         }
         // The game names a blueprint's data files after its folder (e.g. ATTACHED_0.0.0.0.smd3).
         writeObjectFolder(obj, dir, dir.getName(), false, version, strip);
+    }
+
+    /** Whether a dock anywhere in {@code obj}'s rail tree changed since it was loaded. */
+    private static boolean railTreeChanged(Scene scene, SceneObject obj) {
+        if (obj.getMeta() != null && obj.getMeta().isRailChanged()) {
+            return true;
+        }
+        for (SceneObject child : scene.childrenOf(obj.getId())) {
+            if (child.getAttachedName() != null && railTreeChanged(scene, child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The box (min x,y,z, max x,y,z) around {@code root} and everything rail-docked below it, in the
+     * root's centred block space (SM: the root's physics shape AABB, which BlueprintEntry saves).
+     */
+    public static float[] railBounds(Scene scene, SceneObject root) {
+        Matrix4f toRoot = new Matrix4f(root.getTransform());
+        toRoot.invert();
+        float[] b = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
+            -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        addBounds(scene, root, toRoot, b);
+        return b[0] > b[3] ? new float[6] : b;
+    }
+
+    private static void addBounds(Scene scene, SceneObject obj, Matrix4f toRoot, float[] b) {
+        if (obj.getGrid() != null && obj.getGrid().size() > 0) {
+            Point3i lo = new Point3i();
+            Point3i hi = new Point3i();
+            obj.getGrid().getBounds(lo, hi);
+            Matrix4f m = new Matrix4f(toRoot);
+            m.mul(obj.getTransform());
+            for (int corner = 0; corner < 8; corner++) {
+                Point3f p = new Point3f((corner & 1) == 0 ? lo.x - .5f : hi.x + .5f,
+                        (corner & 2) == 0 ? lo.y - .5f : hi.y + .5f, (corner & 4) == 0 ? lo.z - .5f : hi.z + .5f);
+                m.transform(p);
+                float[] c = {p.x - 16, p.y - 16, p.z - 16};
+                for (int i = 0; i < 3; i++) {
+                    b[i] = Math.min(b[i], c[i]);
+                    b[i + 3] = Math.max(b[i + 3], c[i]);
+                }
+            }
+        }
+        for (SceneObject child : scene.childrenOf(obj.getId())) {
+            if (child.getAttachedName() != null) {
+                addBounds(scene, child, toRoot, b);
+            }
+        }
     }
 
     /**

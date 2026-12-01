@@ -143,9 +143,7 @@ public class HullPlugin implements IBlocksPlugin {
                 break;
         }
         HollowPlugin.doHollow(modified, cb);
-        if (ShipLogic.findCore(modified) == null) {
-            modified.set(params.getCenterX(), params.getCenterY(), params.getCenterZ(), new Block(Blocks.SHIP_CORE.getId()));
-        }
+        ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         return modified;
     }
 

@@ -96,7 +96,57 @@ public final class BlueprintMeta {
     public void setRailTag(String folder, byte[] tag) {
         if (railTags.containsKey(folder)) {
             railTags.put(folder, tag);
+            railChanged = true;
         }
+    }
+
+    /**
+     * Set when a dock here changed (or this entity was docked or undocked), so the rail bounds are
+     * recomputed on save; an untouched meta keeps the game's own bounds and saves byte for byte.
+     */
+    private boolean railChanged;
+
+    public boolean isRailChanged() {
+        return railChanged;
+    }
+
+    public void markRailChanged() {
+        railChanged = true;
+    }
+
+    /**
+     * The rail section's bounds: min x,y,z then max x,y,z, the whole docked tree's box in this
+     * entity's centred space (zeros for a docked entity). Null without a rail section.
+     */
+    public float[] getRailBounds() {
+        Section rail = railSection();
+        if (rail == null) {
+            return null;
+        }
+        ByteBuffer in = ByteBuffer.wrap(rail.bytes(), 1, 24);
+        float[] out = new float[6];
+        for (int i = 0; i < 6; i++) {
+            out[i] = in.getFloat();
+        }
+        return out;
+    }
+
+    /** Sets {@link #getRailBounds}; does nothing without a rail section. */
+    public void setRailBounds(float[] bounds) {
+        Section rail = railSection();
+        if (rail == null) {
+            return;
+        }
+        byte[] bytes = rail.bytes().clone();
+        ByteBuffer out = ByteBuffer.wrap(bytes, 1, 24);
+        for (float f : bounds) {
+            out.putFloat(f);
+        }
+        sections.set(sections.indexOf(rail), new Section(rail.type(), bytes, rail.children(), rail.railPrefix()));
+    }
+
+    private Section railSection() {
+        return sections.stream().filter(s -> s.railPrefix() >= 0).findFirst().orElse(null);
     }
 
     /** A meta with no sections, for a blueprint that never had one (e.g. one a child is docked to). */
@@ -136,11 +186,12 @@ public final class BlueprintMeta {
             rail.children().add(name);
         }
         railTags.put(folderName(name), tag);
+        railChanged = true;
     }
 
     /** Drops child {@code folder}'s rail entry: it is no longer docked here. */
     public void removeRailChild(String folder) {
-        railTags.remove(folder);
+        railChanged |= railTags.remove(folder) != null;
     }
 
     public static BlueprintMeta read(File file) throws IOException {
@@ -412,6 +463,42 @@ public final class BlueprintMeta {
                 entries.put(((long) (b.getOrientation() & 0xFFFF) << 48) | TemplateLogic.pack(p.x, p.y, p.z), value);
             }
         });
+        writeText(entries, span);
+    }
+
+    /**
+     * Moves every stored text entry by {@code delta} (orientation kept), for when all blocks moved, e.g.
+     * relocating the core. Does nothing when this meta has no text this reader can rewrite.
+     */
+    public void moveText(Point3i delta) throws IOException {
+        int[] span = textSpan();
+        if (span == null) {
+            return;
+        }
+        Map<Long, String> entries = new LinkedHashMap<>();
+        rawText().forEach((key, value) -> {
+            Point3i p = position(key);
+            entries.put((key & ~0xFFFFFFFFFFFFL) | TemplateLogic.pack(p.x + delta.x, p.y + delta.y, p.z + delta.z), value);
+        });
+        writeText(entries, span);
+    }
+
+    /** Whether this meta holds manager state (inventories, settings, …) keyed by block position. */
+    public boolean hasManagerData() {
+        return manager != null;
+    }
+
+    /** Whether it has a pre-rail DOCKING section, whose block positions SMEdit can't rewrite. */
+    public boolean hasLegacyDocking() {
+        return sections.stream().anyMatch(sec -> sec.type() == DOCKING);
+    }
+
+    /** Folders of the rail-docked children whose tags this meta holds. */
+    public java.util.Set<String> railChildren() {
+        return java.util.Set.copyOf(railTags.keySet());
+    }
+
+    private void writeText(Map<Long, String> entries, int[] span) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         out.writeByte(-T_STRUCT);
@@ -434,14 +521,29 @@ public final class BlueprintMeta {
 
     /** A snapshot for undo: {@link #putText} only ever swaps the manager bytes, never mutates them. */
     public BlueprintMeta copy() {
-        BlueprintMeta copy = new BlueprintMeta(version, sections, manager, railTags);
+        BlueprintMeta copy = new BlueprintMeta(version, copySections(sections), manager, railTags);
         copy.modMappings = modMappings;
+        copy.railChanged = railChanged;
         return copy;
     }
 
-    /** Rolls this meta back to a {@link #copy} taken from it. */
+    /** Rolls this meta back to a {@link #copy} taken from it (text and other manager state, rail tags). */
     public void restore(BlueprintMeta snapshot) {
         manager = snapshot.manager;
+        railTags.clear();
+        railTags.putAll(snapshot.railTags);
+        sections.clear();
+        sections.addAll(copySections(snapshot.sections));
+        railChanged = snapshot.railChanged;
+    }
+
+    /** Sections are immutable but a rail section's child list grows when something docks: copy those. */
+    private static List<Section> copySections(List<Section> from) {
+        List<Section> out = new ArrayList<>();
+        for (Section s : from) {
+            out.add(new Section(s.type(), s.bytes(), new ArrayList<>(s.children()), s.railPrefix()));
+        }
+        return out;
     }
 
     /** Byte range [start, end) of the container's text member (type byte included), or null. */

@@ -142,20 +142,17 @@ class RailDockEditingTest {
 
     @Test
     void undockedChildDocksOnAnotherRailAndIsSaved(@TempDir File tmp) throws Exception {
-        File src = new File(home(), "blueprints/Tovitaah Class Frigate Mk6 WIP");
-        assumeTrue(new File(src, "ATTACHED_2/header.smbph").isFile(), "fixture not present");
-        Loaded l = open(src);
-        SceneObject child = l.kids().get(2);
+        Loaded l = open(isanth());
+        SceneObject child = l.kids().get(0);
         RailPose.Piece was = l.model().railDock(child).rail();
         l.model().setDockParent(child, null);
 
-        List<SceneModel.RailSpot> spots = l.model().railSpots(child);
-        SceneModel.RailSpot spot = spots.stream()
+        SceneModel.RailSpot spot = l.model().railSpots(child).stream()
                 .filter(s -> s.parent() == l.root() && !s.rail().pos().equals(was.pos())).findFirst().orElseThrow();
         var expected = l.model().dockedTransform(child, spot);
         l.model().dockTo(child, spot);
         assertEquals(l.root().getId(), child.getDockParentId());
-        assertEquals("ATTACHED_2", child.getAttachedName(), "takes the free folder name");
+        assertEquals("ATTACHED_0", child.getAttachedName(), "takes the free folder name");
         assertEquals(expected, child.getTransform());
         assertEquals(spot.rail(), l.model().railDock(child).rail());
 
@@ -163,14 +160,102 @@ class RailDockEditingTest {
         SceneModel.RailSpot next = l.model().railSpots(child).stream()
                 .filter(s -> s.parent() == l.root() && !s.rail().pos().equals(spot.rail().pos())).findFirst().orElseThrow();
         l.model().dockTo(child, next);
-        assertEquals("ATTACHED_2", child.getAttachedName());
+        assertEquals("ATTACHED_0", child.getAttachedName());
 
         File out = new File(tmp, "Copy");
         SceneLogic.writeBlueprintTree(l.model().getScene(), l.root(), out);
         Blueprint reread = BlueprintLogic.readBlueprint(out, new SceneRoundTripTest.NoopCallback());
-        assertEquals(3, reread.getChildren().size());
-        RailPose.Dock d = RailPose.dock(reread.getMeta().getRailTag("ATTACHED_2"));
+        assertEquals(1, reread.getChildren().size());
+        RailPose.Dock d = RailPose.dock(reread.getMeta().getRailTag("ATTACHED_0"));
         assertEquals(next.rail(), d.rail());
+    }
+
+    /** The install's Isanth with its docked module (five free rails on the hull). */
+    private static File isanth() {
+        File src = new File(home(), "blueprints/Isanth Type-PNR-25-M");
+        assumeTrue(new File(src, "ATTACHED_0/header.smbph").isFile(), "fixture not present");
+        return src;
+    }
+
+    @Test
+    void railRuleMatchesTheGame() {
+        home();
+        assertTrue(RailPose.isRail(smc.smedit.data.Blocks.RAIL_BASIC.getId()));
+        assertTrue(RailPose.isRail(smc.smedit.data.Blocks.RAIL_TURRET_AXIS.getId()));
+        assertTrue(RailPose.isRail(smc.smedit.data.Blocks.RAIL_ROTATOR_CLOCK_WISE.getId()));
+        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.RAIL_DOCKER.getId()));
+        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.SHIPYARD_CORE_ANCHOR.getId()));
+        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.PICKUP_POINT.getId()));
+        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.SHIP_CORE.getId()));
+        // No orientable block drawn as a 3D model counts as a track.
+        for (short id : smc.smedit.ui.BlockTypeColors.BLOCK_LOD_SHAPE.keySet()) {
+            if (id != smc.smedit.data.Blocks.RAIL_TURRET_AXIS.getId()) {
+                assertFalse(RailPose.isRail(id), "LOD block " + id);
+            }
+        }
+    }
+
+    @Test
+    void railBoundsAreRecomputedOnlyWhenADockChanged(@TempDir File tmp) throws Exception {
+        Loaded l = open(isanth());
+        float[] stored = l.root().getMeta().getRailBounds();
+
+        File same = new File(tmp, "Same");
+        SceneLogic.writeBlueprintTree(l.model().getScene(), l.root(), same);
+        assertArrayEquals(stored, BlueprintMeta.read(new File(same, "meta.smbpm")).getRailBounds(), "untouched");
+
+        SceneObject child = l.kids().get(0);
+        RailPose.Piece was = l.model().railDock(child).rail();
+        SceneModel.RailSpot spot = l.model().railSpots(child).stream()
+                .filter(s -> !s.rail().pos().equals(was.pos())).findFirst().orElseThrow();
+        l.model().dockTo(child, spot); // onto another rail: the root's tree changed
+        File out = new File(tmp, "Changed");
+        SceneLogic.writeBlueprintTree(l.model().getScene(), l.root(), out);
+        assertArrayEquals(SceneLogic.railBounds(l.model().getScene(), l.root()),
+                BlueprintMeta.read(new File(out, "meta.smbpm")).getRailBounds(), 1e-4f);
+    }
+
+    @Test
+    void dockEditsUndoAndRedoInOrderWithGridEdits() throws Exception {
+        File src = new File(home(), "blueprints/Tovitaah Class Frigate Mk6 WIP");
+        assumeTrue(new File(src, "ATTACHED_2/header.smbph").isFile(), "fixture not present");
+        Loaded l = open(src);
+        SceneModel m = l.model();
+        SceneObject child = l.kids().get(2);
+        var pose = new smc.smedit.vecmath.Matrix4f(child.getTransform());
+        byte[] tag = l.root().getMeta().getRailTag("ATTACHED_2");
+
+        m.setDockParent(child, null);
+        assertEquals(null, l.root().getMeta().getRailTag("ATTACHED_2"));
+        smc.smedit.data.UndoBuffer grid = new smc.smedit.data.UndoBuffer();
+        grid.checkpoint(child.getGrid()); // a later block edit (on a grid small enough to snapshot)
+
+        assertFalse(m.undoDockIfLatest(grid), "the grid edit is newer");
+        grid.undo(child.getGrid());
+        assertTrue(m.undoDockIfLatest(grid));
+        assertEquals(l.root().getId(), child.getDockParentId());
+        assertEquals("ATTACHED_2", child.getAttachedName());
+        assertEquals(pose, child.getTransform());
+        assertArrayEquals(tag, l.root().getMeta().getRailTag("ATTACHED_2"));
+
+        assertTrue(m.redoDockIfNext(grid), "redo the undock before the grid edit");
+        assertEquals(null, child.getDockParentId());
+        assertTrue(m.undoDockIfLatest(grid));
+
+        // Turret aim on a turret child.
+        SceneObject turret = l.kids().stream().filter(k -> m.railDock(k).onTurretAxis()).findFirst().orElseThrow();
+        double aim = m.railDock(turret).turretDegrees();
+        m.setTurretDegrees(turret, aim + 45);
+        assertEquals(aim + 45, m.railDock(turret).turretDegrees(), 1e-3);
+        assertTrue(m.undoDockIfLatest(grid));
+        assertEquals(aim, m.railDock(turret).turretDegrees(), 1e-3);
+        assertTrue(m.redoDockIfNext(grid));
+        assertEquals(aim + 45, m.railDock(turret).turretDegrees(), 1e-3);
+
+        // A new edit drops every redo.
+        assertTrue(m.undoDockIfLatest(grid));
+        grid.checkpoint(child.getGrid());
+        assertFalse(m.redoDockIfNext(grid));
     }
 
     /** Where the docker block's centre lands in the parent (centred space). */
@@ -227,6 +312,9 @@ class RailDockEditingTest {
             assertEquals(37.5f, l.model().rotatorDegrees(child));
             l.model().setRotatorDegrees(child, 120);
             assertEquals(120f, l.model().rotatorDegrees(child), "reuses the same display module");
+            l.model().undoDockIfLatest(null);
+            assertEquals(37.5f, l.model().rotatorDegrees(child), "undo restores the text");
+            l.model().redoDockIfNext(null);
 
             File out = new File(tmp, "Copy");
             SceneLogic.writeBlueprintTree(l.model().getScene(), l.root(), out);

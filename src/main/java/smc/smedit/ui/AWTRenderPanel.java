@@ -474,11 +474,21 @@ public class AWTRenderPanel extends RenderPanel {
 
     @Override
     public void undo() {
+        smc.smedit.scene.SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        if (sm != null && sm.undoDockIfLatest(mUndoer)) {
+            updateTiles();
+            return;
+        }
         restore(mUndoer.undo(StarMadeLogic.getModel()));
     }
 
     @Override
     public void redo() {
+        smc.smedit.scene.SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        if (sm != null && sm.redoDockIfNext(mUndoer)) {
+            updateTiles();
+            return;
+        }
         restore(mUndoer.redo(StarMadeLogic.getModel()));
     }
 

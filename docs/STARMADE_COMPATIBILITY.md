@@ -78,6 +78,14 @@
   blocks were stripped. A blueprint a child of which can't be converted is skipped whole. A report is
   written to `migration-report.txt`. Checked against the 127 blueprints of a 0.305.17 install (v2/v3/v6
   and `.smd2` data → v6): all convert; 5 lose removed legacy modules (ids 40, 335, 417, 418, 421).
+- **Ship core**: the core sits at **(16,16,16)** (`Ship.core` = `SEG_HALF`³; it was (8,8,8) with 16³
+  segments). `ShipLogic.core()/ensureCore` use it, and only ships are given a core — plugins that
+  re-place the core no longer add one to stations or shops. **Change Entity Type** (any entity) adds the
+  core when converting to a ship (reporting a block it overwrote) and removes it, plus the wiring it
+  heads, otherwise; a rail-docked child must stay a ship. **Move** (relocate the core) now shifts
+  wiring, block text, docked children's rail tags and the entity's own dock on its parent with the
+  hull (checked on 1069 real rail tags). Not moved: other manager state keyed by position (inventories,
+  factory settings) and pre-rail DOCKING sections — Move says so when present.
 - **LWJGL**: StarMade is now LWJGL 3 and no longer ships LWJGL 2 natives; see
   ARCHITECTURE.md.
 
@@ -350,7 +358,18 @@ Prioritized. Each is scoped to specific SMEdit files.
       list; a fresh one uses placeholder ids, which the game replaces on spawn
       (`modifyDockingRequestNames`). The docker is the one the object already
       docks by, else the one nearest the rail. A parent with no rail section
-      gets one. Still to do: dock a blueprint straight from the library (3c).
+      gets one. Dock edits (dock, undock, turret aim, rotator angle and the
+      display module it places) undo and redo with Ctrl+Z, in one timeline with
+      block edits (`EditHistory`), and across objects. "Free rail" follows
+      `isRailDockable`: a turret axis, a rotator, or an orientable cube that
+      isn't a 3D (LOD) model, a docker, a shipyard anchor or module, or a pickup
+      point; a mod can only add a rail type in Java code, so a mod turret rail
+      that isn't orientable is missed. When a dock in a tree changed, saving sets
+      the root's rail-section bounds to the box around the whole docked tree
+      (zeros for a docked entity, as the game writes); the game's own value comes
+      from its physics shape, so it differs by collision margins, and untouched
+      blueprints keep it byte for byte. Still to do: dock a blueprint straight
+      from the library (3c).
 - [x] Update importer/exporter block mappings — done: `schematic_map.xml` and
       `color_map.xml` now use StarMade type names (e.g. `GREY_STANDARD_ARMOR`),
       resolved against the live install, rather than frozen numeric IDs.

@@ -153,7 +153,7 @@ public class ImagePlugin implements IBlocksPlugin {
                 cb.workTask(1);
             }
         }
-        ShipLogic.ensureCore(modified);
+        ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         if (cb != null) {
             cb.endTask();
         }

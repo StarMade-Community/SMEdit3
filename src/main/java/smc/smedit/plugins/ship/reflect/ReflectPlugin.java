@@ -17,6 +17,7 @@
  **/
 package smc.smedit.plugins.ship.reflect;
 
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
@@ -104,7 +105,7 @@ public class ReflectPlugin implements IBlocksPlugin {
             grid = reflectAround(grid, params, center);
             GridLogic.insert(modified, grid, lower);
         }
-        ShipLogic.ensureCore(modified);
+        ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         return modified;
     }
 
@@ -141,17 +142,7 @@ public class ReflectPlugin implements IBlocksPlugin {
             }
             modified.set(outPoint, b);
         }
-        Point3i core;
-        core = ShipLogic.findCore(modified);
-        if (core != null) {
-            if ((core.x != 8) || (core.y != 8) || (core.z != 8)) {
-                Block c;
-                c = modified.get(core);
-                modified.set(core, null);
-                modified.set(8, 8, 8, c);
-            }
-        }
-        return modified;
+        return modified; // modify() puts the core back at its place
     }
 
     private Point3i reflect(Point3i p, Point3i around, ReflectParameters params) {
@@ -172,13 +163,7 @@ public class ReflectPlugin implements IBlocksPlugin {
     }
 
     private Point3i findCore(SparseMatrix<Block> grid) {
-        for (Iterator<Point3i> i = grid.iteratorNonNull(); i.hasNext();) {
-            Point3i xyz;
-            xyz = i.next();
-            if (grid.get(xyz).getBlockID() == Blocks.SHIP_CORE.getId()) {
-                return xyz;
-            }
-        }
-        return null;
+        Point3i core = ShipLogic.findCore(grid);
+        return core != null ? core : ShipLogic.core(); // a coreless entity turns about its origin
     }
 }

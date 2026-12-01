@@ -27,7 +27,7 @@ import java.util.List;
  +        8       controllerEntry[N]
  +        
  +        controllerEntry is a variable length struct
- +            0   short[3]    Position of the controller block, for example the core is defined at (8, 8, 8)
+ +            0   short[3]    Position of the controller block, for example the core is defined at (16, 16, 16) (8, 8, 8 in the old 16³ format)
  +            12  int         Number of groups of controlled blocks.  (M)
  +            16  groupEntry[M]
  +        

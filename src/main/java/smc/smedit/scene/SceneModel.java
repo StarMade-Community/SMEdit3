@@ -23,6 +23,10 @@ import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ship.logic.Smbp5Logic;
 import smc.smedit.ship.data.Blueprint;
 import java.io.File;
+import smc.smedit.ship.logic.BlueprintMeta;
+import smc.smedit.data.UndoBuffer;
+import smc.smedit.data.EditHistory;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -328,7 +332,14 @@ public final class SceneModel {
     public void setDockParent(SceneObject child, SceneObject parent) {
         if (child != null) {
             SceneObject old = mScene.objectById(child.getDockParentId());
-            if (child.getAttachedName() != null && old != parent) {
+            if (old == parent) {
+                return;
+            }
+            checkpointDock(Map.of());
+            if (child.getAttachedName() != null) {
+                if (child.getMeta() != null) {
+                    child.getMeta().markRailChanged(); // a root again: its saved rail bounds are recomputed
+                }
                 // Leaving its rail: the old parent no longer lists it, and it keeps its place in space.
                 if (old != null && old.getMeta() != null) {
                     old.getMeta().removeRailChild(child.getAttachedName());
@@ -339,6 +350,131 @@ public final class SceneModel {
             child.setDockParentId(parent == null ? null : parent.getId());
             fireChanged();
         }
+    }
+
+    // ---- dock edit history ----
+
+    /** One object's dock state; {@code meta} a {@link BlueprintMeta#copy}, null when it had none. */
+    private record ObjectState(String id, String dockParentId, String attachedName, boolean visible,
+            Matrix4f transform, BlueprintMeta meta) {
+    }
+
+    /** The scene's dock state, plus the blocks an edit touches (null = empty cell), by object id. */
+    private record DockSnapshot(List<ObjectState> objects, Map<String, Map<Point3i, Block>> cells, long seq) {
+    }
+
+    private static final int MAX_DOCK_HISTORY = 64;
+    private final java.util.Deque<DockSnapshot> mDockUndo = new java.util.ArrayDeque<>();
+    private final java.util.Deque<DockSnapshot> mDockRedo = new java.util.ArrayDeque<>();
+    /** Bumped by dock undo/redo so views showing dock values refresh them. */
+    private int mDockRevision;
+
+    {
+        EditHistory.onFork(mDockRedo::clear);
+    }
+
+    /** Records the dock state before an edit that will change {@code cells} (object id → positions). */
+    private void checkpointDock(Map<String, java.util.Set<Point3i>> cells) {
+        Map<String, Map<Point3i, Block>> touched = new java.util.HashMap<>();
+        cells.forEach((id, ps) -> {
+            Map<Point3i, Block> m = new java.util.HashMap<>();
+            ps.forEach(p -> m.put(p, null)); // capture() reads the current blocks
+            touched.put(id, m);
+        });
+        EditHistory.forked();
+        mDockUndo.push(capture(touched, EditHistory.next()));
+        while (mDockUndo.size() > MAX_DOCK_HISTORY) {
+            mDockUndo.removeLast();
+        }
+    }
+
+    /** The current state, with the current blocks at {@code cells}' positions. */
+    private DockSnapshot capture(Map<String, Map<Point3i, Block>> cells, long seq) {
+        List<ObjectState> objects = new ArrayList<>();
+        for (SceneObject o : mScene.getObjects()) {
+            objects.add(new ObjectState(o.getId(), o.getDockParentId(), o.getAttachedName(), o.isVisible(),
+                    new Matrix4f(o.getTransform()), o.getMeta() == null ? null : o.getMeta().copy()));
+        }
+        Map<String, Map<Point3i, Block>> now = new java.util.HashMap<>();
+        cells.forEach((id, ps) -> {
+            SceneObject o = mScene.objectById(id);
+            Map<Point3i, Block> m = new java.util.HashMap<>();
+            for (Point3i p : ps.keySet()) {
+                Block b = o == null ? null : o.getGrid().get(p);
+                m.put(p, b == null ? null : new Block(b));
+            }
+            now.put(id, m);
+        });
+        return new DockSnapshot(objects, now, seq);
+    }
+
+    private void apply(DockSnapshot s) {
+        for (ObjectState st : s.objects()) {
+            SceneObject o = mScene.objectById(st.id());
+            if (o == null) {
+                continue; // removed since
+            }
+            o.setDockParentId(st.dockParentId());
+            o.setAttachedName(st.attachedName());
+            o.setVisible(st.visible());
+            o.getTransform().set(st.transform());
+            if (st.meta() == null) {
+                o.setMeta(null);
+            } else if (o.getMeta() == null) {
+                o.setMeta(st.meta().copy());
+            } else {
+                o.getMeta().restore(st.meta());
+            }
+        }
+        s.cells().forEach((id, ps) -> {
+            SceneObject o = mScene.objectById(id);
+            if (o != null) {
+                ps.forEach((p, b) -> o.getGrid().set(p, b == null ? null : new Block(b)));
+            }
+        });
+        mDockRevision++;
+        fireChanged();
+    }
+
+    /** The timeline place of the dock edit Undo would take back, or -1. */
+    public long dockUndoSeq() {
+        return mDockUndo.isEmpty() ? -1 : mDockUndo.peek().seq();
+    }
+
+    /** The timeline place of the dock edit Redo would re-apply, or {@code Long.MAX_VALUE}. */
+    public long dockRedoSeq() {
+        return mDockRedo.isEmpty() ? Long.MAX_VALUE : mDockRedo.peek().seq();
+    }
+
+    /** Undoes the last dock edit if it's newer than {@code grid}'s last edit; whether it did. */
+    public boolean undoDockIfLatest(UndoBuffer grid) {
+        if (mDockUndo.isEmpty() || dockUndoSeq() < (grid == null ? -1 : grid.undoSeq())) {
+            return false;
+        }
+        DockSnapshot s = mDockUndo.pop();
+        mDockRedo.push(capture(s.cells(), s.seq()));
+        apply(s);
+        return true;
+    }
+
+    /** Redoes the next dock edit if it comes before {@code grid}'s next redo; whether it did. */
+    public boolean redoDockIfNext(UndoBuffer grid) {
+        if (mDockRedo.isEmpty() || dockRedoSeq() > (grid == null ? Long.MAX_VALUE : grid.redoSeq())) {
+            return false;
+        }
+        DockSnapshot s = mDockRedo.pop();
+        mDockUndo.push(capture(s.cells(), s.seq()));
+        apply(s);
+        return true;
+    }
+
+    public int getDockRevision() {
+        return mDockRevision;
+    }
+
+    private void clearDockHistory() {
+        mDockUndo.clear();
+        mDockRedo.clear();
     }
 
     // ---- rail docks ----
@@ -457,6 +593,7 @@ public final class SceneModel {
         if (docker == null) {
             throw new java.io.IOException("\"" + child.getName() + "\" has no rail docker block to dock with");
         }
+        checkpointDock(Map.of());
         SceneObject old = mScene.objectById(child.getDockParentId());
         byte[] previous = null;
         String folder = null;
@@ -483,6 +620,10 @@ public final class SceneModel {
         parent.getMeta().addRailChild(parent.getName() + "/" + folder, tag,
                 new float[]{lo.x - 16.5f, lo.y - 16.5f, lo.z - 16.5f},
                 new float[]{hi.x - 15.5f, hi.y - 15.5f, hi.z - 15.5f});
+        if (child.getMeta() != null) {
+            child.getMeta().setRailBounds(new float[6]); // the game saves zeros for a docked entity
+            child.getMeta().markRailChanged();
+        }
         child.setDockParentId(parent.getId());
         child.setAttachedName(folder);
         child.setVisible(true);
@@ -515,6 +656,7 @@ public final class SceneModel {
         }
         byte[] tag = RailPose.withTurretDegrees(parent.getMeta().getRailTag(child.getAttachedName()), degrees);
         if (tag != null) {
+            checkpointDock(Map.of());
             parent.getMeta().setRailTag(child.getAttachedName(), tag);
             repose(parent);
             fireChanged();
@@ -573,7 +715,8 @@ public final class SceneModel {
         }
         SparseMatrix<Block> grid = parent.getGrid();
         Point3i at = rotatorDisplay(parent, d.rail().pos());
-        if (at == null) {
+        boolean place = at == null;
+        if (place) {
             Point3i front = RailPose.dockingCell(d.rail());
             for (Point3i anchor : rotatorAnchors(parent, d.rail().pos())) {
                 at = freeBeside(grid, anchor, front);
@@ -586,6 +729,9 @@ public final class SceneModel {
                         + "Place a Display Module next to it (or next to an activation module linked to it), "
                         + "then set the angle again.");
             }
+        }
+        checkpointDock(Map.of(parent.getId(), java.util.Set.of(at)));
+        if (place) {
             grid.set(at, new Block(Blocks.DISPLAY_MODULE.getId()));
         }
         String text = degrees == Math.rint(degrees) ? String.valueOf((int) degrees) : String.valueOf(degrees);
@@ -705,6 +851,7 @@ public final class SceneModel {
 
     /** Replaces the scene and activates its first object (swapping the editable grid). */
     public void loadScene(Scene scene) {
+        clearDockHistory();
         mScene = scene != null ? scene : new Scene();
         mActiveId = null;
         SceneObject first = null;

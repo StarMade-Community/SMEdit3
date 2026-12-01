@@ -100,7 +100,7 @@ public class ImportSchematicPlugin implements IBlocksPlugin {
         params = (ImportSchematicParameters) p;
         try {
             Point3i center;
-            center = new Point3i(8, 8, 8);
+            center = ShipLogic.core();
             if ((sm.getSelectedLower() != null) && (sm.getSelectedUpper() != null)) {
                 center.set(sm.getSelectedLower());
                 center.add(sm.getSelectedUpper());

@@ -17,6 +17,7 @@
  **/
 package smc.smedit.logic;
 
+import smc.smedit.ui.logic.ShipSpec;
 import java.util.Iterator;
 
 import smc.smedit.data.CubeIterator;
@@ -106,6 +107,22 @@ public class PluginUtils {
             return obj.getKind();
         }
         return sm.getCurrentModel() != null ? sm.getCurrentModel().getKind() : Smbp5Logic.EntityKind.SHIP;
+    }
+
+    /**
+     * Makes {@code grid} save as {@code kind}: on its scene object, and on the current spec too, so the
+     * Operations menu (filtered by entity type) is rebuilt for the new type.
+     */
+    public static void setKind(StarMade sm, SparseMatrix<Block> grid, Smbp5Logic.EntityKind kind) {
+        SceneObject obj = owner(sm, grid);
+        if (obj != null) {
+            obj.setKind(kind);
+        }
+        ShipSpec spec = sm.getCurrentModel();
+        if (spec != null) {
+            spec.setKind(kind);
+            sm.setCurrentModel(spec);
+        }
     }
 
     /** The scene object whose grid this is (only the active one can be edited), or null. */

@@ -147,7 +147,7 @@ public class TextPlugin implements IBlocksPlugin {
         if (cb != null) {
             cb.endTask();
         }
-        ShipLogic.ensureCore(modified);
+        ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         return modified;
     }
 

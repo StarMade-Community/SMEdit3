@@ -117,6 +117,35 @@ class BlueprintMetaTest {
         assertThrows(IOException.class, () -> meta.putText(Map.of(), new SparseMatrix<>()));
     }
 
+    @Test
+    void moveTextShiftsEveryEntryAndKeepsOrientation() throws IOException {
+        long a = (2L << 48) | TemplateLogic.pack(1, 2, 3);
+        long b = TemplateLogic.pack(-4, 0, 9);
+        BlueprintMeta meta = BlueprintMeta.read(meta(false, new long[]{a, b}, new String[]{"a", "b"}));
+        meta.moveText(new Point3i(-1, 5, 0));
+        assertEquals(Map.of((2L << 48) | TemplateLogic.pack(0, 7, 3), "a", TemplateLogic.pack(-5, 5, 9), "b"), meta.rawText());
+    }
+
+    @Test
+    void shiftedRailTagMovesOnlyTheChosenSide() {
+        RailPose.Piece rail = new RailPose.Piece(new Point3i(16, 20, 16), (short) 662, 0);
+        RailPose.Piece docker = new RailPose.Piece(new Point3i(16, 16, 15), (short) 663, 2);
+        byte[] tag = RailTag.docked(null, "P", "C", rail, docker);
+        assertArrayEquals(tag, RailTag.shifted(tag, true, new Point3i(0, 0, 0)), "zero shift is byte-exact");
+
+        byte[] parentSide = RailTag.shifted(tag, true, new Point3i(1, -2, 3));
+        RailPose.Dock parentMoved = RailPose.dock(parentSide);
+        assertEquals(new Point3i(17, 18, 19), parentMoved.rail().pos());
+        assertEquals(docker.pos(), parentMoved.docker().pos());
+        // Same as docking there in the first place, docking cell included.
+        assertArrayEquals(RailTag.docked(null, "P", "C", parentMoved.rail(), docker), parentSide);
+
+        RailPose.Dock childMoved = RailPose.dock(RailTag.shifted(tag, false, new Point3i(1, -2, 3)));
+        assertEquals(rail.pos(), childMoved.rail().pos());
+        assertEquals(new Point3i(17, 14, 18), childMoved.docker().pos());
+        assertEquals(null, RailTag.shifted(new byte[]{0, 0, -1, 0}, true, new Point3i(1, 1, 1)), "not a dock");
+    }
+
     private static File writeTo(BlueprintMeta meta, Path tmp) throws IOException {
         File dir = Files.createTempDirectory(tmp, "w").toFile();
         meta.write(dir);

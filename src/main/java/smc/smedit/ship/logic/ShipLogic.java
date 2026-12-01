@@ -222,8 +222,23 @@ public class ShipLogic {
          */
     }
 
+    /**
+     * Where the game keeps a ship's core, and the origin of every entity's block space: SM
+     * {@code Ship.core} = {@code SegmentData.SEG_HALF}³, 16 for 32³ segments (it was 8 in the old
+     * 16³ format). A new point each call, so callers may change it.
+     */
+    public static Point3i core() {
+        return new Point3i(16, 16, 16);
+    }
+
+    /** Whether entities of this kind have a ship core (only ships do). Null means a ship. */
+    public static boolean hasCore(Smbp5Logic.EntityKind kind) {
+        return kind == null || kind.entityType() == Smbp5Logic.EntityKind.SHIP.entityType();
+    }
+
+    /** The first core block, preferring the one at {@link #core()}; null if there is none. */
     public static Point3i findCore(SparseMatrix<Block> grid) {
-        Point3i p = new Point3i(8, 8, 8);
+        Point3i p = core();
         Block b = grid.get(p);
         if ((b != null) && (b.getBlockID() == Blocks.SHIP_CORE.getId())) {
             return p;
@@ -367,18 +382,36 @@ public class ShipLogic {
         return chunkIndex;
     }
 
+    /**
+     * Gives a ship exactly one core, at {@link #core()}: a core elsewhere is moved there (replacing
+     * whatever block was at that spot) and extra cores are removed. For new ships, e.g. imports.
+     */
     public static void ensureCore(SparseMatrix<Block> grid) {
-        Point3i core = findCore(grid);
-        if ((core != null) && (core.x == 8) && (core.y == 8) && (core.z == 8)) {
-            return;
+        Point3i at = core();
+        for (Point3i p : findBlocks(grid, Blocks.SHIP_CORE.getId())) {
+            if (!p.equals(at)) {
+                grid.set(p, null);
+            }
         }
-        if (core != null) {
-            grid.set(core, null);
+        Block b = grid.get(at);
+        if (b == null || b.getBlockID() != Blocks.SHIP_CORE.getId()) {
+            grid.set(at, new Block(Blocks.SHIP_CORE.getId()));
         }
+    }
+
+    /** {@link #ensureCore(SparseMatrix)} for a ship; other kinds are left as they are (never given a core). */
+    public static void ensureCore(SparseMatrix<Block> grid, Smbp5Logic.EntityKind kind) {
+        if (hasCore(kind)) {
+            ensureCore(grid);
+        }
+    }
+
+    /** Removes every core block; returns how many there were. */
+    public static int removeCores(SparseMatrix<Block> grid) {
         List<Point3i> cores = findBlocks(grid, Blocks.SHIP_CORE.getId());
         for (Point3i p : cores) {
             grid.set(p, null);
         }
-        grid.set(8, 8, 8, new Block(Blocks.SHIP_CORE.getId()));
+        return cores.size();
     }
 }

@@ -122,14 +122,25 @@ public final class RailPose {
     }
 
     /**
-     * Whether a block of this type can take a docker: an orientable (NORMAL24) block that isn't a
-     * docker itself. SM: ElementInformation.isRailDockable.
-     * ponytail: the game also excludes LOD-model blocks and honours a config RailType; neither is
-     * read here.
+     * Whether a block of this type can take a docker. SM: ElementInformation.isRailDockable: a turret
+     * axis, a rotator, or a track, which is any orientable (NORMAL24) cube that isn't drawn as a 3D
+     * model and isn't one of the game's non-rail NORMAL24 blocks.
+     * ponytail: a mod can also make a block a rail from its Java code (BlockConfig.addCustomRail),
+     * which no config file records. Mod tracks and rotators are forced to NORMAL24 and so still count;
+     * a mod turret rail of another style doesn't.
      */
     public static boolean isRail(short type) {
-        return type != Blocks.RAIL_DOCKER.getId() && type != CORE_ID
-                && BlockTypeColors.getBlockStyle(type) == BlockTypeColors.STYLE_NORMAL24;
+        if (type == Blocks.RAIL_TURRET_AXIS.getId() || type == Blocks.RAIL_ROTATOR_CLOCK_WISE.getId()
+                || type == Blocks.RAIL_ROTATOR_COUNTER_CLOCK_WISE.getId()) {
+            return true;
+        }
+        return BlockTypeColors.getBlockStyle(type) == BlockTypeColors.STYLE_NORMAL24
+                && !BlockTypeColors.hasLodModel(type)
+                && type != CORE_ID
+                && type != Blocks.RAIL_DOCKER.getId()
+                && type != Blocks.SHIPYARD_CORE_ANCHOR.getId()
+                && type != Blocks.PICKUP_POINT.getId()
+                && type != Blocks.SHIPYARD_MODULE.getId();
     }
 
     /**

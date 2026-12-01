@@ -1127,11 +1127,21 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     @Override
     public void undo() {
+        SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        if (sm != null && sm.undoDockIfLatest(mUndoer)) {
+            updateTiles(); // a dock edit was the latest: it spans objects, so it has its own history
+            return;
+        }
         restore(mUndoer.undo(StarMadeLogic.getModel()));
     }
 
     @Override
     public void redo() {
+        SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        if (sm != null && sm.redoDockIfNext(mUndoer)) {
+            updateTiles();
+            return;
+        }
         restore(mUndoer.redo(StarMadeLogic.getModel()));
     }
 

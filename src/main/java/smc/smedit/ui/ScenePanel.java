@@ -178,7 +178,8 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         SceneObject o = model().getActiveObject();
         SceneObject parent = o == null ? null : model().getScene().objectById(o.getDockParentId());
         String key = o == null ? null : o.getId() + "|" + (parent == null ? "" : parent.getId()) + "|"
-                + o.getAttachedName() + "|" + smc.smedit.ui.tool.DockPick.get().isPicking();
+                + o.getAttachedName() + "|" + smc.smedit.ui.tool.DockPick.get().isPicking()
+                + "|" + model().getDockRevision();
         if (java.util.Objects.equals(key, mDockKey)) {
             return;
         }

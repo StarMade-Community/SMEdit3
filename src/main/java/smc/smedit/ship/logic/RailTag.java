@@ -114,6 +114,39 @@ public final class RailTag {
             finish()}));
     }
 
+    /**
+     * {@code tag} with its block positions on one side moved by {@code delta}, for when that entity's
+     * blocks all moved (its core was relocated): the rail block and the docking cell when
+     * {@code parentSide}, else the docker block. Everything else is kept. Null if the tag holds no dock.
+     */
+    public static byte[] shifted(byte[] tag, boolean parentSide, Point3i delta) {
+        if (RailPose.dock(tag) == null) {
+            return null;
+        }
+        Tag root;
+        try {
+            root = TagLogic.readFile(new ByteArrayInputStream(tag), true);
+        } catch (IOException e) {
+            return null;
+        }
+        Tag[] request = (Tag[]) ((Tag[]) ((Tag[]) root.getValue())[1].getValue())[0].getValue();
+        for (Tag m : (Tag[]) request[parentSide ? 0 : 1].getValue()) {
+            if (m.getType() == TagType.VECTOR3i) {
+                move(m, delta);
+                break;
+            }
+        }
+        if (parentSide && request.length > 4 && request[4].getType() == TagType.VECTOR3i) {
+            move(request[4], delta);
+        }
+        return encode(root);
+    }
+
+    private static void move(Tag t, Point3i delta) {
+        Point3i p = (Point3i) t.getValue();
+        t.setValue(new Point3i(p.x + delta.x, p.y + delta.y, p.z + delta.z));
+    }
+
     /** SM: VoidUniqueSegmentPiece.getUniqueTag. */
     private static Tag piece(String uid, RailPose.Piece p) {
         return new Tag(TagType.STRUCT, null, new Tag[]{

@@ -30,6 +30,7 @@ import smc.smedit.ship.data.ControllerEntry;
 import smc.smedit.ship.data.GroupEntry;
 import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.BlueprintMeta;
+import smc.smedit.ship.logic.Smbp5Logic;
 
 /**
  * Undo/redo history for the block grid, as two stacks of serialized snapshots.
@@ -52,14 +53,36 @@ public class UndoBuffer {
     /** Cap on retained history, so a long session doesn't grow memory without bound. */
     private static final int MAX_DEPTH = 64;
 
-    /** {@code controllers} null when the grid had no wiring; {@code meta} null when it had no meta. */
-    private record Snapshot(byte[] grid, List<ControllerEntry> controllers, BlueprintMeta meta) {
+    /**
+     * {@code controllers} null when the grid had no wiring; {@code meta} null when it had no meta.
+     * {@code kind} is the entity type, which Change Entity Type edits along with the core.
+     */
+    private record Snapshot(byte[] grid, List<ControllerEntry> controllers, BlueprintMeta meta,
+            Smbp5Logic.EntityKind kind) {
     }
 
     private final Deque<Snapshot> mUndo = new ArrayDeque<>();
     private final Deque<Snapshot> mRedo = new ArrayDeque<>();
+    /** Each snapshot's {@link EditHistory} place, parallel to {@link #mUndo} / {@link #mRedo}. */
+    private final Deque<Long> mUndoSeq = new ArrayDeque<>();
+    private final Deque<Long> mRedoSeq = new ArrayDeque<>();
 
     public UndoBuffer() {
+        // ponytail: never unregistered; there's one buffer per viewport for the app's life.
+        EditHistory.onFork(() -> {
+            mRedo.clear();
+            mRedoSeq.clear();
+        });
+    }
+
+    /** The timeline place of the edit {@link #undo} would take back, or -1 when there's none. */
+    public long undoSeq() {
+        return mUndoSeq.isEmpty() ? -1 : mUndoSeq.peek();
+    }
+
+    /** The timeline place of the edit {@link #redo} would re-apply, or {@code Long.MAX_VALUE} when none. */
+    public long redoSeq() {
+        return mRedoSeq.isEmpty() ? Long.MAX_VALUE : mRedoSeq.peek();
     }
 
     /** Records the pre-edit grid; call right before mutating the model. */
@@ -67,11 +90,14 @@ public class UndoBuffer {
         if (grid == null || grid.size() > MAX_SNAPSHOT_BLOCKS) {
             return;
         }
-        mUndo.push(snapshot(grid));
+        Snapshot s = snapshot(grid);
+        EditHistory.forked();
+        mUndo.push(s);
+        mUndoSeq.push(EditHistory.next());
         while (mUndo.size() > MAX_DEPTH) {
             mUndo.removeLast();
+            mUndoSeq.removeLast();
         }
-        mRedo.clear();
     }
 
     /**
@@ -82,8 +108,10 @@ public class UndoBuffer {
         if (mUndo.isEmpty()) {
             return null;
         }
+        long seq = mUndoSeq.pop();
         if (current != null) {
             mRedo.push(snapshot(current));
+            mRedoSeq.push(seq);
         }
         return apply(mUndo.pop(), current);
     }
@@ -96,8 +124,10 @@ public class UndoBuffer {
         if (mRedo.isEmpty()) {
             return null;
         }
+        long seq = mRedoSeq.pop();
         if (current != null) {
             mUndo.push(snapshot(current));
+            mUndoSeq.push(seq);
         }
         return apply(mRedo.pop(), current);
     }
@@ -113,6 +143,8 @@ public class UndoBuffer {
     public void clear() {
         mUndo.clear();
         mRedo.clear();
+        mUndoSeq.clear();
+        mRedoSeq.clear();
     }
 
     private static Snapshot snapshot(SparseMatrix<Block> grid) {
@@ -120,7 +152,7 @@ public class UndoBuffer {
         Logic logic = PluginUtils.getLogic(sm, grid, false);
         BlueprintMeta meta = PluginUtils.getMeta(sm, grid);
         return new Snapshot(GridLogic.toBytes(grid), logic == null ? null : copy(logic.getControllers()),
-                meta == null ? null : meta.copy());
+                meta == null ? null : meta.copy(), PluginUtils.getKind(sm, grid));
     }
 
     /** Restores the snapshot's wiring and meta into what the live grid saves with; returns its blocks. */
@@ -134,6 +166,9 @@ public class UndoBuffer {
             BlueprintMeta meta = PluginUtils.getMeta(sm, live);
             if (meta != null && s.meta() != null) {
                 meta.restore(s.meta());
+            }
+            if (s.kind() != null && !s.kind().equals(PluginUtils.getKind(sm, live))) {
+                PluginUtils.setKind(sm, live, s.kind());
             }
         }
         return GridLogic.fromBytes(s.grid());
