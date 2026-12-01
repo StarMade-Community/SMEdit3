@@ -27,7 +27,7 @@ desktop shortcut.
 
 Open the `.dmg` and drag **SMEdit** into **Applications**.
 
-!!! note "\"SMEdit can't be opened\""
+!!! note "“SMEdit can't be opened”"
     The app isn't signed or notarized yet, so macOS blocks the first launch.
     Try to open it once, then go to **System Settings → Privacy & Security**,
     scroll down and click **Open Anyway**. You only need to do this once.
