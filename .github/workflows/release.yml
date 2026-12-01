@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version, e.g. 3.0.1 (1-3 integers; jpackage rejects suffixes)'
+        description: 'Version, e.g. 3.0.0'
         required: true
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
             icon: ico
             # Fixed upgrade UUID so a new .msi upgrades the old install in place (in-app updater).
             extra: --win-menu --win-shortcut --win-dir-chooser --win-upgrade-uuid e5383064-7499-4406-ad95-d61d3acec1de
-          - os: macos-15 # Apple Silicon; Intel Macs can use the jar
+          - os: macos-14 # Apple Silicon; Intel Macs can use the jar
             type: dmg
             icon: icns
             extra: ''
