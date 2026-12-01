@@ -40,6 +40,8 @@ public final class DockPick {
     private List<RailSpot> mSpots;
     private RailSpot mTarget;
     private boolean mPicking;
+    /** Run if click-to-dock is cancelled (e.g. remove an object loaded only to be docked), or null. */
+    private Runnable mOnCancel;
     /** While dragging: the docker's world position at the start, and each spot's contact cell. */
     private Point3f mDockerWorld;
     private List<Point3f> mSpotWorld;
@@ -61,31 +63,61 @@ public final class DockPick {
 
     /** Starts click-to-dock for {@code child}: free rails are outlined until one is clicked or Esc. */
     public void start(SceneObject child, RenderPanel panel) {
+        start(child, panel, null, null);
+    }
+
+    /**
+     * As {@link #start(SceneObject, RenderPanel)}, offering only {@code onto}'s rails when it isn't
+     * null; {@code onCancel} runs if no rail is picked (Esc, Cancel, or nothing to dock on). Returns
+     * whether picking started.
+     */
+    public boolean start(SceneObject child, RenderPanel panel, SceneObject onto, Runnable onCancel) {
         List<RailSpot> spots = model().railSpots(child);
+        if (onto != null) {
+            spots.removeIf(s -> s.parent() != onto);
+        }
+        String problem = null;
         if (spots.isEmpty()) {
-            JOptionPane.showMessageDialog(panel, "There are no free rails to dock \"" + child.getName()
-                    + "\" on.\nA rail needs an empty cell in front of it.", "Dock", JOptionPane.INFORMATION_MESSAGE);
-            return;
+            problem = "There are no free rails " + (onto == null ? "" : "on \"" + onto.getName() + "\" ")
+                    + "to dock \"" + child.getName() + "\" on.\nA rail needs an empty cell in front of it.";
+        } else if (model().dockerFor(child, spots.get(0)) == null) {
+            problem = "\"" + child.getName() + "\" has no rail docker block to dock with.";
+        }
+        if (problem != null) {
+            JOptionPane.showMessageDialog(panel, problem, "Dock", JOptionPane.INFORMATION_MESSAGE);
+            if (onCancel != null) {
+                onCancel.run();
+            }
+            return false;
         }
         mChild = child;
         mSpots = spots;
         mTarget = null;
         mPicking = true;
+        mOnCancel = onCancel;
         panel.showDocking(mSpots, null, null, null);
         fire();
+        return true;
     }
 
     public void cancel(RenderPanel panel) {
         if (!mPicking) {
             return;
         }
+        Runnable onCancel = mOnCancel;
         clear(panel);
         fire();
+        if (onCancel != null) {
+            onCancel.run();
+        }
     }
+
+    /** How near (pixels) the cursor must be to a rail's outline to pick it when the hull hides it. */
+    private static final float PICK_RADIUS = 14f;
 
     /** Hovering: picks out the rail under the cursor and shows where the object would land. */
     public void hover(LWJGLRenderPanel panel, double x, double y) {
-        RailSpot t = spotAt(panel.pickScene(x, y));
+        RailSpot t = spotAt(panel, x, y);
         if (t != mTarget) {
             mTarget = t;
             panel.showDocking(mSpots, t, mChild, t == null ? null : model().dockedTransform(mChild, t));
@@ -94,26 +126,47 @@ public final class DockPick {
 
     /** A click while picking: docks on the rail under the cursor (anything else is ignored). */
     public void click(LWJGLRenderPanel panel, double x, double y) {
-        RailSpot t = spotAt(panel.pickScene(x, y));
+        RailSpot t = spotAt(panel, x, y);
         if (t == null) {
             return;
         }
         SceneObject child = mChild;
+        Runnable onCancel = mOnCancel;
         clear(panel);
         fire();
-        dock(panel, child, t);
+        if (!dock(panel, child, t) && onCancel != null) {
+            onCancel.run(); // it couldn't dock (e.g. not a ship): treat as cancelled
+        }
     }
 
-    private RailSpot spotAt(PickResult pr) {
-        if (pr == null || pr.object == null) {
-            return null;
-        }
-        for (RailSpot s : mSpots) {
-            if (s.parent() == pr.object && s.rail().pos().equals(pr.cell)) {
-                return s;
+    /**
+     * The rail under the cursor: the one the pick ray hits, else (the outlines show through the
+     * hull) the one whose outline is nearest the cursor on screen, within {@link #PICK_RADIUS}.
+     */
+    private RailSpot spotAt(LWJGLRenderPanel panel, double x, double y) {
+        PickResult pr = panel.pickScene(x, y);
+        if (pr != null && pr.object != null) {
+            for (RailSpot s : mSpots) {
+                if (s.parent() == pr.object && s.rail().pos().equals(pr.cell)) {
+                    return s;
+                }
             }
         }
-        return null;
+        RailSpot best = null;
+        double bestDist = PICK_RADIUS * PICK_RADIUS;
+        for (RailSpot s : mSpots) {
+            Point3f w = world(s.parent().getTransform(), s.rail().pos());
+            float[] at = panel.toScreen(w.x, w.y, w.z);
+            if (at == null || at[2] < 0f || at[2] > 1f) {
+                continue; // behind the eye or past the far plane
+            }
+            double d = (at[0] - x) * (at[0] - x) + (at[1] - y) * (at[1] - y);
+            if (d < bestDist) {
+                bestDist = d;
+                best = s;
+            }
+        }
+        return best;
     }
 
     // ---- drag along rails ----
@@ -169,17 +222,20 @@ public final class DockPick {
 
     // ---- shared ----
 
-    private static void dock(RenderPanel panel, SceneObject child, RailSpot spot) {
+    private static boolean dock(RenderPanel panel, SceneObject child, RailSpot spot) {
         try {
             model().dockTo(child, spot);
             panel.updateTiles();
+            return true;
         } catch (IOException e) {
             JOptionPane.showMessageDialog(panel, e.getMessage(), "Dock", JOptionPane.WARNING_MESSAGE);
+            return false;
         }
     }
 
     private void clear(RenderPanel panel) {
         mPicking = false;
+        mOnCancel = null;
         mChild = null;
         mSpots = null;
         mTarget = null;

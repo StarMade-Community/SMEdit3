@@ -233,6 +233,9 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
                             + "also drag a docked object from rail to rail.",
                     e -> toggleDockPick(o));
             JPanel buttons = line(dock);
+            buttons.add(textButton("Dock blueprint here…",
+                    "Pick a blueprint, then click one of this object's highlighted rails to dock it there",
+                    e -> dockBlueprintOnto(o)));
             if (parent != null) {
                 buttons.add(textButton("Undock", "Leave the rail; the object stays where it is", e ->
                         model().setDockParent(o, null)));
@@ -372,6 +375,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
             activate(o);
             toggleDockPick(o);
         }));
+        m.add(item("Dock blueprint here…", () -> dockBlueprintOnto(o)));
         if (o.getDockParentId() != null) {
             m.add(item("Undock", () -> model().setDockParent(o, null)));
         }
@@ -504,6 +508,42 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
                 if (grid != null) {
                     SwingUtilities.invokeLater(() -> model().importObject(spec.getName(), grid));
                 }
+            }
+        });
+    }
+
+    /**
+     * Loads a blueprint the user picks (with anything docked to it) as a new object, then has them
+     * click one of {@code parent}'s free rails to dock it. Cancelling removes it again.
+     */
+    private void dockBlueprintOnto(SceneObject parent) {
+        if (mFrame.getClient() == null) {
+            return;
+        }
+        if (!model().hasFreeRails(parent)) {
+            JOptionPane.showMessageDialog(this, "\"" + parent.getName() + "\" has no free rails to dock on.\n"
+                    + "A rail needs an empty cell in front of it.", "Dock", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        ShipChooser chooser = new ShipChooser(mFrame);
+        chooser.setVisible(true);
+        final ShipSpec spec = chooser.getSelected();
+        if (spec == null) {
+            return;
+        }
+        mFrame.loadInBackground("Loading " + spec.getName() + "…", new IRunnableWithProgress() {
+            @Override
+            public void run(IPluginCallback cb) {
+                SparseMatrix<Block> grid = ShipTreeLogic.loadShip(spec, cb);
+                SwingUtilities.invokeLater(() -> {
+                    if (grid == null) {
+                        error("Could not load " + spec.getName(), new java.io.IOException("see the log"));
+                        return;
+                    }
+                    SceneObject o = model().importObject(spec.getName(), grid, spec.getKind());
+                    smc.smedit.ui.tool.DockPick.get().start(o, mFrame.getClient(), parent,
+                            () -> model().removeWithDocked(o));
+                });
             }
         });
     }

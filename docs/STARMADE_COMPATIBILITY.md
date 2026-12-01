@@ -368,8 +368,13 @@ Prioritized. Each is scoped to specific SMEdit files.
       the root's rail-section bounds to the box around the whole docked tree
       (zeros for a docked entity, as the game writes); the game's own value comes
       from its physics shape, so it differs by collision margins, and untouched
-      blueprints keep it byte for byte. Still to do: dock a blueprint straight
-      from the library (3c).
+      blueprints keep it byte for byte. **Phase 3c done:** "Dock blueprint
+      here…" (Dock section or the object's menu) loads a blueprint from the
+      chooser as a new object, with its own docked children and its wiring and
+      meta, then outlines only that object's free rails; clicking one docks it,
+      and Esc removes the loaded blueprint again. Rail outlines draw through the
+      hull, since rails are often recessed, and a hidden rail is picked by the
+      outline nearest the cursor.
 - [x] Update importer/exporter block mappings — done: `schematic_map.xml` and
       `color_map.xml` now use StarMade type names (e.g. `GREY_STANDARD_ARMOR`),
       resolved against the live install, rather than frozen numeric IDs.

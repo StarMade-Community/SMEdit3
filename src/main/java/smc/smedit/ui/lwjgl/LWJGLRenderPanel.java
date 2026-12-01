@@ -754,6 +754,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         if (!info.verts.isEmpty()) {
             JGLObj obj = LWJGLRenderLogic.infoToObj(info);
             obj.setWireframe(true);
+            obj.setOnTop(true); // rails are often recessed in the hull: show them through it
             g.add(obj);
         }
         return g;
@@ -965,6 +966,11 @@ public class LWJGLRenderPanel extends RenderPanel {
         PickResult pr = RaycastPicker.pickScene((float) x, (float) y,
                 mPickMatrices.snapshot(), sceneTargets(true));
         return pr == null ? null : pr.cell;
+    }
+
+    /** Where world point (x, y, z) lands on screen, in the same window coords as mouse picks; null if off. */
+    public float[] toScreen(float x, float y, float z) {
+        return RaycastPicker.project(x, y, z, mPickMatrices.snapshot());
     }
 
     /** Resolves a click against every visible entity: which object + local cell it hit. */

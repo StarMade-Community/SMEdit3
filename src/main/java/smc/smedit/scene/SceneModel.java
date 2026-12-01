@@ -282,15 +282,33 @@ public final class SceneModel {
 
     /** Adds an imported object, staggered in space, and returns it (does not activate). */
     public SceneObject importObject(String name, SparseMatrix<Block> grid) {
+        return importObject(name, grid, null);
+    }
+
+    /**
+     * {@link #importObject(String, SparseMatrix)} as {@code kind} (null = ship), keeping the wiring,
+     * meta and rail-docked children loaded with {@code grid}, as opening it would.
+     */
+    public SceneObject importObject(String name, SparseMatrix<Block> grid, Smbp5Logic.EntityKind kind) {
         SceneObject o = new SceneObject();
         o.setName(name == null || name.isEmpty() ? "Object " + (mScene.getObjects().size() + 1) : name);
         o.setGrid(grid);
+        o.setKind(kind);
         Matrix4f t = o.getTransform();
         t.setIdentity();
         t.m03 = IMPORT_SPACING * mScene.getObjects().size();
         mScene.getObjects().add(o);
+        adoptLoaded(o); // after placing it: its docked children are placed relative to it
         fireChanged();
         return o;
+    }
+
+    /** Removes {@code o} and everything rail-docked below it. */
+    public void removeWithDocked(SceneObject o) {
+        for (SceneObject c : mScene.childrenOf(o.getId())) {
+            removeWithDocked(c);
+        }
+        removeObject(o);
     }
 
     public void removeObject(SceneObject o) {
@@ -523,6 +541,11 @@ public final class SceneModel {
             }
         }
         return out;
+    }
+
+    /** Whether anything could dock on {@code parent}: it has a free rail. */
+    public boolean hasFreeRails(SceneObject parent) {
+        return railSpots(new SceneObject()).stream().anyMatch(s -> s.parent() == parent);
     }
 
     /** Whether {@code o} is {@code ancestor} or docked somewhere below it. */

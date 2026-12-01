@@ -258,6 +258,53 @@ class RailDockEditingTest {
         assertFalse(m.redoDockIfNext(grid));
     }
 
+    @Test
+    void blueprintFromTheLibraryDocksOntoAFreeRail(@TempDir File tmp) throws Exception {
+        Loaded l = open(isanth());
+        assertTrue(l.model().hasFreeRails(l.root()));
+        // The module's own folder is a blueprint with a docker: import it as a new object, as the
+        // chooser does (loaded state registered against its grid), and dock it on a free rail.
+        File module = new File(isanth(), "ATTACHED_0");
+        Blueprint bp = BlueprintLogic.readBlueprint(module, new SceneRoundTripTest.NoopCallback());
+        SparseMatrix<Block> grid = ShipLogic.getBlocks(bp.getData());
+        l.sm().setLoadedMeta(bp.getMeta(), grid);
+        SceneObject o = l.model().importObject("Spare module", grid, bp.getKind());
+        assertEquals(bp.getMeta(), o.getMeta(), "keeps what was loaded with it");
+
+        SceneModel.RailSpot spot = l.model().railSpots(o).stream().filter(s -> s.parent() == l.root())
+                .findFirst().orElseThrow();
+        l.model().dockTo(o, spot);
+        assertEquals("ATTACHED_1", o.getAttachedName(), "next to the module already there");
+
+        File out = new File(tmp, "Copy");
+        SceneLogic.writeBlueprintTree(l.model().getScene(), l.root(), out);
+        Blueprint reread = BlueprintLogic.readBlueprint(out, new SceneRoundTripTest.NoopCallback());
+        assertEquals(List.of("ATTACHED_0", "ATTACHED_1"), reread.getMeta().getChildFolders());
+        assertEquals(grid.size(), ShipLogic.getBlocks(reread.getChildren().get(1).getData()).size());
+        assertEquals(spot.rail(), RailPose.dock(reread.getMeta().getRailTag("ATTACHED_1")).rail());
+    }
+
+    @Test
+    void importedBlueprintBringsItsDockedChildrenAndCancelRemovesThemAll() throws Exception {
+        File src = new File(home(), "blueprints/Tovitaah Class Frigate Mk6 WIP");
+        assumeTrue(new File(src, "ATTACHED_0/ATTACHED_0/header.smbph").isFile(), "fixture not present");
+        Loaded l = open(isanth());
+        int before = l.model().getScene().getObjects().size();
+        Blueprint bp = BlueprintLogic.readBlueprint(src, new SceneRoundTripTest.NoopCallback());
+        SparseMatrix<Block> grid = ShipLogic.getBlocks(bp.getData());
+        l.sm().setLoadedMeta(bp.getMeta(), grid);
+        l.sm().setLoadedChildren(bp.getChildren(), grid);
+        SceneObject o = l.model().importObject("Tovitaah", grid, bp.getKind());
+        assertEquals(before + 1 + 3 + 2, l.model().getScene().getObjects().size(), "with its docked tree");
+        for (SceneObject k : l.model().getScene().childrenOf(o.getId())) {
+            assertEquals(RailPose.sceneTransform(o.getTransform(),
+                    RailPose.childToParent(o.getMeta().getRailTag(k.getAttachedName()))), k.getTransform(),
+                    "placed on the imported object where it sits");
+        }
+        l.model().removeWithDocked(o);
+        assertEquals(before, l.model().getScene().getObjects().size());
+    }
+
     /** Where the docker block's centre lands in the parent (centred space). */
     private static double[] dockerInParent(byte[] tag, RailPose.Dock dock) {
         double[] m = RailPose.childToParent(tag);
@@ -351,7 +398,7 @@ class RailDockEditingTest {
         return n;
     }
 
-    private record Loaded(SceneModel model, SceneObject root, List<SceneObject> kids) {
+    private record Loaded(SceneModel model, SceneObject root, List<SceneObject> kids, StarMade sm) {
     }
 
     private static Loaded open(File src) throws Exception {
@@ -362,6 +409,6 @@ class RailDockEditingTest {
         sm.setLoadedMeta(bp.getMeta(), grid);
         sm.setLoadedChildren(bp.getChildren(), grid);
         SceneObject root = model.openEntity(src.getName(), grid, null);
-        return new Loaded(model, root, model.getScene().childrenOf(root.getId()));
+        return new Loaded(model, root, model.getScene().childrenOf(root.getId()), sm);
     }
 }

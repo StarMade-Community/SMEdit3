@@ -73,7 +73,7 @@ scripts/release.sh 3.0.1
 - ✅ Logging — `System.out`/`printStackTrace` calls routed through `java.util.logging` (outside the vendored vecmath)
 
 ### In Progress / Planned
-- 🟡 Rail docking — docked children (turrets, docked ships, nested too) load as docked scene objects placed where they sit on their rails (including turret aim and rail movement), and are saved back, including on Save As. The Scene panel's Dock section docks any ship onto a highlighted rail, undocks, and sets turret aim and rotator angles (any angle); the Move tool drags a docked object from rail to rail. Still to do: dock a blueprint straight from the library
+- ✅ Rail docking — docked children (turrets, docked ships, nested too) load as docked scene objects placed where they sit on their rails (including turret aim and rail movement), and are saved back, including on Save As. The Scene panel's Dock section docks any ship onto a highlighted rail, undocks, and sets turret aim and rotator angles (any angle); the Move tool drags a docked object from rail to rail; "Dock blueprint here…" docks a blueprint from the library onto a picked rail. Dock edits undo and redo.
 - 🟡 View/edit/export cross-sections
 - 🟡 Modernize UI assets
 - 🟡 Python scripting extras — startup scripts, script-defined menu items, a built-in script editor
