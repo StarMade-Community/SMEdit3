@@ -41,9 +41,6 @@ To build a runnable jar instead:
 3. The main editor window opens. SMEdit remembers the folder; you can change
    it later in **Settings**.
 
-    <!-- SCREENSHOT: main editor window -->
-    ![Main editor window](images/main-window.png)
-
 ## Next steps
 
 - [Opening a blueprint](tutorials/opening-a-blueprint.md)

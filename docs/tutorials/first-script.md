@@ -103,7 +103,8 @@ for (x, y, z), block in g.items():
 print("Painted", painted, "blocks")
 ```
 
-In the Python panel, click **Run Script…** and choose the file. Its output
+In the Python panel, click **Run Script…** and choose the file. (Or write it
+in **Scripts → Script Editor…** and press **Run**, without saving first.) Its output
 appears in the panel, and as in the console, Undo reverses the whole run.
 
 If a script runs too long or gets stuck in a loop, click **Stop**.

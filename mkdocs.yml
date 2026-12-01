@@ -6,6 +6,8 @@ docs_dir: docs
 
 theme:
   name: material
+  logo: images/logo.png
+  favicon: images/logo.png
   palette:
     scheme: slate
     primary: blue grey
