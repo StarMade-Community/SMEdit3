@@ -190,7 +190,7 @@ public class LWJGLMouseAdapter extends MouseAdapter {
                     // re-level it with lookAt so the horizon stays flat (a plain
                     // rotateAround accumulates roll and the view drifts sideways).
                     cam.rotateAround(mPanel.mOrbitCenter,
-                            new Point3f(dx * ORBIT_SPEED, dy * ORBIT_SPEED, 0));
+                            new Point3f(-dx * ORBIT_SPEED, dy * ORBIT_SPEED, 0));
                     cam.lookAt(cam.getLocation(), mPanel.mOrbitCenter);
                 }
                 mPanel.updateTransform();
