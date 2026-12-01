@@ -19,6 +19,11 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
+import javax.swing.JOptionPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -34,6 +39,7 @@ import org.kordamp.ikonli.swing.FontIcon;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.LayerModel;
 import smc.smedit.logic.SelectionModel;
+import smc.smedit.logic.SliceExport;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ship.data.Block;
 import smc.smedit.vecmath.Point3i;
@@ -81,6 +87,7 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
                 SwingUtilities.invokeLater(() -> {
                     layers().rebuildFromModel(StarMadeLogic.getModel());
                     rebuildRows();
+                    axisChanged();
                 }));
 
         layers.rebuildFromModel(StarMadeLogic.getModel());
@@ -107,7 +114,100 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
         bar.add(showAllBtn);
         bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, bar.getPreferredSize().height));
         header.add(bar);
+
+        header.add(Box.createVerticalStrut(8));
+        header.add(sectionLabel("Cross-section"));
+        JPanel sec = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        sec.setAlignmentX(Component.LEFT_ALIGNMENT);
+        mAxis.setToolTipText("Show only a slab of the model along this axis; hidden blocks can't be picked or edited");
+        mFrom.setToolTipText("First layer of the slab");
+        mTo.setToolTipText("Last layer of the slab");
+        mAxis.addActionListener(e -> axisChanged());
+        mFrom.addChangeListener(e -> applySection());
+        mTo.addChangeListener(e -> applySection());
+        JButton exportBtn = flatButton(Feather.IMAGE, "Export the slab's layers as PNG images…");
+        exportBtn.addActionListener(e -> exportSlices());
+        sec.add(mAxis);
+        sec.add(mFrom);
+        sec.add(new JLabel("–"));
+        sec.add(mTo);
+        sec.add(exportBtn);
+        sec.setMaximumSize(new Dimension(Integer.MAX_VALUE, sec.getPreferredSize().height));
+        header.add(sec);
+        axisChanged();
         return header;
+    }
+
+    // ---- cross-section ----
+
+    private final JComboBox<String> mAxis = new JComboBox<>(new String[]{"Off", "X", "Y", "Z"});
+    private final JSpinner mFrom = new JSpinner(new SpinnerNumberModel(0, 0, 0, 1));
+    private final JSpinner mTo = new JSpinner(new SpinnerNumberModel(0, 0, 0, 1));
+    private boolean mSyncing;
+
+    /** Model bounds along the chosen axis, as {min, max}; {0, 0} with no model. */
+    private static int[] axisRange(int axis) {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        if (grid == null || axis < 0) {
+            return new int[]{0, 0};
+        }
+        Point3i lo = new Point3i();
+        Point3i hi = new Point3i();
+        grid.getBounds(lo, hi);
+        return axis == 0 ? new int[]{lo.x, hi.x} : axis == 1 ? new int[]{lo.y, hi.y} : new int[]{lo.z, hi.z};
+    }
+
+    /** Re-ranges the spinners to the model along the axis and shows the whole model. */
+    private void axisChanged() {
+        int axis = mAxis.getSelectedIndex() - 1;
+        int[] r = axisRange(axis);
+        mSyncing = true;
+        mFrom.setModel(new SpinnerNumberModel(r[0], r[0], r[1], 1));
+        mTo.setModel(new SpinnerNumberModel(r[1], r[0], r[1], 1));
+        mSyncing = false;
+        mFrom.setEnabled(axis >= 0);
+        mTo.setEnabled(axis >= 0);
+        applySection();
+    }
+
+    private void applySection() {
+        if (mSyncing) {
+            return;
+        }
+        int[] before = layers().getSection();
+        layers().setSection(mAxis.getSelectedIndex() - 1,
+                (Integer) mFrom.getValue(), (Integer) mTo.getValue());
+        if (!java.util.Arrays.equals(before, layers().getSection())) {
+            refreshViewport();
+        }
+    }
+
+    private void exportSlices() {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        int axis = mAxis.getSelectedIndex() - 1;
+        if (grid == null || grid.size() == 0) {
+            return;
+        }
+        if (axis < 0) {
+            JOptionPane.showMessageDialog(this, "Pick a cross-section axis first.",
+                    "Export slices", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JFileChooser fc = new JFileChooser();
+        fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        fc.setDialogTitle("Export slices to folder");
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        int[] s = layers().getSection();
+        try {
+            int n = SliceExport.write(grid, axis, s[1], s[2], fc.getSelectedFile(), "slice", 8);
+            JOptionPane.showMessageDialog(this, "Wrote " + n + " slice image(s) to " + fc.getSelectedFile(),
+                    "Export slices", JOptionPane.INFORMATION_MESSAGE);
+        } catch (java.io.IOException ex) {
+            JOptionPane.showMessageDialog(this, "Couldn't export slices: " + ex.getMessage(),
+                    "Export slices", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     /** Rebuilds the row list from the current layer model. */

@@ -3,6 +3,8 @@ package smc.smedit.ui.lwjgl;
 import java.util.List;
 
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.logic.LayerModel;
+import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ui.BlockTypeColors;
@@ -192,11 +194,14 @@ public final class RaycastPicker {
         // cell the ray came from (where a Build tool places a block). Zero until we
         // step, so a hit on the very first (origin) cell has no placement cell.
         int nx = 0, ny = 0, nz = 0;
+        LayerModel layers = StarMadeLogic.getInstance().getLayers();
         for (int i = 0; i < MAX_STEPS; i++) {
             Block hit = grid.get(x, y, z);
-            if (hit != null && hitsCell(hit, x, y, z, near, dx, dy, dz, len)) {
+            // Cells cut away by the cross-section are invisible, so the ray passes through.
+            if (hit != null && layers.inSection(x, y, z) && hitsCell(hit, x, y, z, near, dx, dy, dz, len)) {
                 Point3i cell = new Point3i(x, y, z);
-                Point3i place = (nx | ny | nz) != 0 ? new Point3i(x + nx, y + ny, z + nz) : null;
+                Point3i place = (nx | ny | nz) != 0 && layers.inSection(x + nx, y + ny, z + nz)
+                        ? new Point3i(x + nx, y + ny, z + nz) : null;
                 return new Hit(cell, place);
             }
             double tNext;

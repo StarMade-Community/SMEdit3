@@ -280,7 +280,9 @@ public class JGLObj extends JGLNode {
 
     public void setIndices(Collection<?> normals) {
         Object[] arr = normals.toArray();
-        if (arr[0] instanceof Short) {
+        if (arr.length == 0) {
+            setIndices(new int[0]); // empty mesh (nothing visible), not an error
+        } else if (arr[0] instanceof Short) {
             setIndices(ShortUtils.toShortArray(arr));
         } else if (arr[0] instanceof Integer) {
             setIndices(IntegerUtils.toArray(arr));

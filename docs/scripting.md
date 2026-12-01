@@ -129,6 +129,32 @@ Scripts are ordinary Python 3, so loops, functions and the standard library
 (`math`, `random`, `json` and so on) all work. Each script starts with a fresh
 set of variables, but it shares the console's Python session.
 
+## The script editor
+
+**Scripts → Script Editor…** opens a small editor for writing scripts without
+leaving SMEdit. **Run** (or Ctrl/Cmd+Enter) runs the text in the console's
+Python session, so you don't have to save first; output appears in the Python
+console. Ctrl/Cmd+S saves and Ctrl/Cmd+Z undoes.
+
+## Startup scripts and menu items
+
+Every `.py` file in SMEdit's `scripts/startup` folder runs, in name order, when
+SMEdit starts (**Scripts → Open Startup Scripts Folder** opens it). Use them
+together with `smedit.menu_item` to add your own entries to the Scripts menu:
+
+```python
+import smedit
+
+def armor_count():
+    g = smedit.context.grid
+    n = sum(1 for _, b in g.items() if b == smedit.blocks.GREY_STANDARD_ARMOR)
+    print(n, "grey armor blocks")
+
+smedit.menu_item("Count Grey Armor", armor_count)
+```
+
+Each menu item runs as one undo step, like a console command.
+
 !!! warning "Only run scripts you trust"
     As in Blender, scripts have the same access to your computer as SMEdit
     itself: they can read and write files and call any Java code.

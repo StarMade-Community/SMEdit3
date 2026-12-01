@@ -19,6 +19,8 @@ import javax.swing.JButton;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -62,7 +64,10 @@ public class PythonConsolePanel extends JPanel {
 
     public PythonConsolePanel(RenderPanel viewport) {
         super(new BorderLayout());
-        mEngine = new ScriptEngine(new ScriptHost(viewport), this::print, this::print);
+        final ScriptHost host = new ScriptHost(viewport);
+        host.setMenuSink(label -> SwingUtilities.invokeLater(() -> addScriptItem(label)));
+        mEngine = new ScriptEngine(host, this::print, this::print);
+        buildScriptsMenu();
 
         final Font mono = new Font(Font.MONOSPACED, Font.PLAIN, 12);
         mOutput.setEditable(false);
@@ -100,6 +105,84 @@ public class PythonConsolePanel extends JPanel {
         mBody.add(installPanel(), "install");
         add(mBody, BorderLayout.CENTER);
         mCards.show(mBody, PythonRuntime.isInstalled() ? "console" : "install");
+        if (PythonRuntime.isInstalled()) {
+            runStartupScripts();
+        }
+    }
+
+    // ---- Scripts menu, editor, startup scripts ----
+
+    private final JMenu mScriptsMenu = new JMenu("Scripts");
+    /** Labels added by {@code smedit.menu_item}, so re-registering one doesn't duplicate it. */
+    private final java.util.Set<String> mScriptItems = new java.util.HashSet<>();
+    private ScriptEditor mEditor;
+
+    /** The menu-bar Scripts menu: editor, run, folder, then items scripts register. */
+    public JMenu getScriptsMenu() {
+        return mScriptsMenu;
+    }
+
+    private static File scriptsDir() {
+        return new File(Paths.getHomeDirectory(), "scripts");
+    }
+
+    /** Every .py here runs, in name order, when Python starts with SMEdit. */
+    private static File startupDir() {
+        return new File(scriptsDir(), "startup");
+    }
+
+    private void buildScriptsMenu() {
+        final JMenuItem editor = new JMenuItem("Script Editor…");
+        editor.addActionListener(e -> showEditor());
+        final JMenuItem run = new JMenuItem("Run Script…");
+        run.addActionListener(e -> runScript());
+        final JMenuItem folder = new JMenuItem("Open Startup Scripts Folder");
+        folder.setToolTipText("Scripts here run when SMEdit starts; use smedit.menu_item() in them to add entries below");
+        folder.addActionListener(e -> {
+            startupDir().mkdirs();
+            try {
+                java.awt.Desktop.getDesktop().open(startupDir());
+            } catch (Exception ex) {
+                print("Couldn't open " + startupDir() + ": " + ex.getMessage() + "\n");
+            }
+        });
+        mScriptsMenu.add(editor);
+        mScriptsMenu.add(run);
+        mScriptsMenu.add(folder);
+        mScriptsMenu.addSeparator();
+    }
+
+    private void addScriptItem(String label) {
+        if (!mScriptItems.add(label)) {
+            return;
+        }
+        final JMenuItem item = new JMenuItem(label);
+        item.addActionListener(e -> python(() -> mEngine.runMenuItem(label)));
+        mScriptsMenu.add(item);
+    }
+
+    private void showEditor() {
+        if (mEditor == null || !mEditor.isDisplayable()) {
+            mEditor = new ScriptEditor(frame(), scriptsDir(),
+                    (src, name) -> {
+                        print("Running " + new File(name).getName() + "\n");
+                        python(() -> mEngine.runSource(src, name));
+                    });
+        }
+        mEditor.setVisible(true);
+        mEditor.toFront();
+    }
+
+    private void runStartupScripts() {
+        final File[] files = startupDir().listFiles((d, n) -> n.endsWith(".py"));
+        if (files == null || files.length == 0) {
+            return;
+        }
+        java.util.Arrays.sort(files);
+        for (File f : files) {
+            print("Startup: " + f.getName() + "\n");
+            python(() -> mEngine.runFile(f));
+        }
     }
 
     private JPanel toolbar() {
@@ -143,6 +226,7 @@ public class PythonConsolePanel extends JPanel {
         if (ok[0]) {
             mCards.show(mBody, "console");
             mInput.requestFocusInWindow();
+            runStartupScripts();
         }
     }
 

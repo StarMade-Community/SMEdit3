@@ -4,6 +4,7 @@
     smedit.data      the scene: .objects, .new_object(name)
     smedit.ops       every menu tool, e.g. smedit.ops.mod_move(0, 0, 2)
     smedit.blocks    block ids by name, e.g. smedit.blocks.GREY_STANDARD_ARMOR
+    smedit.menu_item(label, fn)   adds a Scripts-menu entry that calls fn()
 
 In the console, C is smedit.context and D is smedit.data.
 """
@@ -203,6 +204,19 @@ class _Blocks:
 
     def __repr__(self):
         return f"<smedit.blocks: {len(self.__dict__)} block types>"
+
+
+_menu = {}
+
+
+def menu_item(label, fn):
+    """Adds `label` to the Scripts menu; choosing it calls fn() as one undo step.
+    Registering the same label again replaces its function. Put calls in a
+    startup script (the scripts/startup folder) to have them on every launch."""
+    if not callable(fn):
+        raise TypeError("menu_item needs a function to call")
+    _menu[str(label)] = fn
+    _host.addMenuItem(str(label))
 
 
 context = _Context()

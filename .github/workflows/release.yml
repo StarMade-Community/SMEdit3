@@ -21,13 +21,16 @@ jobs:
         include:
           - os: ubuntu-latest
             type: deb
+            icon: png
             extra: --linux-shortcut --linux-menu-group Development
           - os: windows-latest
             type: msi
+            icon: ico
             # Fixed upgrade UUID so a new .msi upgrades the old install in place (in-app updater).
             extra: --win-menu --win-shortcut --win-dir-chooser --win-upgrade-uuid e5383064-7499-4406-ad95-d61d3acec1de
           - os: macos-latest # Apple Silicon; Intel Macs can use the jar
             type: dmg
+            icon: icns
             extra: ''
     runs-on: ${{ matrix.os }}
     defaults:
@@ -64,6 +67,7 @@ jobs:
             --input build/libs \
             --main-jar "SMEdit-$VERSION.jar" \
             --main-class smc.smedit.SMEdit \
+            --icon packaging/SMEdit.${{ matrix.icon }} \
             --java-options -Xmx8g \
             --java-options --enable-native-access=ALL-UNNAMED \
             --jlink-options "--strip-debug --no-man-pages --no-header-files" \

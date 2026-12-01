@@ -59,10 +59,15 @@ public final class ScriptEngine implements AutoCloseable {
             "        if m is None: break",
             "        out.append(m)",
             "    return out",
-            "def _run_file(path):",
+            "def _run_source(src, path):",
             "    try:",
-            "        with open(path, encoding='utf-8') as f: src = f.read()",
             "        exec(compile(src, path, 'exec'), {'__name__': '__main__', '__file__': path, 'smedit': smedit})",
+            "    except SystemExit: pass",
+            "    except BaseException: _console.showtraceback()",
+            "def _run_file(path):",
+            "    with open(path, encoding='utf-8') as f: _run_source(f.read(), path)",
+            "def _run_menu(label):",
+            "    try: smedit._menu[label]()",
             "    except SystemExit: pass",
             "    except BaseException: _console.showtraceback()",
             "del _Out, _Console, _smedit_out, _smedit_err, _smedit_host, _smedit_src",
@@ -78,6 +83,8 @@ public final class ScriptEngine implements AutoCloseable {
     private Object mPush;
     private Object mComplete;
     private Object mRunFile;
+    private Object mRunSource;
+    private Object mRunMenu;
     private Object mReset;
 
     public ScriptEngine(ScriptHost host, Output out, Output err) {
@@ -97,6 +104,16 @@ public final class ScriptEngine implements AutoCloseable {
     /** Runs a script file in a fresh namespace. Errors are printed, not thrown. */
     public synchronized void runFile(File file) throws IOException {
         run(() -> execute(mRunFile, file.getAbsolutePath()));
+    }
+
+    /** Runs source text (e.g. from the script editor) as if it were the file {@code name}. */
+    public synchronized void runSource(String source, String name) throws IOException {
+        run(() -> execute(mRunSource, source, name));
+    }
+
+    /** Calls the function a script registered with {@code smedit.menu_item(label, fn)}. */
+    public synchronized void runMenuItem(String label) throws IOException {
+        run(() -> execute(mRunMenu, label));
     }
 
     /** Console completions for the expression being typed, e.g. "smedit.ops.mod_". */
@@ -183,6 +200,8 @@ public final class ScriptEngine implements AutoCloseable {
         mReset = call(console.getClass(), console, "getMember", get, "resetbuffer");
         mComplete = call(bindings.getClass(), bindings, "getMember", get, "_complete");
         mRunFile = call(bindings.getClass(), bindings, "getMember", get, "_run_file");
+        mRunSource = call(bindings.getClass(), bindings, "getMember", get, "_run_source");
+        mRunMenu = call(bindings.getClass(), bindings, "getMember", get, "_run_menu");
         mContext = ctx;
     }
 

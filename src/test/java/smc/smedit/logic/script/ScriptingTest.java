@@ -122,6 +122,23 @@ class ScriptingTest {
     }
 
     @Test
+    void menuItemsAndEditorSourceRun() throws Exception {
+        List<String> labels = new java.util.ArrayList<>();
+        ScriptHost host = new ScriptHost(null);
+        host.setMenuSink(labels::add);
+        try (ScriptEngine e = new ScriptEngine(host, out::append, err::append)) {
+            e.runSource("import smedit\nsmedit.menu_item('Say hi', lambda: print('hi'))\n", "<editor>");
+            assertEquals(List.of("Say hi"), labels);
+            out.setLength(0);
+            e.runMenuItem("Say hi");
+            assertEquals("hi", out.toString().trim());
+            assertEquals("", err.toString());
+            e.runSource("x = 1\ny = nope\n", "<editor>");
+            assertTrue(err.toString().contains("line 2"), err.toString());
+        }
+    }
+
+    @Test
     void helpShowsAToolsSettings() throws Exception {
         assertTrue(console("help(smedit.ops.mod_move)").contains("Settings, in order:"));
     }

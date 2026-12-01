@@ -33,8 +33,24 @@ public final class ScriptHost {
     private final RenderPanel mPanel;
     private boolean mTouched;
 
+    /** Receives labels from {@code smedit.menu_item}; null when there's no UI (tests). */
+    private volatile java.util.function.Consumer<String> mMenuSink;
+
     public ScriptHost(RenderPanel panel) {
         mPanel = panel;
+    }
+
+    /** Where {@link #addMenuItem} labels go (the Scripts menu). */
+    public void setMenuSink(java.util.function.Consumer<String> sink) {
+        mMenuSink = sink;
+    }
+
+    /** Called by {@code smedit.menu_item}; the Python side keeps the function. */
+    public void addMenuItem(String label) {
+        java.util.function.Consumer<String> sink = mMenuSink;
+        if (sink != null) {
+            sink.accept(label);
+        }
     }
 
     void beginCommand() {

@@ -81,6 +81,8 @@ public final class LayerModel {
     private final List<Layer> mAuto = new ArrayList<>();
     private final List<Layer> mCustom = new ArrayList<>();
     private volatile Set<Short> mHidden = Collections.emptySet();
+    /** Cross-section {axis, lo, hi} (axis 0=X 1=Y 2=Z, bounds inclusive), or null when off. */
+    private volatile int[] mSection;
     private final List<Listener> mListeners = new ArrayList<>();
     private int mCustomSeq;
 
@@ -93,6 +95,31 @@ public final class LayerModel {
         return hidden.isEmpty() || !hidden.contains(id);
     }
 
+    /**
+     * Limits drawing and picking to the slab {@code lo..hi} (inclusive) along
+     * {@code axis} (0=X, 1=Y, 2=Z); a negative axis turns the cross-section off.
+     * Callers rebuild the viewport afterwards.
+     */
+    public void setSection(int axis, int lo, int hi) {
+        mSection = axis < 0 || axis > 2 ? null : new int[]{axis, Math.min(lo, hi), Math.max(lo, hi)};
+    }
+
+    /** The active cross-section as {axis, lo, hi}, or null when off. */
+    public int[] getSection() {
+        int[] s = mSection;
+        return s == null ? null : s.clone();
+    }
+
+    /** Whether cell (x,y,z) lies inside the cross-section (always true when off). Hot path. */
+    public boolean inSection(int x, int y, int z) {
+        int[] s = mSection;
+        if (s == null) {
+            return true;
+        }
+        int v = s[0] == 0 ? x : s[0] == 1 ? y : z;
+        return v >= s[1] && v <= s[2];
+    }
+
     /** True if at least one layer is currently hidden. */
     public boolean anyHidden() {
         return !mHidden.isEmpty();
@@ -100,20 +127,20 @@ public final class LayerModel {
 
     /**
      * Returns {@code grid} unchanged if nothing is hidden; otherwise a copy with
-     * every hidden-layer block removed. The blocks must be dropped from the grid
+     * every hidden-layer block and every block outside the cross-section removed. The blocks must be dropped from the grid
      * (not merely skipped while meshing) so neighbour face-culling treats the gaps
      * as empty and re-exposes the interior faces — otherwise hiding, say, the armour
      * layer would leave the revealed inner blocks with culled, see-through faces.
      */
     public SparseMatrix<Block> applyVisibility(SparseMatrix<Block> grid) {
-        if (grid == null || mHidden.isEmpty()) {
+        if (grid == null || (mHidden.isEmpty() && mSection == null)) {
             return grid;
         }
         SparseMatrix<Block> out = new SparseMatrix<>();
         for (Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
             Point3i p = it.next();
             Block b = grid.get(p);
-            if (b != null && isBlockVisible(b.getBlockID())) {
+            if (b != null && isBlockVisible(b.getBlockID()) && inSection(p.x, p.y, p.z)) {
                 out.set(p, b);
             }
         }

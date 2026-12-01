@@ -25,10 +25,10 @@ command -v jpackage >/dev/null || { echo "jpackage not on PATH (need a JDK 25)" 
 [[ -n "${NO_PUBLISH:-}" ]] || command -v gh >/dev/null || { echo "gh CLI not found" >&2; exit 1; }
 
 case "$(uname -s)" in
-  Darwin) TYPE=dmg; EXTRA=() ;;
-  Linux)  TYPE=deb; EXTRA=(--linux-shortcut --linux-menu-group Development) ;;
+  Darwin) TYPE=dmg; ICON=icns; EXTRA=() ;;
+  Linux)  TYPE=deb; ICON=png; EXTRA=(--linux-shortcut --linux-menu-group Development) ;;
   MINGW*|MSYS*|CYGWIN*)
-    TYPE=msi
+    TYPE=msi; ICON=ico
     # Same upgrade UUID as CI so the .msi upgrades existing installs in place.
     EXTRA=(--win-menu --win-shortcut --win-dir-chooser --win-upgrade-uuid e5383064-7499-4406-ad95-d61d3acec1de) ;;
   *) echo "unsupported OS: $(uname -s)" >&2; exit 1 ;;
@@ -46,6 +46,7 @@ jpackage \
   --input build/libs \
   --main-jar "SMEdit-$VERSION.jar" \
   --main-class smc.smedit.SMEdit \
+  --icon "packaging/SMEdit.$ICON" \
   --java-options -Xmx8g \
   --java-options --enable-native-access=ALL-UNNAMED \
   --jlink-options "--strip-debug --no-man-pages --no-header-files" \

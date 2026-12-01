@@ -259,13 +259,29 @@ public class RenderFrame extends JFrame {
     private DockPanel mLayersDock;
     private DockPanel mSceneDock;
     private DockPanel mPythonDock;
+    private PythonConsolePanel mPythonPanel;
     private JMenu mWindowMenu;
     /** Menu bar home for one-shot operations (plugins) with no left-rail tool. */
     private JMenu mOperationsMenu;
     private StatusPanel mStatusPanel;
 
+    /** Window/taskbar icon, plus the macOS Dock icon when running from the jar. */
+    private void setAppIcon() {
+        java.net.URL url = RenderFrame.class.getResource("/smc/smedit/icon.png");
+        if (url == null) {
+            return;
+        }
+        java.awt.Image img = java.awt.Toolkit.getDefaultToolkit().getImage(url);
+        setIconImage(img);
+        if (java.awt.Taskbar.isTaskbarSupported()
+                && java.awt.Taskbar.getTaskbar().isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) {
+            java.awt.Taskbar.getTaskbar().setIconImage(img);
+        }
+    }
+
     public RenderFrame(String[] args) {
         setTitle(GlobalConfiguration.NAME + " v" + GlobalConfiguration.VERSION);
+        setAppIcon();
         mArgs = args;
         setSize(1024, 768);
         setLocationRelativeTo(getOwner());
@@ -321,6 +337,10 @@ public class RenderFrame extends JFrame {
         BrushPanel brushPanel = new BrushPanel();
         RootDockingPanel dockRoot = setupDocking(brushPanel);
         populateWindowMenu();
+        // The Scripts menu lives on the Python panel (scripts add items to it); it
+        // goes just before Window, now that the panel exists.
+        JMenuBar bar = getJMenuBar();
+        bar.add(mPythonPanel.getScriptsMenu(), java.util.Arrays.asList(bar.getComponents()).indexOf(mWindowMenu));
 
         /* Toolbar placement: the main toolbar on top, and the per-tool options
          * (context) bar directly beneath it — it changes with the active tool. */
@@ -424,7 +444,8 @@ public class RenderFrame extends JFrame {
         mBlockInfoDock = new DockPanel("blockinfo", "Inspector", new BlockInfoPanel(), true, true, true);
         mLayersDock = new DockPanel("layers", "Layers", new LayersPanel(getClient()), true, true, true);
         mSceneDock = new DockPanel("scene", "Scene", new ScenePanel(this), true, true, true);
-        mPythonDock = new DockPanel("python", "Python", new PythonConsolePanel(getClient()), true, true, true);
+        mPythonPanel = new PythonConsolePanel(getClient());
+        mPythonDock = new DockPanel("python", "Python", mPythonPanel, true, true, true);
 
         // Default layout: the viewport owns the whole middle band, a full-width
         // console spans the bottom (docked to the window root), the Brush, Inspector
