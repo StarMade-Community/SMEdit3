@@ -477,6 +477,8 @@ public class BlockTypeColors {
     public static final java.util.Set<Short> BLOCK_TRANSPARENT = new java.util.HashSet<>();
     /** Blocks flagged {@code <Deprecated>true} in BlockConfig.xml (removed from the game). */
     public static final java.util.Set<Short> BLOCK_DEPRECATED = new java.util.HashSet<>();
+    /** Blocks with a non-OFF {@code <ResourceInjection>} (rock/terrain that can carry an ore overlay). */
+    public static final java.util.Set<Short> BLOCK_RESOURCE_INJECTED = new java.util.HashSet<>();
     /** Blocks that are neither buyable ({@code <InShop>}) nor craftable ({@code <ProducedInFactory>}). */
     public static final java.util.Set<Short> BLOCK_UNOBTAINABLE = new java.util.HashSet<>();
 
@@ -764,6 +766,10 @@ public class BlockTypeColors {
                 }
                 if (deprecated) {
                     BLOCK_DEPRECATED.add(id);
+                }
+                String injection = XMLUtils.getTextTag(n, "ResourceInjection");
+                if (injection != null && !injection.isBlank() && !"0".equals(injection.trim())) {
+                    BLOCK_RESOURCE_INJECTED.add(id);
                 }
                 if (!obtainable) {
                     BLOCK_UNOBTAINABLE.add(id);

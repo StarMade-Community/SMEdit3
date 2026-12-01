@@ -26,7 +26,10 @@ A blueprint is a folder, found by its `header.smbph`.
   comes from the index table. The index table can also hold offset **-1**
   ("empty, no slot").
 - **v6** (`SegmentDataIntArray`): 3-byte blocks — type 0–10 (≤2047), hp 11–17,
-  active 18, orientation 19–23 — with zlib Deflate per segment.
+  active 18, orientation 19–23 — with zlib Deflate per segment. 3-byte data
+  keeps a rock's ore index in its orientation bits; for blocks with a
+  `ResourceInjection` it is moved to *extra* on read (as the game's
+  `migrateOreOrientationToExtra` does) and back on write.
 - Compact record types 3 = SINGLE and 4 = BITMAP use the layout of their record
   version (a v6 BITMAP has 11-bit types).
 - **Older `.smd3` files** (most community blueprints): the container's first
@@ -116,7 +119,7 @@ blocks, logic connections and text. The connection map is keyed by the
 controllers; SMEdit's `Logic` is the other way round (controller → groups by
 controlled type), so it is inverted both ways. Text is keyed by the plain
 relative index. Inventory filters and stencils are written empty and skipped on
-read. v1–v3 are rejected, and the pre-v7 ore-orientation fix-up is not applied.
+read. v1–v3 are rejected; v4–v5 ore moves between orientation and extra as in `.smd3` v6.
 Pasting text needs an entity loaded from a blueprint, since text lives in that
 blueprint's meta.
 
@@ -190,6 +193,5 @@ mod turret rail that isn't orientable is missed.
 ## Not handled
 
 - Inventory items inside `meta.smbpm` are copied as-is, not edited.
-- The pre-2026-08 ore-in-orientation packing when writing 3-byte data.
 - *Synthesizing* a control map for new or imported objects; wiring is only kept
   from a loaded blueprint.

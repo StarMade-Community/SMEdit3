@@ -395,7 +395,13 @@ public final class Smd3Logic {
             throw new IOException("block id " + id + " does not fit the 11-bit v6 format; "
                     + "save as a new blueprint to write v7");
         }
-        return id | hp << 11 | active << 18 | orient << 19;
+        // Pre-4-byte builds keep the ore-resource index in the orientation bits (the game moves it to
+        // "extra" on load: SegmentData4Byte.migrateOreOrientationToExtra).
+        final int ore = BlockTypeColors.BLOCK_RESOURCE_INJECTED.contains((short) id) ? blk.getExtra() & 0x3F : 0;
+        if (ore > 0x1F) {
+            throw new IOException("ore index " + ore + " does not fit the 5-bit v6 orientation field");
+        }
+        return id | hp << 11 | active << 18 | (ore != 0 ? ore : orient) << 19;
     }
 
     /** Unpacks a per-version block value; {@code null} for air. */
@@ -412,8 +418,20 @@ public final class Smd3Logic {
             b.setHitPoints((short) ((v >>> 11) & 0x7F));
             b.setActive(((v >>> 18) & 1) == 1);
             b.setOrientation((short) ((v >>> 19) & 0x1F));
+            oreFromOrientation(b);
         }
         return b.getBlockID() > 0 ? b : null;
+    }
+
+    /**
+     * SM: SegmentData4Byte.migrateOreOrientationToExtra. 3-byte data stores a rock's ore index as
+     * its orientation; move it to {@code extra}. Needs the install's block config loaded.
+     */
+    static void oreFromOrientation(Block b) {
+        if (b.getOrientation() > 0 && BlockTypeColors.BLOCK_RESOURCE_INJECTED.contains(b.getBlockID())) {
+            b.setExtra((byte) b.getOrientation());
+            b.setOrientation((short) 0);
+        }
     }
 
     private static byte[] deflate(byte[] raw) {
@@ -542,6 +560,7 @@ public final class Smd3Logic {
         b.setHitPoints(REPAIRED_HP);
         b.setActive(active);
         b.setOrientation((short) migrateV2Orientation(type, (v >>> 20) & 0xF, active));
+        oreFromOrientation(b);
         return b;
     }
 

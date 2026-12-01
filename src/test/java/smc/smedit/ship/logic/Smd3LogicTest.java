@@ -473,4 +473,33 @@ class Smd3LogicTest {
         @Override public void setError(Throwable t) { }
         @Override public boolean isPleaseCancel() { return false; }
     }
+
+    @Test
+    void oreSurvivesThreeByteRoundTrip() throws IOException {
+        final short rock = 1500, hull = 1501;
+        BlockTypeColors.BLOCK_RESOURCE_INJECTED.add(rock);
+        try {
+            Block ore = new Block();
+            ore.setBlockID(rock);
+            ore.setExtra((byte) 5);
+            int v6 = Smd3Logic.encode(ore, Smd3Logic.VERSION_6);
+            assertEquals(5, (v6 >>> 19) & 0x1F, "ore index goes in the 3-byte orientation bits");
+            Block back = Smd3Logic.decode(v6, Smd3Logic.VERSION_6);
+            assertEquals(5, back.getExtra());
+            assertEquals(0, back.getOrientation());
+
+            // a non-ore block's orientation is left alone
+            Block oriented = new Block();
+            oriented.setBlockID(hull);
+            oriented.setOrientation((short) 7);
+            Block same = Smd3Logic.decode(Smd3Logic.encode(oriented, Smd3Logic.VERSION_6), Smd3Logic.VERSION_6);
+            assertEquals(7, same.getOrientation());
+            assertEquals(0, same.getExtra());
+
+            ore.setExtra((byte) 40);
+            assertThrows(IOException.class, () -> Smd3Logic.encode(ore, Smd3Logic.VERSION_6));
+        } finally {
+            BlockTypeColors.BLOCK_RESOURCE_INJECTED.remove(rock);
+        }
+    }
 }
