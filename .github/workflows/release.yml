@@ -1,7 +1,7 @@
 name: Release
 
 # Run manually (Actions > Release > Run workflow) with a version like 3.0.1 to
-# build the fat jar plus native installers (.dmg / .msi / .deb, each bundling a
+# build the fat jar plus native installers (.msi / .deb, each bundling a
 # Java 25 runtime) and publish them as GitHub Release v<version> at the chosen
 # branch's head. Local alternative: scripts/release.sh.
 on:
@@ -28,10 +28,7 @@ jobs:
             icon: ico
             # Fixed upgrade UUID so a new .msi upgrades the old install in place (in-app updater).
             extra: --win-menu --win-shortcut --win-dir-chooser --win-upgrade-uuid e5383064-7499-4406-ad95-d61d3acec1de
-          - os: macos-26 # Apple Silicon; Intel Macs can use the jar
-            type: dmg
-            icon: icns
-            extra: ''
+          # ponytail: no macOS .dmg; hosted Mac runners never picked up jobs for this org. Macs use the jar.
     runs-on: ${{ matrix.os }}
     defaults:
       run:

@@ -27,7 +27,7 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 
 ## Releasing
 
-Run the [Release workflow](.github/workflows/release.yml) manually with a version like `3.0.1`. It builds the fat jar plus `.dmg` / `.msi` / `.deb` installers (each bundling Java 25) and publishes them as GitHub Release `v3.0.1`:
+Run the [Release workflow](.github/workflows/release.yml) manually with a version like `3.0.1`. It builds the fat jar plus `.msi` / `.deb` installers (each bundling Java 25) and publishes them as GitHub Release `v3.0.1`:
 
 ```bash
 gh workflow run release.yml -f version=3.0.1
@@ -70,7 +70,7 @@ scripts/release.sh 3.0.1
 - Plugin discovery via `ServiceLoader` (`META-INF/services`)
 
 **Distribution**
-- `.dmg` / `.msi` / `.deb` installers bundling Java 25, an in-app updater, and in-app bug reporting
+- `.msi` / `.deb` installers bundling Java 25, an in-app updater, and in-app bug reporting
 - Documentation site with tutorials, plus architecture and StarMade-compatibility references
 
 ## License
