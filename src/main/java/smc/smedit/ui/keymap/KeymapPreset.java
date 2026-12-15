@@ -110,6 +110,9 @@ public enum KeymapPreset {
             m.put(EDIT_REDO, "shift Z|menu shift Z");
             m.put(FILE_QUIT, "menu Q");
             m.put(VIEW_RESET_CAMERA, "A");                    // Frame All
+            m.put(VIEW_SHADING_WIREFRAME, "4");               // 4 / 5 / 6: wireframe, shaded, textured
+            m.put(VIEW_SHADING_UNTEXTURED, "5");
+            m.put(VIEW_SHADING_TEXTURED, "6");
             m.put(VIEW_FIRST_PERSON, "C");
             m.put(tool(EditorTool.SELECT), "Q");              // Q W E: select, move, (rotate)
             m.put(tool(EditorTool.MOVE), "W");

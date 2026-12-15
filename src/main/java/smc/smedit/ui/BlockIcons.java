@@ -21,6 +21,7 @@ import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Image;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -46,7 +47,30 @@ public final class BlockIcons {
     /** Scaled icons cached by (block id, size) so lists/strips/grids don't rescale each paint. */
     private static final Map<Long, Icon> ICON_CACHE = new HashMap<>();
 
+    /** How many levels of a block's BlockConfig category path are used for grouping. */
+    public static final int CATEGORY_DEPTH = 3;
+
     private BlockIcons() {
+    }
+
+    /**
+     * The category path a block is grouped under (StarMade's BlockConfig nesting, capped
+     * at {@link #CATEGORY_DEPTH} levels) — shared by the brush palette tree and the
+     * selection inspector. Shape / slab variants without their own entry use their base
+     * block's; anything uncategorised falls under {@code "Other"}.
+     */
+    public static String[] categoryPath(short id) {
+        String[] path = BlockTypeColors.BLOCK_CATEGORY.get(id);
+        if (path == null || path.length == 0) {
+            short base = BlockShapes.baseCube(BlockSlabs.baseOf(id));
+            if (base != id) {
+                path = BlockTypeColors.BLOCK_CATEGORY.get(base);
+            }
+        }
+        if (path == null || path.length == 0) {
+            return new String[]{"Other"};
+        }
+        return path.length <= CATEGORY_DEPTH ? path : Arrays.copyOf(path, CATEGORY_DEPTH);
     }
 
     /** A block's approximated fill colour (grey when unknown). */

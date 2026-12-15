@@ -102,7 +102,7 @@ public class LWJGLRenderPanel extends RenderPanel {
     private static final Color3f AXIS_Z = new Color3f(0.35f, 0.45f, 1.00f);
 
     private SparseMatrix<Block> mFilteredGrid;
-    private boolean mPlainGraphics;
+    private Shading mShading = Shading.TEXTURED;
     /** The ambient occlusion the current block meshes were built with. */
     private GraphicsSettings.AmbientOcclusion mBakedOcclusion;
     private boolean mDontDraw;
@@ -460,7 +460,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         SceneObject active = sm != null ? sm.getActiveObject() : null;
         if (scene == null || scene.getObjects().isEmpty()) {
             mFilteredGrid = filtered(StarMadeLogic.getModel());
-            LWJGLRenderLogic.addBlocks(mBlocks, mFilteredGrid, mPlainGraphics);
+            LWJGLRenderLogic.addBlocks(mBlocks, mFilteredGrid, mShading);
         } else {
             for (SceneObject o : new ArrayList<>(scene.getObjects())) {
                 if (!o.isVisible() || o.getGrid() == null) {
@@ -475,7 +475,7 @@ public class LWJGLRenderPanel extends RenderPanel {
                 Matrix4f m = new Matrix4f();
                 m.set(o.getTransform());
                 grp.setTransform(m);
-                LWJGLRenderLogic.addBlocks(grp, g, mPlainGraphics);
+                LWJGLRenderLogic.addBlocks(grp, g, mShading);
                 mBlocks.getChildren().add(grp);
             }
         }
@@ -1310,12 +1310,26 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     @Override
     public boolean isPlainGraphics() {
-        return mPlainGraphics;
+        return mShading != Shading.TEXTURED;
     }
 
     @Override
     public void setPlainGraphics(boolean plainGraphics) {
-        mPlainGraphics = plainGraphics;
+        setShading(plainGraphics ? Shading.UNTEXTURED : Shading.TEXTURED);
+    }
+
+    @Override
+    public Shading getShading() {
+        return mShading;
+    }
+
+    @Override
+    public void setShading(Shading shading) {
+        if (shading == null || shading == mShading) {
+            return;
+        }
+        mShading = shading;
+        updateTiles();
     }
 
     @Override

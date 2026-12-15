@@ -1,5 +1,7 @@
 package smc.smedit.ui.lwjgl;
 
+import java.util.concurrent.atomic.AtomicReferenceArray;
+
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -49,15 +51,27 @@ public final class PickMatrices {
         }
     }
 
-    private volatile Snapshot mSnapshot;
+    /** Most panes a viewport splits into (the quad view). */
+    public static final int SLOTS = 4;
 
-    /** Called on the render thread with the frame's matrices. */
-    public void capture(Matrix4f modelview, Matrix4f projection, int[] viewport) {
-        mSnapshot = new Snapshot(modelview, projection, viewport);
+    /** One snapshot per viewport pane, so switching panes picks with that pane's last frame at once. */
+    private final AtomicReferenceArray<Snapshot> mSlots = new AtomicReferenceArray<>(SLOTS);
+    private volatile int mActive;
+
+    /** Called on the render thread with pane {@code slot}'s matrices for the frame. */
+    public void capture(int slot, Matrix4f modelview, Matrix4f projection, int[] viewport) {
+        if (slot >= 0 && slot < SLOTS) {
+            mSlots.set(slot, new Snapshot(modelview, projection, viewport));
+        }
     }
 
-    /** Latest snapshot, or {@code null} if nothing has been rendered yet. */
+    /** Which pane's matrices {@link #snapshot} answers with (the pane under the mouse). */
+    public void setActiveSlot(int slot) {
+        mActive = Math.max(0, Math.min(SLOTS - 1, slot));
+    }
+
+    /** The active pane's latest snapshot, or {@code null} if it hasn't been drawn yet. */
     public Snapshot snapshot() {
-        return mSnapshot;
+        return mSlots.get(mActive);
     }
 }

@@ -259,6 +259,16 @@ public class TransformEye extends Matrix4f {
         System.out.println("Forward: " + mForward);
     }
 
+    /** An independent copy: the matrix and the eye's own location / axes. */
+    public TransformEye copy() {
+        TransformEye c = new TransformEye(this);
+        c.mLocation = new Vector3f(mLocation);
+        c.mForward = new Vector3f(mForward);
+        c.mUp = new Vector3f(mUp);
+        c.mRight = new Vector3f(mRight);
+        return c;
+    }
+
     public void lookAt(Point3f standHere, Point3f lookAtThis) {
         // assume +z is the direction we are looking
         Vector3f zaxis = new Vector3f(lookAtThis);

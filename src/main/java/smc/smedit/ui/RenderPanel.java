@@ -104,6 +104,39 @@ public abstract class RenderPanel extends JPanel {
 
     public abstract boolean isPlainGraphics();
 
+    /** How the viewport draws the entities' blocks. */
+    public enum Shading {
+        /** The game's block textures (and LOD models). */
+        TEXTURED("Textured"),
+        /** Flat per-type colours, no textures; LOD-model blocks draw as cubes. */
+        UNTEXTURED("Untextured"),
+        /** The colour mesh's face outlines only. */
+        WIREFRAME("Wireframe");
+
+        private final String label;
+
+        Shading(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /** The active shading mode. The software renderer only has textured/untextured. */
+    public Shading getShading() {
+        return isPlainGraphics() ? Shading.UNTEXTURED : Shading.TEXTURED;
+    }
+
+    /** Switches the shading mode and rebuilds the meshes (here: textured/untextured only). */
+    public void setShading(Shading shading) {
+        if (shading != null && shading != Shading.WIREFRAME) {
+            setPlainGraphics(shading == Shading.UNTEXTURED);
+        }
+    }
+
     public abstract void setPlainGraphics(boolean plainGraphics);
 
     public abstract boolean isAxis();

@@ -669,6 +669,38 @@ public final class VulkanRenderDevice implements RenderDevice {
     }
 
     @Override
+    public void region(int x, int y, int width, int height, Color4f clear) {
+        // Clamp to the target being drawn (a clear rect outside it is invalid).
+        int fw = mCapture != null ? mCapture.w() : mExtentW;
+        int fh = mCapture != null ? mCapture.h() : mExtentH;
+        int x0 = Math.max(0, Math.min(x, fw));
+        int y0 = Math.max(0, Math.min(y, fh));
+        int w = Math.max(0, Math.min(x + width, fw) - x0);
+        int h = Math.max(0, Math.min(y + height, fh) - y0);
+        if (w == 0 || h == 0) {
+            return;
+        }
+        try (MemoryStack stack = stackPush()) {
+            VkClearAttachment.Buffer att = VkClearAttachment.calloc(2, stack);
+            att.get(0).aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).colorAttachment(0).clearValue().color()
+                    .float32(0, clear.x).float32(1, clear.y).float32(2, clear.z).float32(3, clear.w);
+            att.get(1).aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT).clearValue().depthStencil().depth(1f);
+            VkClearRect.Buffer rect = VkClearRect.calloc(1, stack);
+            rect.get(0).baseArrayLayer(0).layerCount(1);
+            rect.get(0).rect().offset().set(x0, y0);
+            rect.get(0).rect().extent().set(w, h);
+            vkCmdClearAttachments(mCmd, att, rect);
+            VkViewport.Buffer vp = VkViewport.calloc(1, stack);
+            vp.get(0).x(x0).y(y0).width(w).height(h).minDepth(0f).maxDepth(1f);
+            vkCmdSetViewport(mCmd, 0, vp);
+            VkRect2D.Buffer scissor = VkRect2D.calloc(1, stack);
+            scissor.get(0).offset().set(x0, y0);
+            scissor.get(0).extent().set(w, h);
+            vkCmdSetScissor(mCmd, 0, scissor);
+        }
+    }
+
+    @Override
     public void draw(JGLObj obj, Matrix4f mvp, Matrix4f modelView, Shading shading) {
         Mesh m = mMeshes.get(obj);
         if (m == null) {

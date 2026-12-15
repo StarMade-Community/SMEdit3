@@ -81,7 +81,6 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
 
     private static final int CHIP_ICON = 40;
     private static final int TREE_ICON = 18;       // block icon size in tree rows (px)
-    private static final int CATEGORY_DEPTH = 3;   // category-path depth grouped in the tree
 
     private final transient ToolController tc = ToolController.get();
 
@@ -299,14 +298,10 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
     /** Finds/creates the category-node chain for a block's config path (capped depth). */
     private DefaultMutableTreeNode categoryNodeFor(DefaultMutableTreeNode root,
             Map<String, DefaultMutableTreeNode> cache, short id) {
-        String[] path = BlockTypeColors.BLOCK_CATEGORY.get(id);
-        if (path == null || path.length == 0) {
-            path = new String[]{"Other"};
-        }
-        int depth = Math.min(path.length, CATEGORY_DEPTH);
+        String[] path = BlockIcons.categoryPath(id);
         DefaultMutableTreeNode parent = root;
         StringBuilder key = new StringBuilder();
-        for (int i = 0; i < depth; i++) {
+        for (int i = 0; i < path.length; i++) {
             key.append('/').append(path[i]);
             DefaultMutableTreeNode node = cache.get(key.toString());
             if (node == null) {

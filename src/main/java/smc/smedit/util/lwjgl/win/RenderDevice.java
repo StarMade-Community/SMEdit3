@@ -21,6 +21,13 @@ public interface RenderDevice {
     boolean beginFrame(int width, int height, Color4f clear);
 
     /**
+     * Restricts the following draws to a rectangle of the frame and clears it to
+     * {@code clear} (colour and depth): one pane of a split viewport. In device
+     * pixels with a top-left origin, like the frame's own size.
+     */
+    void region(int x, int y, int width, int height, Color4f clear);
+
+    /**
      * Draws a mesh. Its primitive, texture, tint, blending and depth test come from
      * the object's flags (see {@link MeshData}); {@code mvp} is projection * modelview.
      * {@code shading} supplies the frame's lighting, applied if the mesh is lit.

@@ -18,11 +18,18 @@ package smc.smedit.ui.dock;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.util.function.Consumer;
 
+import javax.swing.JButton;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 
 import io.github.andrewauclair.moderndocking.Dockable;
 import io.github.andrewauclair.moderndocking.app.Docking;
+import io.github.andrewauclair.moderndocking.ext.ui.FlatLafHeaderUI;
+import io.github.andrewauclair.moderndocking.ui.DockingHeaderUI;
+import io.github.andrewauclair.moderndocking.ui.HeaderController;
+import io.github.andrewauclair.moderndocking.ui.HeaderModel;
 
 /**
  * A generic {@link Dockable} that wraps an existing Swing component, so the
@@ -40,6 +47,7 @@ public class DockPanel extends JPanel implements Dockable {
     private final boolean closable;
     private final boolean floatingAllowed;
     private final boolean autoHideAllowed;
+    private Consumer<JPopupMenu> moreOptions;
 
     /**
      * @param persistentId    stable id used for layout persistence (must be unique)
@@ -89,6 +97,41 @@ public class DockPanel extends JPanel implements Dockable {
     @Override
     public boolean isAutoHideAllowed() {
         return autoHideAllowed;
+    }
+
+    /**
+     * Adds panel-specific items to the top of the header's ⋮ menu. Call it right
+     * after construction: the docking framework builds that menu once, the first
+     * time it is shown.
+     */
+    public void setMoreOptions(Consumer<JPopupMenu> moreOptions) {
+        this.moreOptions = moreOptions;
+    }
+
+    @Override
+    public boolean hasMoreMenuOptions() {
+        return moreOptions != null;
+    }
+
+    @Override
+    public void addMoreOptions(JPopupMenu menu) {
+        if (moreOptions != null) {
+            moreOptions.accept(menu);
+        }
+    }
+
+    @Override
+    public DockingHeaderUI createHeaderUI(HeaderController headerController, HeaderModel headerModel) {
+        return new FlatLafHeaderUI(headerController, headerModel) {
+            @Override
+            public void displaySettingsMenu(JButton settings) {
+                // A panel in a tab group shows its ⋮ menu from the tab strip, and
+                // its own header is never put on screen, so the header's lazy
+                // init (which fills the menu) wouldn't otherwise have run.
+                init();
+                super.displaySettingsMenu(settings);
+            }
+        };
     }
 
     @Override

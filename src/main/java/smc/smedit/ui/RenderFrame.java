@@ -36,13 +36,17 @@ import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -76,11 +80,14 @@ import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 
 import smc.smedit.log.TextAreaLogHandler;
 import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.util.lwjgl.win.GraphicsSettings;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
@@ -350,6 +357,9 @@ public class RenderFrame extends JFrame {
                     "Vulkan could not start, so the viewport is using " + backend + ".\n\n" + reason,
                     "Renderer fallback", JOptionPane.WARNING_MESSAGE));
             hw.getCanvas().setFatalHandler(this::switchToSoftwareRenderer);
+            hw.setStatsVisible(!"false".equalsIgnoreCase(
+                    StarMadeLogic.getProps().getProperty(PROP_VIEWPORT_STATS, "true")));
+            hw.setShading(savedShading());
             mClient = hw;
         }
 
@@ -492,6 +502,7 @@ public class RenderFrame extends JFrame {
         // args: closable, floatable, collapsible(auto-hide). The viewport stays
         // put — it's the main editing surface (and a heavyweight GL canvas).
         mViewportDock = new DockPanel("viewport", "Viewport", getClient(), false, false, false);
+        mViewportDock.setMoreOptions(this::addViewportOptions);
         mBrushDock = new DockPanel("brush", "Brush", brushPanel, true, true, true);
         mConsoleDock = new DockPanel("console", "Console", textScroll, true, true, true);
         mBlockInfoDock = new DockPanel("blockinfo", "Inspector", new BlockInfoPanel(this::getClient), true, true, true);
@@ -1187,6 +1198,202 @@ public class RenderFrame extends JFrame {
         return menu;
     }
 
+    /** Pref: whether the viewport's backend / fps / frame-time line shows. */
+    private static final String PROP_VIEWPORT_STATS = "viewport.stats";
+    /** Pref: the viewport's shading mode ({@link RenderPanel.Shading} name). */
+    private static final String PROP_VIEWPORT_SHADING = "viewport.shading";
+
+    private static RenderPanel.Shading savedShading() {
+        try {
+            return RenderPanel.Shading.valueOf(StarMadeLogic.getProps()
+                    .getProperty(PROP_VIEWPORT_SHADING, RenderPanel.Shading.TEXTURED.name()));
+        } catch (IllegalArgumentException e) {
+            return RenderPanel.Shading.TEXTURED;
+        }
+    }
+
+    /** Switches the viewport's shading and remembers it for next time. */
+    private void applyShading(RenderPanel.Shading shading) {
+        getClient().setShading(shading);
+        StarMadeLogic.getProps().setProperty(PROP_VIEWPORT_SHADING, getClient().getShading().name());
+        StarMadeLogic.saveProps();
+    }
+
+    /** The shading command ids, in {@link RenderPanel.Shading} order. */
+    private static final String[] SHADING_COMMANDS = {
+        CommandIds.VIEW_SHADING_TEXTURED, CommandIds.VIEW_SHADING_UNTEXTURED, CommandIds.VIEW_SHADING_WIREFRAME,
+    };
+
+    /**
+     * A Shading radio submenu. The View menu's copy registers the key-bindable
+     * commands; the ⋮ menu's copy reuses plain actions. Ticks re-read via {@code syncs}.
+     */
+    private JMenu shadingMenu(boolean registerCommands, List<Runnable> syncs) {
+        JMenu menu = new JMenu("Shading");
+        ButtonGroup group = new ButtonGroup();
+        Map<RenderPanel.Shading, JRadioButtonMenuItem> items = new LinkedHashMap<>();
+        for (RenderPanel.Shading sh : RenderPanel.Shading.values()) {
+            Action a = simpleAction(sh.toString(), () -> applyShading(sh));
+            if (registerCommands) {
+                a = menuCommand(SHADING_COMMANDS[sh.ordinal()], "Shading: " + sh, "View", a);
+            }
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(a);
+            group.add(item);
+            items.put(sh, item);
+            menu.add(item);
+        }
+        syncs.add(() -> {
+            boolean hw = getClient() instanceof LWJGLRenderPanel;
+            RenderPanel.Shading current = getClient().getShading();
+            items.forEach((sh, item) -> {
+                // The software renderer has no wireframe.
+                item.setEnabled(hw || sh != RenderPanel.Shading.WIREFRAME);
+                item.setSelected(sh == current);
+            });
+        });
+        return menu;
+    }
+
+    /**
+     * The viewport's ⋮ menu: quick toggles for the guides, camera and graphics,
+     * so they're one click away without opening View or Preferences. Everything
+     * here can also change from key bindings or the Preferences dialog, so the
+     * ticks are re-read each time the menu opens.
+     */
+    private void addViewportOptions(JPopupMenu menu) {
+        List<Runnable> syncs = new ArrayList<>();
+
+        JCheckBoxMenuItem grid = new JCheckBoxMenuItem("Grid");
+        grid.addActionListener(e -> getClient().setGrid(grid.isSelected()));
+        syncs.add(() -> grid.setSelected(getClient().isGrid()));
+        menu.add(grid);
+
+        JCheckBoxMenuItem axis = new JCheckBoxMenuItem("Axis");
+        axis.addActionListener(e -> getClient().setAxis(axis.isSelected()));
+        syncs.add(() -> axis.setSelected(getClient().isAxis()));
+        menu.add(axis);
+
+        JCheckBoxMenuItem stats = new JCheckBoxMenuItem("Frame Stats");
+        stats.setToolTipText("The renderer, frame rate and frame time under the viewport");
+        stats.addActionListener(e -> {
+            getClient().setStatsVisible(stats.isSelected());
+            StarMadeLogic.getProps().setProperty(PROP_VIEWPORT_STATS, String.valueOf(stats.isSelected()));
+            StarMadeLogic.saveProps();
+        });
+        syncs.add(() -> {
+            boolean hw = getClient() instanceof LWJGLRenderPanel;
+            stats.setEnabled(hw);
+            stats.setSelected(getClient().isStatsVisible());
+        });
+        menu.add(stats);
+        menu.addSeparator();
+
+        menu.add(shadingMenu(false, syncs));
+
+        JCheckBoxMenuItem ortho = new JCheckBoxMenuItem("Orthographic");
+        ortho.addActionListener(e -> getClient().setOrthographic(ortho.isSelected()));
+        syncs.add(() -> ortho.setSelected(getClient().isOrthographic()));
+        menu.add(ortho);
+
+        JCheckBoxMenuItem firstPerson = new JCheckBoxMenuItem("First-Person Camera");
+        firstPerson.addActionListener(e -> getClient().setCameraMode(firstPerson.isSelected()
+                ? RenderPanel.CameraMode.FIRST_PERSON : RenderPanel.CameraMode.ORBIT));
+        syncs.add(() -> firstPerson.setSelected(getClient().getCameraMode() == RenderPanel.CameraMode.FIRST_PERSON));
+        menu.add(firstPerson);
+
+        JMenuItem resetCamera = new JMenuItem("Reset Camera");
+        resetCamera.addActionListener(e -> getClient().resetCamera());
+        menu.add(resetCamera);
+        menu.addSeparator();
+
+        // Graphics: the same knobs as Preferences > Graphics, applied and saved at once.
+        JMenu preset = graphicsMenu("Graphics Preset", GraphicsSettings.Preset.values(),
+                GraphicsSettings::preset, (g, p) -> p.apply(g), syncs);
+        JMenu lighting = graphicsMenu("Lighting", GraphicsSettings.Lighting.values(),
+                GraphicsSettings::lighting, (g, v) -> new GraphicsSettings(v, g.ambientOcclusion(), g.shadows(),
+                        g.lightFollowsCamera(), g.ambientPercent(), g.brightnessPercent()), syncs);
+        JMenu ao = graphicsMenu("Ambient Occlusion", GraphicsSettings.AmbientOcclusion.values(),
+                GraphicsSettings::ambientOcclusion, (g, v) -> new GraphicsSettings(g.lighting(), v, g.shadows(),
+                        g.lightFollowsCamera(), g.ambientPercent(), g.brightnessPercent()), syncs);
+        JMenu shadows = graphicsMenu("Shadows", GraphicsSettings.Shadows.values(),
+                GraphicsSettings::shadows, (g, v) -> new GraphicsSettings(g.lighting(), g.ambientOcclusion(), v,
+                        g.lightFollowsCamera(), g.ambientPercent(), g.brightnessPercent()), syncs);
+        JCheckBoxMenuItem cameraLight = new JCheckBoxMenuItem("Light Follows Camera");
+        cameraLight.setToolTipText("On: lit from over your shoulder. Off: a fixed sun overhead.");
+        cameraLight.addActionListener(e -> {
+            GraphicsSettings g = GraphicsSettings.current();
+            applyGraphics(new GraphicsSettings(g.lighting(), g.ambientOcclusion(), g.shadows(),
+                    cameraLight.isSelected(), g.ambientPercent(), g.brightnessPercent()));
+        });
+        syncs.add(() -> {
+            GraphicsSettings g = GraphicsSettings.current();
+            boolean hw = getClient() instanceof LWJGLRenderPanel;
+            for (JMenuItem item : new JMenuItem[]{preset, lighting, ao, cameraLight}) {
+                item.setEnabled(hw);
+            }
+            // Shadows need the sun, i.e. some lighting.
+            shadows.setEnabled(hw && g.lighting() != GraphicsSettings.Lighting.OFF);
+            cameraLight.setSelected(g.lightFollowsCamera());
+        });
+        menu.add(preset);
+        menu.add(lighting);
+        menu.add(ao);
+        menu.add(shadows);
+        menu.add(cameraLight);
+        menu.add(backgroundMenu());
+        menu.addSeparator();
+
+        JMenuItem more = new JMenuItem("Graphics Settings…");
+        more.addActionListener(e -> openSettings());
+        menu.add(more);
+
+        menu.addPopupMenuListener(new PopupMenuListener() {
+            @Override
+            public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+                syncs.forEach(Runnable::run);
+            }
+
+            @Override
+            public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
+            }
+
+            @Override
+            public void popupMenuCanceled(PopupMenuEvent e) {
+            }
+        });
+    }
+
+    /** A radio submenu choosing one {@link GraphicsSettings} value; ticks re-read via {@code syncs}. */
+    private <E extends Enum<E>> JMenu graphicsMenu(String title, E[] values,
+            Function<GraphicsSettings, E> get,
+            BiFunction<GraphicsSettings, E, GraphicsSettings> with, List<Runnable> syncs) {
+        JMenu menu = new JMenu(title);
+        ButtonGroup group = new ButtonGroup();
+        Map<E, JRadioButtonMenuItem> items = new LinkedHashMap<>();
+        for (E v : values) {
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(v.toString());
+            if (v == GraphicsSettings.Preset.CUSTOM) {
+                // Only a state you land in by hand-editing, never one you pick.
+                item.setEnabled(false);
+            }
+            item.addActionListener(e -> applyGraphics(with.apply(GraphicsSettings.current(), v)));
+            group.add(item);
+            items.put(v, item);
+            menu.add(item);
+        }
+        syncs.add(() -> {
+            E current = get.apply(GraphicsSettings.current());
+            items.forEach((v, item) -> item.setSelected(v == current));
+        });
+        return menu;
+    }
+
+    /** Makes {@code g} the viewport's graphics settings and saves them. */
+    private static void applyGraphics(GraphicsSettings g) {
+        GraphicsSettings.set(g);
+        StarMadeLogic.saveProps();
+    }
+
     private static final boolean MAC = System.getProperty("os.name", "").toLowerCase().contains("mac");
 
     /**
@@ -1287,6 +1494,8 @@ public class RenderFrame extends JFrame {
         axisOrigin.add(sceneCenter);
         axisOrigin.add(selectionCenter);
         menuView.add(axisOrigin);
+        List<Runnable> viewSyncs = new ArrayList<>();
+        menuView.add(shadingMenu(true, viewSyncs));
         menuView.add(menuCommand(CommandIds.VIEW_RESET_CAMERA, "Reset Camera", "View",
                 simpleAction("Reset Camera", () -> getClient().resetCamera())));
         // Axis-aligned 2D views (orthographic). StarMade: +Z forward, +Y up.
@@ -1317,6 +1526,7 @@ public class RenderFrame extends JFrame {
                 gridItem.setSelected(getClient().isGrid());
                 fpItem.setSelected(getClient().getCameraMode() == RenderPanel.CameraMode.FIRST_PERSON);
                 orthoItem.setSelected(getClient().isOrthographic());
+                viewSyncs.forEach(Runnable::run);
             }
 
             @Override

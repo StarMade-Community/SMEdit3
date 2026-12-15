@@ -37,6 +37,7 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.shape.ShapeTable;
 import smc.smedit.ui.BlockTypeColors;
+import smc.smedit.ui.RenderPanel;
 import smc.smedit.util.jgl.obj.JGLGroup;
 import smc.smedit.util.jgl.obj.tri.JGLObj;
 import smc.smedit.util.lwjgl.win.GraphicsSettings;
@@ -55,6 +56,17 @@ public class LWJGLRenderLogic {
     private static final float OPEN_DOOR_ALPHA = 0.22f;
 
     public static void addBlocks(JGLGroup group, SparseMatrix<Block> grid, boolean plain) {
+        addBlocks(group, grid, plain ? RenderPanel.Shading.UNTEXTURED : RenderPanel.Shading.TEXTURED);
+    }
+
+    /**
+     * Meshes {@code grid} into {@code group} in the given shading mode. Wireframe is
+     * the untextured mesh drawn as its face outlines: the block meshes are quads, so
+     * the outlines are the faces' own edges with no triangle diagonals.
+     */
+    public static void addBlocks(JGLGroup group, SparseMatrix<Block> grid, RenderPanel.Shading shading) {
+        boolean wire = shading == RenderPanel.Shading.WIREFRAME;
+        boolean plain = shading != RenderPanel.Shading.TEXTURED;
         if (mTextureID < 0) {
             BlockTypeColors.loadBlockIcons();
             JGLTextureCache.register(1, BlockTypeColors.mAllTextures);
@@ -69,7 +81,7 @@ public class LWJGLRenderLogic {
         MeshInfo openDoors = newMeshInfo(plain);
         // Ambient occlusion is baked per vertex, so changing it rebuilds the meshes.
         GraphicsSettings.AmbientOcclusion ao = GraphicsSettings.current().ambientOcclusion();
-        if (ao != GraphicsSettings.AmbientOcclusion.OFF) {
+        if (ao != GraphicsSettings.AmbientOcclusion.OFF && !wire) {
             opaque.ao = ao;
             opaque.shade = new ArrayList<>();
             transparent.ao = ao;
@@ -125,9 +137,14 @@ public class LWJGLRenderLogic {
             group.add(ghostObj(openDoors, plain));
         }
         // The entity's own blocks take the viewport lighting; overlays stay flat.
+        // Wireframe lines stay unlit: they have no faces to shade.
         for (int k = firstObj; k < group.getChildren().size(); k++) {
             if (group.getChildren().get(k) instanceof JGLObj obj) {
-                obj.setLit(true);
+                if (wire) {
+                    obj.setWireframe(true);
+                } else {
+                    obj.setLit(true);
+                }
             }
         }
     }

@@ -579,7 +579,7 @@ public class JGLCanvas extends JPanel {
             mDevice.beginCapture(width, height);
             BufferedImage img;
             try {
-                DrawLogic.draw(mDevice, width, height, width, height, System.currentTimeMillis(), scene);
+                DrawLogic.draw(mDevice, width, height, width, height, System.currentTimeMillis(), scene, false);
             } finally {
                 img = mDevice.endCapture();
             }
@@ -710,7 +710,7 @@ public class JGLCanvas extends JPanel {
                     out[0] = GLCapture.render(width, height, () -> {
                         mOffscreen = true;
                         try {
-                            DrawLogic.draw(mDevice, width, height, width, height, System.currentTimeMillis(), scene);
+                            DrawLogic.draw(mDevice, width, height, width, height, System.currentTimeMillis(), scene, false);
                         } finally {
                             mOffscreen = false;
                         }

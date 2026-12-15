@@ -83,6 +83,18 @@ public class JGLScene {
         mBetweenRenderers.remove(r);
     }
 
+    /** The viewport's panes; empty draws the one full-canvas view. */
+    private volatile List<JGLPane> mPanes = Collections.emptyList();
+
+    public List<JGLPane> getPanes() {
+        return mPanes;
+    }
+
+    /** Replaces the pane layout (an immutable copy is kept). */
+    public void setPanes(List<JGLPane> panes) {
+        mPanes = panes == null ? Collections.emptyList() : List.copyOf(panes);
+    }
+
     private boolean mOrthographic;
     private float mOrthoHalfHeight = 1f;
 

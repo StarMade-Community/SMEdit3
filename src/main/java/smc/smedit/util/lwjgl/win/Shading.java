@@ -67,6 +67,18 @@ public final class Shading {
         }
     }
 
+    /**
+     * A view lit from a given world direction: another pane of the same frame,
+     * sharing the first view's light so one shadow map serves both.
+     */
+    public Shading(GraphicsSettings settings, Matrix4f view, boolean ortho, Vector3f lightWorld) {
+        mSettings = settings;
+        mOrtho = ortho;
+        mInverseView = new Matrix4f(view).invert();
+        mLightWorld = new Vector3f(lightWorld).normalize();
+        mLightEye = new Matrix3f(view).transform(new Vector3f(mLightWorld)).normalize();
+    }
+
     /** An unlit frame, for draws that never shade (the sky). */
     public static Shading unlit() {
         return new Shading(null, new Matrix4f(), false);

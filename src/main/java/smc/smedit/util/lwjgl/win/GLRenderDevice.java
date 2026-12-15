@@ -215,9 +215,11 @@ public final class GLRenderDevice implements RenderDevice {
         if (width <= 0 || height <= 0) {
             return false;
         }
+        glDisable(GL_SCISSOR_TEST);
         if (mShadowFrame != null) {
             drawShadowMap(mShadowFrame);
         }
+        mFrameH = height;
         glViewport(0, 0, width, height);
         glClearColor(clear.x, clear.y, clear.z, clear.w);
         glDepthMask(true);
@@ -226,6 +228,20 @@ public final class GLRenderDevice implements RenderDevice {
         glDisable(GL_CULL_FACE);
         glUseProgram(mProgram);
         return true;
+    }
+
+    /** The current frame's height, to flip a top-left region into GL's bottom-left origin. */
+    private int mFrameH;
+
+    @Override
+    public void region(int x, int y, int width, int height, Color4f clear) {
+        int gy = mFrameH - y - height;
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(x, gy, width, height);
+        glViewport(x, gy, width, height);
+        glClearColor(clear.x, clear.y, clear.z, clear.w);
+        glDepthMask(true);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
     @Override
