@@ -24,6 +24,7 @@ import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ship.logic.RailPose;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ui.BlockTypeColors;
+import smc.smedit.vecmath.Point3i;
 
 /** Phase 3a rail editing: undock, turret aim and rotator angle. Needs a local StarMade install. */
 class RailDockEditingTest {
@@ -357,6 +358,13 @@ class RailDockEditingTest {
                 continue;
             }
             assertEquals(37.5f, l.model().rotatorDegrees(child));
+            // The Inspector's lookups: the rotator lists what's on it, and its display points back to it.
+            RailPose.Dock dock = l.model().railDock(child);
+            assertTrue(l.model().dockedOn(l.root(), dock.rail().pos()).contains(child));
+            Point3i display = l.model().rotatorDisplayOf(child);
+            assertNotNull(display);
+            assertEquals(child, l.model().rotatorDrivenBy(l.root(), display));
+            assertEquals(null, l.model().rotatorDrivenBy(l.root(), dock.rail().pos()), "the rail itself drives nothing");
             l.model().setRotatorDegrees(child, 120);
             assertEquals(120f, l.model().rotatorDegrees(child), "reuses the same display module");
             l.model().undoDockIfLatest(null);

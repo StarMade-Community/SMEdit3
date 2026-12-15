@@ -441,7 +441,7 @@ public class RenderFrame extends JFrame {
         mViewportDock = new DockPanel("viewport", "Viewport", getClient(), false, false, false);
         mBrushDock = new DockPanel("brush", "Brush", brushPanel, true, true, true);
         mConsoleDock = new DockPanel("console", "Console", textScroll, true, true, true);
-        mBlockInfoDock = new DockPanel("blockinfo", "Inspector", new BlockInfoPanel(), true, true, true);
+        mBlockInfoDock = new DockPanel("blockinfo", "Inspector", new BlockInfoPanel(this::getClient), true, true, true);
         mLayersDock = new DockPanel("layers", "Layers", new LayersPanel(getClient()), true, true, true);
         mSceneDock = new DockPanel("scene", "Scene", new ScenePanel(this), true, true, true);
         mPythonPanel = new PythonConsolePanel(getClient());

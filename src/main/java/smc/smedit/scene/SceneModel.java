@@ -762,6 +762,39 @@ public final class SceneModel {
         fireChanged();
     }
 
+    /** The children docked on {@code parent}'s rail block at {@code rail} (normally one), in scene order. */
+    public List<SceneObject> dockedOn(SceneObject parent, Point3i rail) {
+        List<SceneObject> out = new ArrayList<>();
+        for (SceneObject c : mScene.childrenOf(parent.getId())) {
+            RailPose.Dock d = railDock(c);
+            if (d != null && d.rail().pos().equals(rail)) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The child whose rotator angle the display module at {@code display} on {@code parent} sets
+     * (see {@link #rotatorDegrees}), or null when it drives none.
+     */
+    public SceneObject rotatorDrivenBy(SceneObject parent, Point3i display) {
+        for (SceneObject c : mScene.childrenOf(parent.getId())) {
+            RailPose.Dock d = railDock(c);
+            if (d != null && d.onRotator() && display.equals(rotatorDisplay(parent, d.rail().pos()))) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** Where the display module setting {@code child}'s rotator angle is on its parent, or null. */
+    public Point3i rotatorDisplayOf(SceneObject child) {
+        RailPose.Dock d = railDock(child);
+        SceneObject parent = mScene.objectById(child.getDockParentId());
+        return d == null || !d.onRotator() ? null : rotatorDisplay(parent, d.rail().pos());
+    }
+
     /**
      * The display module the game reads a rotator's angle from (SM: RailController.calcRotationDecision):
      * one beside an active activation module linked to the rotator, else one beside the rotator.

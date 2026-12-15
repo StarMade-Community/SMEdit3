@@ -12,6 +12,7 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import javax.swing.BorderFactory;
@@ -23,6 +24,8 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.ListSelectionModel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.RowFilter;
@@ -44,6 +47,7 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ui.tool.ToolController;
 import smc.smedit.vecmath.Point3i;
 
 /**
@@ -64,8 +68,13 @@ public class BlockInfoPanel extends JPanel {
     private final Chip mTypesChip = new Chip();
     private final Chip mHpChip = new Chip();
     private boolean mSyncingMode;
+    /** Grid position of each table model row, in model order. */
+    private final List<Point3i> mRowCells = new ArrayList<>();
+    private final BlockDetailsPanel mDetails;
+    private boolean mRebuilding;
 
-    public BlockInfoPanel() {
+    /** @param renderer the viewport, for its undo history (it can be swapped, so it's looked up each edit) */
+    public BlockInfoPanel(Supplier<RenderPanel> renderer) {
         super(new BorderLayout(0, 6));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         // Don't let the header dictate a wide minimum — otherwise, when tabbed with
@@ -77,14 +86,40 @@ public class BlockInfoPanel extends JPanel {
         mTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         mTable.setShowVerticalLines(false);
         mTable.setRowHeight(Math.max(mTable.getRowHeight(), 20));
+        // Below the selection table: the focused block's connections and display text.
+        mDetails = new BlockDetailsPanel(renderer);
+        mTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        mTable.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && !mRebuilding) {
+                mDetails.setFocus(focusedRowCell());
+            }
+        });
         JScrollPane scroll = new JScrollPane(mTable);
         scroll.setBorder(BorderFactory.createLineBorder(hairline()));
-        add(scroll, BorderLayout.CENTER);
+        scroll.setMinimumSize(new Dimension(100, 60));
+
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, scroll, mDetails);
+        split.setResizeWeight(0.45);
+        split.setBorder(null);
+        split.setContinuousLayout(true);
+        add(split, BorderLayout.CENTER);
 
         SelectionModel sel = StarMadeLogic.getInstance().getSelection();
         syncModeBox(sel.getMode());
         // Selection changes may fire off the render thread — marshal to the EDT.
         sel.addListener(() -> SwingUtilities.invokeLater(this::rebuild));
+        // Edits (incl. links / text set here) and undo / redo / reload can change what's shown.
+        ToolController.get().addListener(new ToolController.Listener() {
+            @Override
+            public void toolChanged(smc.smedit.ui.tool.EditorTool tool) {
+            }
+
+            @Override
+            public void modelEdited() {
+                SwingUtilities.invokeLater(mDetails::refresh);
+            }
+        });
+        StarMadeLogic.getInstance().addPropertyChangeListener(e -> SwingUtilities.invokeLater(this::rebuild));
         rebuild();
     }
 
@@ -191,6 +226,8 @@ public class BlockInfoPanel extends JPanel {
         String[] cols = full
                 ? new String[]{"Pos", "ID", "Name", "Orient", "Style", "Slab", "Transp", "Sides", "HP", "Active", "Face Tex"}
                 : new String[]{"Pos", "ID", "Name", "Orient", "Active"};
+        Point3i keep = mDetails.getFocus();
+        mRowCells.clear();
         List<Object[]> rows = perBlockRows(selected, grid, full);
 
         DefaultTableModel dm = new DefaultTableModel(cols, 0) {
@@ -202,11 +239,29 @@ public class BlockInfoPanel extends JPanel {
         for (Object[] row : rows) {
             dm.addRow(row);
         }
-        mTable.setModel(dm);
-        mTable.setRowSorter(new TableRowSorter<>(dm));
-        installNameDot();
-        applyFilter();
-        packColumns();
+        mRebuilding = true;
+        try {
+            mTable.setModel(dm);
+            mTable.setRowSorter(new TableRowSorter<>(dm));
+            installNameDot();
+            applyFilter();
+            packColumns();
+            // Keep the focused block if it's still selected; a lone block is focused by itself.
+            int focusRow = keep == null ? -1 : mRowCells.indexOf(keep);
+            if (focusRow < 0 && mRowCells.size() == 1) {
+                focusRow = 0;
+            }
+            if (focusRow >= 0) {
+                int view = mTable.convertRowIndexToView(focusRow);
+                if (view >= 0) {
+                    mTable.setRowSelectionInterval(view, view);
+                    mTable.scrollRectToVisible(mTable.getCellRect(view, 0, true));
+                }
+            }
+        } finally {
+            mRebuilding = false;
+        }
+        mDetails.setFocus(focusedRowCell());
 
         int types = distinctTypeCount(selected, grid);
         long hp = totalHp(selected, grid);
@@ -221,6 +276,16 @@ public class BlockInfoPanel extends JPanel {
         if (nameCol >= 0) {
             mTable.getColumnModel().getColumn(nameCol).setCellRenderer(new ColorDotRenderer());
         }
+    }
+
+    /** The grid cell of the table's selected row, or null. */
+    private Point3i focusedRowCell() {
+        int view = mTable.getSelectedRow();
+        if (view < 0) {
+            return null;
+        }
+        int model = mTable.convertRowIndexToModel(view);
+        return model >= 0 && model < mRowCells.size() ? mRowCells.get(model) : null;
     }
 
     private int columnIndex(String header) {
@@ -242,6 +307,7 @@ public class BlockInfoPanel extends JPanel {
             if (b == null) {
                 continue;
             }
+            mRowCells.add(p);
             short id = b.getBlockID();
             String pos = "(" + p.x + ", " + p.y + ", " + p.z + ")";
             String name = BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "?"));

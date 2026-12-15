@@ -1,0 +1,658 @@
+package smc.smedit.ui;
+
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.table.DefaultTableModel;
+
+import smc.smedit.data.BlockGroups;
+import smc.smedit.data.Blocks;
+import smc.smedit.data.SparseMatrix;
+import smc.smedit.data.StarMade;
+import smc.smedit.logic.PluginUtils;
+import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.ship.data.Block;
+import smc.smedit.ship.data.Logic;
+import smc.smedit.ship.logic.BlueprintMeta;
+import smc.smedit.scene.SceneModel;
+import smc.smedit.scene.SceneObject;
+import smc.smedit.ship.logic.ConnectionLogic;
+import smc.smedit.ship.logic.RailPose;
+import smc.smedit.ship.logic.ConnectionLogic.Link;
+import smc.smedit.ui.display.DisplayEditorDialog;
+import smc.smedit.ui.display.DisplayPreview;
+import smc.smedit.ui.tool.ToolController;
+import smc.smedit.vecmath.Point3i;
+
+/**
+ * The Inspector's per-block section, for the block in focus (the one picked in the selection
+ * table, or the only one selected): its connections — what it controls and what controls it, with
+ * linking and unlinking like C / V in game — and, for a display module, its text, edited in the
+ * same kind of editor the game has.
+ */
+@SuppressWarnings("serial")
+final class BlockDetailsPanel extends JPanel {
+
+    private static final Pattern SET_VAR = Pattern.compile("\\[set:([A-Za-z_]\\w*)=", Pattern.CASE_INSENSITIVE);
+
+    private final Supplier<RenderPanel> mRenderer;
+    private final JLabel mTitle = new JLabel();
+    private final JTabbedPane mTabs = new JTabbedPane();
+
+    private final LinkTable mControls = new LinkTable(true);
+    private final LinkTable mControlledBy = new LinkTable(false);
+    private final JLabel mControlsLabel = section("Controls");
+    private final JLabel mControlledByLabel = section("Controlled by");
+    private final JButton mLink = new JButton("Link selection");
+    private final JButton mUnlink = new JButton("Unlink");
+    private final JButton mSelectLinked = new JButton("Select linked");
+
+    private final DisplayPreview mPreview = new DisplayPreview();
+    private final JLabel mDisplayNote = new JLabel();
+    private final JButton mEditText = new JButton("Edit text…");
+    private final JButton mClearText = new JButton("Clear");
+    private final JButton mGoToRotator = new JButton("Go to rotator");
+    /** The rotator block the focused display module sets the angle of, or null. */
+    private Point3i mDrivenRotator;
+
+    private final JPanel mRail = new JPanel();
+    /** What {@link #mRail} shows, so angle edits don't rebuild it under the cursor. */
+    private String mRailKey;
+
+    private Point3i mFocus;
+
+    BlockDetailsPanel(Supplier<RenderPanel> renderer) {
+        super(new BorderLayout(0, 6));
+        mRenderer = renderer;
+        setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+        mTitle.setBorder(BorderFactory.createEmptyBorder(0, 1, 0, 0));
+        add(mTitle, BorderLayout.NORTH);
+
+        mTabs.addTab("Connections", buildConnections());
+        mTabs.addTab("Display", buildDisplay());
+        mRail.setLayout(new BoxLayout(mRail, BoxLayout.Y_AXIS));
+        mRail.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        JPanel railHost = new JPanel(new BorderLayout());
+        railHost.add(mRail, BorderLayout.NORTH);
+        mTabs.addTab("Rail", new JScrollPane(railHost));
+        add(mTabs, BorderLayout.CENTER);
+        setMinimumSize(new Dimension(150, 120));
+        SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
+        if (scene != null) {
+            scene.addListener(() -> SwingUtilities.invokeLater(this::refresh));
+        }
+        refresh();
+    }
+
+    /** Shows {@code p}'s details, or a hint when null. */
+    void setFocus(Point3i p) {
+        mFocus = p;
+        refresh();
+    }
+
+    Point3i getFocus() {
+        return mFocus;
+    }
+
+    // ------------------------------------------------------------------ connections
+
+    private JPanel buildConnections() {
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        mLink.setToolTipText("<html>Make this block control every other selected block<br>(like C on this block, then V on each in game)</html>");
+        mUnlink.setToolTipText("Remove the links picked in the lists below");
+        mSelectLinked.setToolTipText("Add every block linked to this one to the selection");
+        mLink.addActionListener(e -> linkSelection());
+        mUnlink.addActionListener(e -> unlinkPicked());
+        mSelectLinked.addActionListener(e -> selectLinked());
+        buttons.add(mLink);
+        buttons.add(mUnlink);
+        buttons.add(mSelectLinked);
+        buttons.setAlignmentX(Component.LEFT_ALIGNMENT);
+        buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, buttons.getPreferredSize().height));
+        p.add(buttons);
+
+        p.add(mControlsLabel);
+        p.add(mControls.scroll());
+        p.add(mControlledByLabel);
+        p.add(mControlledBy.scroll());
+        mControls.table.getSelectionModel().addListSelectionListener(e -> updateButtons());
+        mControlledBy.table.getSelectionModel().addListSelectionListener(e -> updateButtons());
+        return p;
+    }
+
+    private void linkSelection() {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        if (mFocus == null || grid == null) {
+            return;
+        }
+        List<Point3i> targets = new ArrayList<>();
+        for (Point3i p : StarMadeLogic.getInstance().getSelection().getSelected()) {
+            if (!p.equals(mFocus) && grid.get(p) != null) {
+                targets.add(p);
+            }
+        }
+        if (targets.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Select the blocks this one should control as well "
+                    + "(Shift-click them), then press Link selection.", "Link selection", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        Block from = grid.get(mFocus);
+        List<String> unusual = new ArrayList<>();
+        for (Point3i t : targets) {
+            if (!usualLink(from.getBlockID(), grid.get(t).getBlockID())) {
+                unusual.add(name(grid.get(t).getBlockID()));
+            }
+        }
+        if (!unusual.isEmpty()) {
+            int ok = JOptionPane.showConfirmDialog(this, "<html>" + name(from.getBlockID())
+                    + " doesn't normally control:<br><b>" + String.join(", ", new TreeSet<>(unusual))
+                    + "</b><br><br>The game may ignore these links. Link anyway?</html>",
+                    "Link selection", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (ok != JOptionPane.OK_OPTION) {
+                return;
+            }
+        }
+        checkpoint(grid);
+        Logic logic = PluginUtils.getLogic(StarMadeLogic.getInstance(), grid, true);
+        for (Point3i t : targets) {
+            ConnectionLogic.connect(logic, grid, mFocus, t);
+        }
+        edited();
+    }
+
+    private void unlinkPicked() {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        List<Link> picked = new ArrayList<>(mControls.picked());
+        picked.addAll(mControlledBy.picked());
+        if (mFocus == null || grid == null || picked.isEmpty()) {
+            return;
+        }
+        checkpoint(grid);
+        Logic logic = PluginUtils.getLogic(StarMadeLogic.getInstance(), grid, false);
+        for (Link l : picked) {
+            ConnectionLogic.disconnect(logic, l.controller(), l.controlled());
+        }
+        edited();
+    }
+
+    private void selectLinked() {
+        if (mFocus == null) {
+            return;
+        }
+        Set<Point3i> cells = new LinkedHashSet<>();
+        for (Link l : mControls.links) {
+            cells.add(l.controlled());
+        }
+        for (Link l : mControlledBy.links) {
+            cells.add(l.controller());
+        }
+        StarMadeLogic.getInstance().getSelection().addAll(cells);
+    }
+
+    /**
+     * False only for the one mix-up the config tells us about: a computer linked to another
+     * computer's modules (a cannon computer to missile tubes). Computer-to-computer (slaving,
+     * effects) and anything logic, activation, rail or display is left to the game.
+     */
+    private static boolean usualLink(short controller, short controlled) {
+        short[] modules = BlockGroups.CONTROLLING.get(controller);
+        if (modules == null) {
+            return true;
+        }
+        for (short m : modules) {
+            if (m == controlled) {
+                return true;
+            }
+        }
+        for (short[] others : BlockGroups.CONTROLLING.values()) {
+            for (short m : others) {
+                if (m == controlled) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ display
+
+    private JPanel buildDisplay() {
+        JPanel p = new JPanel(new BorderLayout(0, 6));
+        p.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        mDisplayNote.setForeground(muted());
+        p.add(mDisplayNote, BorderLayout.NORTH);
+        mPreview.setPreferredSize(new Dimension(200, 110));
+        mPreview.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && mEditText.isEnabled()) {
+                    editText();
+                }
+            }
+        });
+        p.add(mPreview, BorderLayout.CENTER);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        mEditText.setToolTipText("Open the display editor (or double-click the preview)");
+        mEditText.addActionListener(e -> editText());
+        mClearText.setToolTipText("Remove this display's text");
+        mClearText.addActionListener(e -> saveText(""));
+        mGoToRotator.setToolTipText("Select the rotator rail this display sets the angle of");
+        mGoToRotator.addActionListener(e -> {
+            if (mDrivenRotator != null) {
+                follow(mDrivenRotator);
+            }
+        });
+        mGoToRotator.setVisible(false);
+        buttons.add(mEditText);
+        buttons.add(mClearText);
+        buttons.add(mGoToRotator);
+        p.add(buttons, BorderLayout.SOUTH);
+        return p;
+    }
+
+    private void editText() {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        BlueprintMeta meta = grid == null ? null : PluginUtils.getMeta(StarMadeLogic.getInstance(), grid);
+        if (mFocus == null || meta == null || !meta.canSetText()) {
+            return;
+        }
+        Map<Point3i, String> all = meta.getText(grid);
+        Set<String> variables = new TreeSet<>();
+        for (String t : all.values()) {
+            Matcher m = SET_VAR.matcher(t);
+            while (m.find()) {
+                variables.add(m.group(1).toLowerCase());
+            }
+        }
+        DisplayEditorDialog dlg = new DisplayEditorDialog(SwingUtilities.getWindowAncestor(this),
+                name(grid.get(mFocus).getBlockID()) + " at " + pos(mFocus), all.getOrDefault(mFocus, ""), variables);
+        String text = dlg.showDialog();
+        if (text != null && !text.equals(all.getOrDefault(mFocus, ""))) {
+            saveText(text);
+        }
+    }
+
+    private void saveText(String text) {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        BlueprintMeta meta = grid == null ? null : PluginUtils.getMeta(StarMadeLogic.getInstance(), grid);
+        if (mFocus == null || meta == null) {
+            return;
+        }
+        checkpoint(grid);
+        try {
+            meta.putText(Map.of(mFocus, text), grid);
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Display text", JOptionPane.ERROR_MESSAGE);
+        }
+        edited();
+    }
+
+    // ------------------------------------------------------------------ refresh
+
+    void refresh() {
+        StarMade sm = StarMadeLogic.getInstance();
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        Block b = grid == null || mFocus == null ? null : grid.get(mFocus);
+        if (b == null) {
+            mTitle.setText("<html><span style='color:" + hex(muted()) + "'>"
+                    + "Pick a row above (or select one block) to see its connections and display.</span></html>");
+            mControls.show(List.of(), grid);
+            mControlledBy.show(List.of(), grid);
+            mControlsLabel.setText("CONTROLS");
+            mControlledByLabel.setText("CONTROLLED BY");
+            mLink.setEnabled(false);
+            mUnlink.setEnabled(false);
+            mSelectLinked.setEnabled(false);
+            showDisplay(null, null, null);
+            showRail(null, null);
+            mTabs.setTitleAt(0, "Connections");
+            return;
+        }
+        mTitle.setText("<html><b>" + name(b.getBlockID()) + "</b> <span style='color:" + hex(muted()) + "'>"
+                + pos(mFocus) + "</span></html>");
+
+        Logic logic = PluginUtils.getLogic(sm, grid, false);
+        List<Link> out = ConnectionLogic.controlledBy(logic, mFocus);
+        List<Link> in = ConnectionLogic.controllersOf(logic, mFocus);
+        mControls.show(out, grid);
+        mControlledBy.show(in, grid);
+        mControlsLabel.setText("CONTROLS (" + out.size() + ")");
+        mControlledByLabel.setText("CONTROLLED BY (" + in.size() + ")");
+        mTabs.setTitleAt(0, "Connections (" + (out.size() + in.size()) + ")");
+        mLink.setEnabled(true);
+        mSelectLinked.setEnabled(!out.isEmpty() || !in.isEmpty());
+        updateButtons();
+
+        showDisplay(b, grid, PluginUtils.getMeta(sm, grid));
+        showRail(b, PluginUtils.owner(sm, grid));
+    }
+
+    private void showDisplay(Block b, SparseMatrix<Block> grid, BlueprintMeta meta) {
+        boolean display = b != null && b.getBlockID() == Blocks.DISPLAY_MODULE.getId();
+        mTabs.setEnabledAt(1, display);
+        if (!display && mTabs.getSelectedIndex() == 1) {
+            mTabs.setSelectedIndex(0);
+        }
+        if (!display) {
+            mPreview.setText("");
+            mDisplayNote.setText("Only display modules hold text.");
+            mEditText.setEnabled(false);
+            mClearText.setEnabled(false);
+            mGoToRotator.setVisible(false);
+            mDrivenRotator = null;
+            return;
+        }
+        boolean editable = meta != null && meta.canSetText();
+        String text = meta == null ? "" : meta.getText(grid).getOrDefault(mFocus, "");
+        mPreview.setText(text);
+        mDisplayNote.setText(editable
+                ? (text.isEmpty() ? "No text yet." : text.length() + " characters")
+                : "<html>This entity has no saved per-block data SMEdit can edit, so display text can't be "
+                + "stored. Save it once from the game, then reopen it here.</html>");
+        mEditText.setEnabled(editable);
+        mClearText.setEnabled(editable && !text.isEmpty());
+
+        // A display beside a rotator (or its activation module) is the rotator's angle, not a sign.
+        SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
+        SceneObject obj = PluginUtils.owner(StarMadeLogic.getInstance(), grid);
+        SceneObject driven = scene == null || obj == null ? null : scene.rotatorDrivenBy(obj, mFocus);
+        RailPose.Dock d = driven == null ? null : scene.railDock(driven);
+        mDrivenRotator = d == null ? null : d.rail().pos();
+        mGoToRotator.setVisible(mDrivenRotator != null);
+        if (mDrivenRotator != null) {
+            mDisplayNote.setText("<html><b>Rotator angle.</b> This display sets how far the rotator at "
+                    + pos(mDrivenRotator) + " turns \"" + driven.getName()
+                    + "\" (a number, 0–360). Edit it from the rotator's Rail tab.</html>");
+        }
+    }
+
+    // ------------------------------------------------------------------ rail
+
+    /**
+     * The Rail tab: for a rail block, what's docked on it; for this entity's own docker, the rail it
+     * sits on. Either way the dock's turret / rotator angle, and Undock. Disabled for other blocks.
+     */
+    private void showRail(Block b, SceneObject obj) {
+        SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
+        List<SceneObject> docked = List.of();
+        boolean rail = false;
+        boolean docker = false;
+        if (b != null && obj != null && scene != null) {
+            if (RailPose.isRail(b.getBlockID())) {
+                rail = true;
+                docked = scene.dockedOn(obj, mFocus);
+            } else if (b.getBlockID() == Blocks.RAIL_DOCKER.getId()) {
+                RailPose.Dock own = scene.railDock(obj);
+                docker = own != null && own.docker().pos().equals(mFocus);
+            }
+        }
+        boolean enabled = rail || docker;
+        mTabs.setEnabledAt(2, enabled);
+        mTabs.setTitleAt(2, rail && !docked.isEmpty() ? "Rail (" + docked.size() + ")" : "Rail");
+        if (!enabled && mTabs.getSelectedIndex() == 2) {
+            mTabs.setSelectedIndex(0);
+        }
+
+        StringBuilder key = new StringBuilder(String.valueOf(mFocus)).append('|').append(b == null ? -1 : b.getBlockID());
+        key.append('|').append(obj == null ? "" : obj.getId()).append('|').append(scene == null ? 0 : scene.getDockRevision());
+        if (obj != null) {
+            key.append('|').append(obj.getDockParentId()).append('|').append(obj.getAttachedName());
+        }
+        for (SceneObject c : docked) {
+            key.append('|').append(c.getId()).append(c.getAttachedName()).append(scene.rotatorDisplayOf(c));
+        }
+        if (docker) {
+            key.append('|').append(scene.rotatorDisplayOf(obj));
+        }
+        if (key.toString().equals(mRailKey)) {
+            return;
+        }
+        mRailKey = key.toString();
+        mRail.removeAll();
+        if (!enabled) {
+            mRail.add(muted(b == null ? "" : b.getBlockID() == Blocks.RAIL_DOCKER.getId()
+                    ? "This docker isn't the one this entity is docked by."
+                    : "Only rails, rotators, turret axes and this entity's docker have rail settings."));
+        } else if (rail) {
+            if (docked.isEmpty()) {
+                mRail.add(muted("<html>Nothing is docked here" + (b.getBlockID() == Blocks.RAIL_TURRET_AXIS.getId()
+                        ? " yet." : ".") + " Dock something from the Scene panel (Dock blueprint here…), then "
+                        + "set its angle here.</html>"));
+            }
+            for (SceneObject c : docked) {
+                RailPose.Dock d = scene.railDock(c);
+                mRail.add(line(new JLabel("<html><b>" + c.getName() + "</b> docked by its "
+                        + name(d.docker().type()) + "</html>")));
+                addAngleControls(scene, c, d, true);
+                JPanel buttons = line(button("Edit " + c.getName(), "Make the docked entity the one being edited",
+                        () -> scene.setActive(c)));
+                buttons.add(button("Undock", "Take it off the rail; it stays where it is", () -> scene.setDockParent(c, null)));
+                mRail.add(buttons);
+            }
+        } else {
+            RailPose.Dock d = scene.railDock(obj);
+            SceneObject parent = scene.getScene().objectById(obj.getDockParentId());
+            mRail.add(line(new JLabel("<html>This entity is docked on the <b>" + name(d.rail().type()) + "</b> at "
+                    + pos(d.rail().pos()) + " of <b>" + parent.getName() + "</b></html>")));
+            addAngleControls(scene, obj, d, false);
+            JPanel buttons = line(button("Edit " + parent.getName(), "Make the entity it's docked to the one being edited",
+                    () -> scene.setActive(parent)));
+            buttons.add(button("Undock", "Take this entity off the rail; it stays where it is", () -> scene.setDockParent(obj, null)));
+            mRail.add(buttons);
+        }
+        mRail.revalidate();
+        mRail.repaint();
+    }
+
+    /**
+     * Turret aim or rotator angle for {@code child}. {@code parentInspected}: the rail's entity is the
+     * one in the Inspector, so the rotator's display module can be selected from here.
+     */
+    private void addAngleControls(SceneModel scene, SceneObject child, RailPose.Dock d, boolean parentInspected) {
+        if (d.onTurretAxis()) {
+            JSpinner turret = degrees(Math.round(d.turretDegrees() * 10) / 10.0, -180, 180);
+            turret.setToolTipText("Turret aim about the rail's axis (saved with the blueprint; AI turrets re-aim in game)");
+            turret.addChangeListener(e -> scene.setTurretDegrees(child, ((Number) turret.getValue()).doubleValue()));
+            mRail.add(field("Turret angle", turret));
+        } else if (d.onRotator()) {
+            Float current = scene.rotatorDegrees(child);
+            boolean cw = d.rail().type() == Blocks.RAIL_ROTATOR_CLOCK_WISE.getId();
+            JSpinner rot = degrees(current != null ? current : 90, 0, 360);
+            rot.setToolTipText(current != null
+                    ? "Angle the rotator turns to, read from the display module beside it"
+                    : "No display module beside the rotator, so the game turns 90°. Setting an angle places one.");
+            rot.addChangeListener(e -> {
+                try {
+                    scene.setRotatorDegrees(child, ((Number) rot.getValue()).floatValue());
+                    ToolController.get().fireEdited();
+                } catch (IOException ex) {
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Rotator angle", JOptionPane.ERROR_MESSAGE);
+                }
+            });
+            mRail.add(field("Rotator angle " + (cw ? "↻" : "↺"), rot));
+            Point3i display = scene.rotatorDisplayOf(child);
+            if (display == null) {
+                mRail.add(line(muted("No angle display yet; the game turns 90°.")));
+            } else if (parentInspected) {
+                JPanel row = line(muted("Angle stored on the display at " + pos(display)));
+                row.add(button("Go to display", "Select the display module that holds the angle", () -> follow(display)));
+                mRail.add(row);
+            }
+        } else {
+            mRail.add(line(muted("Plain rail: no angle to set.")));
+        }
+    }
+
+    private static JSpinner degrees(double value, double min, double max) {
+        return new JSpinner(new SpinnerNumberModel(Math.max(min, Math.min(max, value)), min, max, 5.0));
+    }
+
+    private static JPanel field(String label, Component c) {
+        JPanel p = line(new JLabel(label));
+        p.add(c);
+        return p;
+    }
+
+    private static JPanel line(Component c) {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        p.setAlignmentX(Component.LEFT_ALIGNMENT);
+        p.add(c);
+        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, p.getPreferredSize().height));
+        return p;
+    }
+
+    private static JLabel muted(String text) {
+        JLabel l = new JLabel(text);
+        l.setForeground(muted());
+        l.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return l;
+    }
+
+    private static JButton button(String text, String tip, Runnable action) {
+        JButton b = new JButton(text);
+        b.setToolTipText(tip);
+        b.addActionListener(e -> action.run());
+        return b;
+    }
+
+    private void updateButtons() {
+        mUnlink.setEnabled(mFocus != null
+                && (mControls.table.getSelectedRowCount() > 0 || mControlledBy.table.getSelectedRowCount() > 0));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private void checkpoint(SparseMatrix<Block> grid) {
+        RenderPanel r = mRenderer.get();
+        if (r != null && r.getUndoer() != null) {
+            r.getUndoer().checkpoint(grid);
+        }
+    }
+
+    private void edited() {
+        ToolController.get().fireEdited();
+        refresh();
+    }
+
+    /** Selects just {@code p}, so the Inspector follows a link. */
+    private void follow(Point3i p) {
+        StarMadeLogic.getInstance().getSelection().select(List.of(p));
+    }
+
+    static String name(short id) {
+        return BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "Block " + id));
+    }
+
+    static String pos(Point3i p) {
+        return "(" + p.x + ", " + p.y + ", " + p.z + ")";
+    }
+
+    private static JLabel section(String text) {
+        JLabel l = new JLabel(text.toUpperCase());
+        l.setAlignmentX(Component.LEFT_ALIGNMENT);
+        l.setForeground(muted());
+        l.setFont(l.getFont().deriveFont(l.getFont().getSize() - 1f));
+        l.setBorder(BorderFactory.createEmptyBorder(8, 1, 3, 0));
+        return l;
+    }
+
+    private static Color muted() {
+        Color c = UIManager.getColor("Label.disabledForeground");
+        return c != null ? c : new Color(0x88, 0x8D, 0x98);
+    }
+
+    private static String hex(Color c) {
+        return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue());
+    }
+
+    /** A list of links: the block at the other end and where it is. Double-click goes to it. */
+    private final class LinkTable {
+        final JTable table = new JTable();
+        final boolean outgoing;
+        List<Link> links = List.of();
+
+        LinkTable(boolean outgoing) {
+            this.outgoing = outgoing;
+            table.setRowHeight(Math.max(table.getRowHeight(), 20));
+            table.setShowVerticalLines(false);
+            table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+            table.setFillsViewportHeight(true);
+            table.setToolTipText("Double-click to go to that block");
+            table.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    int row = table.rowAtPoint(e.getPoint());
+                    if (e.getClickCount() == 2 && row >= 0) {
+                        Link l = links.get(table.convertRowIndexToModel(row));
+                        follow(outgoing ? l.controlled() : l.controller());
+                    }
+                }
+            });
+        }
+
+        JScrollPane scroll() {
+            JScrollPane s = new JScrollPane(table);
+            s.setAlignmentX(Component.LEFT_ALIGNMENT);
+            s.setPreferredSize(new Dimension(200, 90));
+            return s;
+        }
+
+        void show(List<Link> links, SparseMatrix<Block> grid) {
+            this.links = links;
+            DefaultTableModel m = new DefaultTableModel(new String[]{"Block", "Position"}, 0) {
+                @Override
+                public boolean isCellEditable(int r, int c) {
+                    return false;
+                }
+            };
+            for (Link l : links) {
+                Point3i other = outgoing ? l.controlled() : l.controller();
+                Block b = grid == null ? null : grid.get(other);
+                String n = b == null ? name(l.type()) + " (missing)" : name(b.getBlockID());
+                m.addRow(new Object[]{n, pos(other)});
+            }
+            table.setModel(m);
+        }
+
+        List<Link> picked() {
+            List<Link> out = new ArrayList<>();
+            for (int row : table.getSelectedRows()) {
+                out.add(links.get(table.convertRowIndexToModel(row)));
+            }
+            return out;
+        }
+    }
+}
