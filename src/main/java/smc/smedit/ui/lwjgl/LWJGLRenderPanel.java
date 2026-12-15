@@ -62,6 +62,8 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     private final JGLCanvas mCanvas;
     private final JGLScene mScene;
+    /** The swappable background behind the scene. */
+    private final smc.smedit.ui.lwjgl.sky.Skybox mSkybox;
     public JGLCamera mUniverse;
     private final JGLGroup mBlocks;
     /** Read-only geometry for the scene's other (non-active) visible objects, each at its transform. */
@@ -76,14 +78,13 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     /** Where the axis/grid guide is centred. */
     private AxisAnchor mAxisAnchor = AxisAnchor.SCENE;
-    private boolean mShowGrid;
+    private boolean mShowGrid = true;
 
     private CameraMode mCameraMode = CameraMode.ORBIT;
 
     private static final Color3f AXIS_X = new Color3f(0.90f, 0.25f, 0.25f);
     private static final Color3f AXIS_Y = new Color3f(0.30f, 0.85f, 0.30f);
     private static final Color3f AXIS_Z = new Color3f(0.35f, 0.45f, 1.00f);
-    private static final Color3f GRID_COLOR = new Color3f(0.32f, 0.32f, 0.35f);
 
     private SparseMatrix<Block> mFilteredGrid;
     private boolean mPlainGraphics;
@@ -108,6 +109,8 @@ public class LWJGLRenderPanel extends RenderPanel {
         mPOVTranslate = new Vector3f();
         mScene = new JGLScene();
         mScene.setBackground(new Color4f());
+        mSkybox = new smc.smedit.ui.lwjgl.sky.Skybox(mScene);
+        mSkybox.applyDefault();
         mUniverse = new JGLCamera();
         mScene.setNode(mUniverse);
         mBlocks = new JGLGroup();
@@ -149,8 +152,8 @@ public class LWJGLRenderPanel extends RenderPanel {
         LWJGLKeyEventDispatcher keys = new LWJGLKeyEventDispatcher(this);
         mCanvas.addKeyListener(keys);
         mCanvas.addFocusListener(keys);
-        // Single-key tool shortcuts (V/B/P/…) via the same canvas key path.
-        mCanvas.addKeyListener(new smc.smedit.ui.tool.ToolKeyListener());
+        // Single-key bindings (tool shortcuts, …) fire only while this has focus.
+        smc.smedit.ui.keymap.Keymap.get().setViewport(mCanvas);
         // A model swap normally re-frames the camera (open / undo). But when the swap
         // is just re-targeting which entity we edit (click-to-focus), the world-space
         // scene is unchanged and re-framing would jarringly snap the view — so only
@@ -173,6 +176,21 @@ public class LWJGLRenderPanel extends RenderPanel {
                         updateGizmo();
                     }
                 });
+    }
+
+    @Override
+    public smc.smedit.ui.lwjgl.sky.SkyPreset getBackgroundPreset() {
+        return mSkybox.getPreset();
+    }
+
+    @Override
+    public void setBackgroundPreset(smc.smedit.ui.lwjgl.sky.SkyPreset preset) {
+        mSkybox.show(preset);
+    }
+
+    @Override
+    public void randomizeBackground() {
+        mSkybox.randomize();
     }
 
     @Override
@@ -873,37 +891,136 @@ public class LWJGLRenderPanel extends RenderPanel {
     }
 
     /**
-     * Rebuilds the ground grid as 2D lines on the horizontal (Y) plane through the
-     * anchor point, spanning the model extent. Empty (nothing drawn) when the grid
-     * is toggled off. Spacing coarsens for very large models to cap the line count.
+     * Rebuilds the floor grid, Blender style: a horizontal plane just under the
+     * active entity (the one being edited), centred on it and aligned to its block
+     * edges. Minor lines every block, brighter major lines every
+     * {@link #GRID_MAJOR} blocks, red/blue X/Z lines through the entity's core,
+     * and everything fades out towards the rim. Falls back to the whole scene
+     * when nothing is active. Empty (nothing drawn) when the grid is toggled off.
      */
     public void updateGrid() {
-        List<Point3f> verts = new ArrayList<>();
-        List<Color3f> cols = new ArrayList<>();
-        if (mShowGrid) {
-            Point3f o = guideOrigin();
-            float r = guideReach();
-            int minX = (int) Math.floor(o.x - r), maxX = (int) Math.ceil(o.x + r);
-            int minZ = (int) Math.floor(o.z - r), maxZ = (int) Math.ceil(o.z + r);
-            int span = Math.max(maxX - minX, maxZ - minZ);
-            int step = Math.max(1, (int) Math.ceil(span / 100.0)); // ≤ ~100 lines per direction
-            float y = o.y;
-            for (int x = minX; x <= maxX; x += step) {
-                LWJGLRenderLogic.addLine(verts, cols,
-                        new Point3f(x, y, minZ), new Point3f(x, y, maxZ), GRID_COLOR);
-            }
-            for (int z = minZ; z <= maxZ; z += step) {
-                LWJGLRenderLogic.addLine(verts, cols,
-                        new Point3f(minX, y, z), new Point3f(maxX, y, z), GRID_COLOR);
-            }
-        }
-        JGLObj obj = LWJGLRenderLogic.linesToObj(verts, cols);
+        JGLObj obj = mShowGrid ? buildFloorGrid() : null;
         synchronized (mGrid) {
             mGrid.getChildren().clear();
             if (obj != null) {
                 mGrid.add(obj);
             }
         }
+    }
+
+    /** Major grid lines fall every this many blocks. */
+    private static final int GRID_MAJOR = 16;
+    /** Lines per direction are capped near this; spacing coarsens for huge entities. */
+    private static final int GRID_MAX_LINES = 96;
+    /** Each line is cut into this many pieces across the grid so its alpha can fade radially. */
+    private static final int GRID_SEGMENTS = 48;
+    private static final Color4f GRID_MINOR = new Color4f(0.55f, 0.55f, 0.60f, 0.28f);
+    private static final Color4f GRID_MAJOR_COLOR = new Color4f(0.65f, 0.65f, 0.70f, 0.55f);
+    private static final Color4f GRID_AXIS_X = new Color4f(0.90f, 0.25f, 0.25f, 0.85f);
+    private static final Color4f GRID_AXIS_Z = new Color4f(0.35f, 0.45f, 1.00f, 0.85f);
+
+    private JGLObj buildFloorGrid() {
+        Point3f lo = new Point3f();
+        Point3f hi = new Point3f();
+        float ox = 0f, oz = 0f; // where the axis lines cross: the entity's origin (its core)
+        boolean[] any = {false};
+        SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        SceneObject active = sm != null ? sm.getActiveObject() : null;
+        if (active != null && active.getGrid() != null && active.getGrid().size() > 0) {
+            accumulateBounds(active.getGrid(), active.getTransform(), lo, hi, any);
+            Matrix4f t = active.getTransform();
+            ox = t.m03;
+            oz = t.m23;
+        }
+        if (!any[0]) {
+            any[0] = sceneWorldBounds(lo, hi);
+        }
+        if (!any[0]) {
+            lo.set(0, 0, 0);
+            hi.set(0, 0, 0);
+        }
+        // Bounds are block centres; the entity's underside is half a block lower.
+        // Sit a hair below that so the grid never z-fights the bottom faces.
+        float y = lo.y - 0.5f - 0.02f;
+        float cx = (lo.x + hi.x) / 2f, cz = (lo.z + hi.z) / 2f;
+        float extent = Math.max(hi.x - lo.x, hi.z - lo.z) + 1f;
+        float r = Math.min(768f, Math.max(32f, extent * 1.25f + 16f));
+        int step = Math.max(1, (int) Math.ceil(2f * r / GRID_MAX_LINES));
+        int major = GRID_MAJOR * Math.max(1, (int) Math.ceil(step / (float) GRID_MAJOR));
+        // Lines run along block edges: the entity's origin cell centre + k + 0.5.
+        float ex = ox + 0.5f, ez = oz + 0.5f;
+        int kx0 = (int) Math.ceil((cx - r - ex) / step), kx1 = (int) Math.floor((cx + r - ex) / step);
+        int kz0 = (int) Math.ceil((cz - r - ez) / step), kz1 = (int) Math.floor((cz + r - ez) / step);
+
+        List<Point3f> verts = new ArrayList<>();
+        List<Color4f> cols = new ArrayList<>();
+        for (int k = kx0; k <= kx1; k++) {
+            float x = ex + k * step;
+            float half = (float) Math.sqrt(Math.max(0f, r * r - (x - cx) * (x - cx)));
+            Color4f c = Math.floorMod(k * step, major) == 0 ? GRID_MAJOR_COLOR : GRID_MINOR;
+            addFadedLine(verts, cols, x, y, cz - half, x, cz + half, c, cx, cz, r);
+        }
+        for (int k = kz0; k <= kz1; k++) {
+            float z = ez + k * step;
+            float half = (float) Math.sqrt(Math.max(0f, r * r - (z - cz) * (z - cz)));
+            Color4f c = Math.floorMod(k * step, major) == 0 ? GRID_MAJOR_COLOR : GRID_MINOR;
+            addFadedLine(verts, cols, cx - half, y, z, cx + half, z, c, cx, cz, r);
+        }
+        // Axis lines through the core, when it lies within the grid's disc.
+        if (Math.abs(oz - cz) < r) {
+            float half = (float) Math.sqrt(r * r - (oz - cz) * (oz - cz));
+            addFadedLine(verts, cols, cx - half, y, oz, cx + half, oz, GRID_AXIS_X, cx, cz, r);
+        }
+        if (Math.abs(ox - cx) < r) {
+            float half = (float) Math.sqrt(r * r - (ox - cx) * (ox - cx));
+            addFadedLine(verts, cols, ox, y, cz - half, ox, cz + half, GRID_AXIS_Z, cx, cz, r);
+        }
+        if (verts.isEmpty()) {
+            return null;
+        }
+        JGLObj obj = new JGLObj();
+        obj.setMode(JGLObj.LINES);
+        obj.setVertices(verts);
+        int[] idx = new int[verts.size()];
+        for (int i = 0; i < idx.length; i++) {
+            idx[i] = i;
+        }
+        obj.setIndices(idx);
+        obj.setColors(cols); // per-vertex alpha < 1, so the device blends it
+        return obj;
+    }
+
+    /**
+     * Adds a line cut into short pieces, each end's alpha scaled by how far it
+     * sits from the grid centre: full inside 45% of the radius, easing to 0 at the rim.
+     */
+    private static void addFadedLine(List<Point3f> verts, List<Color4f> cols,
+            float x0, float y, float z0, float x1, float z1, Color4f c,
+            float cx, float cz, float r) {
+        float len = (float) Math.hypot(x1 - x0, z1 - z0);
+        if (len < 1e-3f) {
+            return;
+        }
+        int n = Math.max(1, (int) Math.ceil(len / (2f * r) * GRID_SEGMENTS));
+        for (int i = 0; i < n; i++) {
+            float t0 = i / (float) n, t1 = (i + 1) / (float) n;
+            float ax = x0 + (x1 - x0) * t0, az = z0 + (z1 - z0) * t0;
+            float bx = x0 + (x1 - x0) * t1, bz = z0 + (z1 - z0) * t1;
+            float fa = gridFade(ax, az, cx, cz, r), fb = gridFade(bx, bz, cx, cz, r);
+            if (fa <= 0f && fb <= 0f) {
+                continue;
+            }
+            verts.add(new Point3f(ax, y, az));
+            verts.add(new Point3f(bx, y, bz));
+            cols.add(new Color4f(c.x, c.y, c.z, c.w * fa));
+            cols.add(new Color4f(c.x, c.y, c.z, c.w * fb));
+        }
+    }
+
+    private static float gridFade(float x, float z, float cx, float cz, float r) {
+        float d = (float) Math.hypot(x - cx, z - cz) / r;
+        float t = Math.min(1f, Math.max(0f, (1f - d) / 0.55f));
+        return t * t * (3f - 2f * t); // smoothstep
     }
 
     /** The point the axis/grid guide is centred on, per the current anchor. */

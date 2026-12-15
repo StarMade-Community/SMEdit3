@@ -28,6 +28,7 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.border.EmptyBorder;
 
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.ui.lwjgl.sky.SkyPreset;
 import smc.smedit.util.ThemeManager;
 
 /**
@@ -48,6 +49,8 @@ public class SettingsDialog extends JDialog {
     private boolean themeCommitted;
 
     private JComboBox<String> themeCombo;
+    private JComboBox<Object> backgroundCombo;
+    private static final String RANDOM_BACKGROUND = "Random Nebula";
     private JComboBox<String> layoutCombo;
     private JTextField homeField;
     private JSpinner heapSpinner;
@@ -91,6 +94,17 @@ public class SettingsDialog extends JDialog {
         themeCombo.addActionListener(e -> previewTheme(selectedThemeId()));
         addRow(p, 0, "Theme:", themeCombo);
         addNote(p, 1, "Applies immediately.");
+
+        backgroundCombo = new JComboBox<>();
+        backgroundCombo.addItem(RANDOM_BACKGROUND);
+        for (SkyPreset sky : SkyPreset.values()) {
+            backgroundCombo.addItem(sky);
+        }
+        SkyPreset saved = SkyPreset.configuredDefault();
+        backgroundCombo.setSelectedItem(saved != null ? saved : RANDOM_BACKGROUND);
+        backgroundCombo.setToolTipText("Nebulae are StarMade's procedural sky, re-rolled each start");
+        addRow(p, 2, "Default background:", backgroundCombo);
+        addNote(p, 3, "What the viewport starts with; View > Background swaps it for the session.");
         return p;
     }
 
@@ -186,6 +200,12 @@ public class SettingsDialog extends JDialog {
                 || rendererCombo.getSelectedItem() != baseRenderer;
 
         props.setProperty("theme", selectedThemeId());
+        Object bg = backgroundCombo.getSelectedItem();
+        String bgId = bg instanceof SkyPreset sky ? sky.id() : SkyPreset.RANDOM;
+        if (!bgId.equals(props.getProperty(SkyPreset.PROP, SkyPreset.RANDOM)) && bg instanceof SkyPreset sky) {
+            owner.getClient().setBackgroundPreset(sky); // a specific choice shows straight away
+        }
+        props.setProperty(SkyPreset.PROP, bgId);
         props.setProperty("layout.default",
                 BUILTIN_LAYOUT.equals(layoutCombo.getSelectedItem()) ? "" : String.valueOf(layoutCombo.getSelectedItem()));
         props.setProperty("starmade.home", homeField.getText().trim());

@@ -62,6 +62,7 @@ import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
 import smc.smedit.ui.act.Shot;
+import smc.smedit.ui.lwjgl.sky.SkyPreset;
 import smc.smedit.ui.act.plugin.BlocksPluginAction;
 import smc.smedit.ui.act.edit.RedoAction;
 import smc.smedit.ui.act.edit.RedoActionButton;
@@ -90,6 +91,10 @@ import smc.smedit.ui.shelf.ShelfIcons;
 import smc.smedit.ui.tool.EditorTool;
 import smc.smedit.ui.tool.ToolController;
 import smc.smedit.ui.tool.ToolRail;
+import smc.smedit.ui.keymap.BuiltinCommands;
+import smc.smedit.ui.keymap.Command;
+import smc.smedit.ui.keymap.CommandIds;
+import smc.smedit.ui.keymap.Keymap;
 import smc.smedit.util.GlobalConfiguration;
 import smc.smedit.util.Paths;
 
@@ -114,7 +119,6 @@ import io.github.andrewauclair.moderndocking.layouts.DockingSplitPanelNode;
 
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.feather.Feather;
-import org.kordamp.ikonli.swing.FontIcon;
 
 @SuppressWarnings("serial")
 public class RenderFrame extends JFrame {
@@ -247,6 +251,9 @@ public class RenderFrame extends JFrame {
     private RenderPanel mClient;
     private JToolBar outerToolBar;
     private JToolBar innerToolBar;
+    /** The context bar's selection-mode picker, if the active tool shows one. */
+    private JComboBox<SelectionModel.Mode> contextModeBox;
+    private boolean syncingContextMode;
     public final JScrollPane textScroll;
 
     // Dockable (Modern Docking) panels + the default layout, kept for Reset Layout.
@@ -319,8 +326,13 @@ public class RenderFrame extends JFrame {
             mClient = hw;
         }
 
+        // Key bindings: load the chosen preset + overrides before menus register
+        // their commands, then route key presses in this window to them.
+        Keymap.get().loadFromPrefs();
+        BuiltinCommands.registerToolsAndCamera();
         setupMenus();
         setupToolbars();
+        Keymap.get().install(this);
 
         textScroll = new JScrollPane(TextAreaLogHandler.TEXT_AREA,
                 JScrollPane.VERTICAL_SCROLLBAR_ALWAYS,
@@ -356,6 +368,17 @@ public class RenderFrame extends JFrame {
         // Keep the context bar in sync with the active tool.
         ToolController.get().addListener(this::updateContextBar);
         updateContextBar(ToolController.get().getActive());
+        // The mode can change from the viewport (double-click drills into Blocks) or
+        // the inspector, so keep the context bar's picker showing the live mode.
+        StarMadeLogic.getInstance().getSelection().addListener(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+            JComboBox<SelectionModel.Mode> box = contextModeBox;
+            SelectionModel.Mode mode = StarMadeLogic.getInstance().getSelection().getMode();
+            if (box != null && box.getSelectedItem() != mode) {
+                syncingContextMode = true;
+                box.setSelectedItem(mode);
+                syncingContextMode = false;
+            }
+        }));
         // A different model may expose a different operation set; rebuild the
         // Operations menu and the active tool's context-bar operations when it changes.
         StarMadeLogic.getInstance().addPropertyChangeListener("currentModel",
@@ -364,6 +387,8 @@ public class RenderFrame extends JFrame {
                     updateContextBar(ToolController.get().getActive());
                 }));
         mStatusPanel = new StatusPanel();
+        // Typing a coordinate in the status bar moves the selection through the viewport.
+        mStatusPanel.setRenderPanelSource(() -> mClient);
         // Blueprint format of the open entity, next to the one the installed game writes.
         javax.swing.JLabel formatLabel = new javax.swing.JLabel();
         Runnable updateFormat = () -> {
@@ -781,6 +806,21 @@ public class RenderFrame extends JFrame {
         // The memory-usage bar now lives at the bottom-right of the status bar.
     }
 
+    /** Registers {@code action} as a keymap command shown in a menu, and returns it for the menu item. */
+    private static Action menuCommand(String id, String name, String category, Action action) {
+        Keymap.get().register(Command.menu(id, name, category, action));
+        return action;
+    }
+
+    private static Action simpleAction(String name, Runnable run) {
+        return new javax.swing.AbstractAction(name) {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                run.run();
+            }
+        };
+    }
+
     /** Opens the tabbed Preferences dialog (Edit &gt; Preferences… and the toolbar gear). */
     private void openSettings() {
         new SettingsDialog(this).setVisible(true);
@@ -855,29 +895,21 @@ public class RenderFrame extends JFrame {
      */
     private void updateContextBar(EditorTool tool) {
         innerToolBar.removeAll();
+        contextModeBox = null;
         JLabel name = new JLabel(tool.getDisplayName(),
-                FontIcon.of(tool.getIcon(), 16, iconColor()), JLabel.LEFT);
+                ThemedIcon.of(tool.getIcon(), 16), JLabel.LEFT);
         name.setFont(name.getFont().deriveFont(Font.BOLD));
         name.setBorder(new EmptyBorder(2, 6, 2, 10));
         innerToolBar.add(name);
         innerToolBar.addSeparator();
         switch (tool) {
             case SELECT:
-                SelectionModel sel = StarMadeLogic.getInstance().getSelection();
-                innerToolBar.add(hint("Double-click a block to select its whole connected type."));
-                innerToolBar.addSeparator();
-                innerToolBar.add(new JLabel("Mode: "));
-                JComboBox<SelectionModel.Mode> modeBox = new JComboBox<>(SelectionModel.Mode.values());
-                modeBox.setSelectedItem(sel.getMode());
-                modeBox.setMaximumSize(modeBox.getPreferredSize());
-                modeBox.addActionListener(e -> {
-                    SelectionModel.Mode m = (SelectionModel.Mode) modeBox.getSelectedItem();
-                    sel.setMode(m);
-                    if (m == SelectionModel.Mode.ENTITY) {
-                        sel.selectEntity(StarMadeLogic.getModel());
-                    }
-                });
-                innerToolBar.add(modeBox);
+                innerToolBar.add(hint("Click selects the whole entity; double-click a block to switch to Blocks. In Blocks, double-click selects its whole connected type."));
+                addSelectionModeBox(true);
+                break;
+            case MOVE:
+                innerToolBar.add(hint("Drag the gizmo or the object to move it. Switch to Blocks to move just the selection."));
+                addSelectionModeBox(false);
                 break;
             case FILL:
                 innerToolBar.add(hint("Click to repaint the selection — or the connected same-type region — with the brush material."));
@@ -908,6 +940,31 @@ public class RenderFrame extends JFrame {
         addToolOperations(tool);
         innerToolBar.revalidate();
         innerToolBar.repaint();
+    }
+
+    /**
+     * Adds the "Mode: Blocks / Whole Entity" picker to the context bar. Select turns
+     * Whole Entity into an immediate entity selection; Move only needs the mode.
+     */
+    private void addSelectionModeBox(boolean selectEntityOnPick) {
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        innerToolBar.addSeparator();
+        innerToolBar.add(new JLabel("Mode: "));
+        JComboBox<SelectionModel.Mode> modeBox = new JComboBox<>(SelectionModel.Mode.values());
+        modeBox.setSelectedItem(sel.getMode());
+        modeBox.setMaximumSize(modeBox.getPreferredSize());
+        modeBox.addActionListener(e -> {
+            if (syncingContextMode) {
+                return;
+            }
+            SelectionModel.Mode m = (SelectionModel.Mode) modeBox.getSelectedItem();
+            sel.setMode(m);
+            if (selectEntityOnPick && m == SelectionModel.Mode.ENTITY) {
+                sel.selectEntity(StarMadeLogic.getModel());
+            }
+        });
+        innerToolBar.add(modeBox);
+        contextModeBox = modeBox;
     }
 
     /**
@@ -992,30 +1049,16 @@ public class RenderFrame extends JFrame {
 
     /** Builds a toolbar icon from an Ikonli glyph, tinted to the current theme foreground. */
     private static Icon icon(Ikon glyph) {
-        return FontIcon.of(glyph, TOOLBAR_ICON_SIZE, iconColor());
+        return ThemedIcon.of(glyph, TOOLBAR_ICON_SIZE);
     }
 
-    /** The current theme's foreground colour for toolbar glyphs (dark on light themes, light on dark). */
-    private static java.awt.Color iconColor() {
-        java.awt.Color fg = javax.swing.UIManager.getColor("Button.foreground");
-        return fg != null ? fg : new java.awt.Color(0xB8, 0xB8, 0xB8);
-    }
 
     /**
-     * Re-tints the toolbar glyph icons to the current theme foreground. FontIcons
-     * are coloured at creation, so a live theme switch would otherwise leave them
-     * in the old (e.g. near-invisible) colour.
+     * Refreshes theme-dependent chrome after a live theme switch. Glyphs are
+     * {@link ThemedIcon}s that pick their tint at paint time, so a repaint is
+     * enough for the toolbar; the context bar and Operations menu are rebuilt.
      */
     public void refreshToolbarIcons() {
-        java.awt.Color fg = iconColor();
-        for (java.awt.Component c : outerToolBar.getComponents()) {
-            if (c instanceof javax.swing.AbstractButton) {
-                Icon ic = ((javax.swing.AbstractButton) c).getIcon();
-                if (ic instanceof FontIcon) {
-                    ((FontIcon) ic).setIconColor(fg);
-                }
-            }
-        }
         outerToolBar.repaint();
         // The context bar's operation glyphs and the Operations menu are tinted at
         // creation too; rebuild them to re-tint for the new theme.
@@ -1023,7 +1066,85 @@ public class RenderFrame extends JFrame {
         updateContextBar(ToolController.get().getActive());
     }
 
+    /**
+     * View > Background: swaps the viewport's background for this session. The
+     * one it starts with is set in Preferences (a random nebula by default).
+     */
+    private JMenu backgroundMenu() {
+        JMenu menu = new JMenu("Background");
+        ButtonGroup group = new ButtonGroup();
+        java.util.Map<SkyPreset, JRadioButtonMenuItem> items = new java.util.EnumMap<>(SkyPreset.class);
+        for (SkyPreset p : SkyPreset.values()) {
+            if (p == SkyPreset.NEBULA_RED) {
+                menu.addSeparator();
+            }
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(p.getLabel());
+            if (p.isNebula()) {
+                item.setToolTipText("StarMade's procedural background; a new one each time it is picked");
+            }
+            item.addActionListener(e -> getClient().setBackgroundPreset(p));
+            group.add(item);
+            items.put(p, item);
+            menu.add(item);
+        }
+        menu.addSeparator();
+        JMenuItem random = new JMenuItem("Random Nebula");
+        random.addActionListener(e -> getClient().randomizeBackground());
+        menu.add(random);
+        menu.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                SkyPreset current = getClient().getBackgroundPreset();
+                group.clearSelection();
+                items.forEach((p, item) -> {
+                    item.setEnabled(current != null);
+                    item.setSelected(p == current);
+                });
+                random.setEnabled(current != null);
+            }
+
+            @Override
+            public void menuDeselected(javax.swing.event.MenuEvent e) {
+            }
+
+            @Override
+            public void menuCanceled(javax.swing.event.MenuEvent e) {
+            }
+        });
+        return menu;
+    }
+
+    private static final boolean MAC = System.getProperty("os.name", "").toLowerCase().contains("mac");
+
+    /**
+     * On macOS the menu bar lives in the system menu bar, whose application menu
+     * already has About, Settings… and Quit: route those to SMEdit, and leave the
+     * duplicates out of File / Edit / Help.
+     */
+    private boolean installMacAppMenu() {
+        if (!MAC || !java.awt.Desktop.isDesktopSupported()) {
+            return false;
+        }
+        try {
+            java.awt.Desktop d = java.awt.Desktop.getDesktop();
+            d.setAboutHandler(e -> showAbout());
+            d.setPreferencesHandler(e -> openSettings());
+            d.setQuitHandler((e, response) -> {
+                if (safeClose()) {
+                    dispose();
+                    response.performQuit();
+                } else {
+                    response.cancelQuit();
+                }
+            });
+            return true;
+        } catch (UnsupportedOperationException | SecurityException ex) {
+            return false;
+        }
+    }
+
     private void setupMenus() {
+        final boolean macAppMenu = installMacAppMenu();
         JMenuBar menuBar = new JMenuBar();
         JMenu menuFile = new JMenu("File");
         menuFile.setMnemonic(KeyEvent.VK_F);
@@ -1036,33 +1157,44 @@ public class RenderFrame extends JFrame {
         /*layout*/
         setJMenuBar(menuBar);
         menuBar.add(menuFile);
-        menuFile.add(new OpenExistingAction(this));
-        menuFile.add(new OpenFileAction(this));
-        menuFile.add(new OpenSceneAction(this));
+        // Every menu action is a keymap command (stable id → current binding).
+        menuFile.add(menuCommand(CommandIds.FILE_OPEN_BLUEPRINT, "Open Blueprint", "File", new OpenExistingAction(this)));
+        menuFile.add(menuCommand(CommandIds.FILE_OPEN_FILE, "Open File", "File", new OpenFileAction(this)));
+        menuFile.add(menuCommand(CommandIds.FILE_OPEN_SCENE, "Open Scene", "File", new OpenSceneAction(this)));
         menuFile.add(new JSeparator());
         // Save writes the whole scene (SMEdit's native document) as a .smedit file.
-        menuFile.add(new SaveSceneAction(this));
+        menuFile.add(menuCommand(CommandIds.FILE_SAVE, "Save", "File", new SaveSceneAction(this)));
         JMenu saveAs = new JMenu("Save As");
         menuFile.add(saveAs);
-        saveAs.add(new SaveAsSceneAction(this));
+        saveAs.add(menuCommand(CommandIds.FILE_SAVE_AS_SCENE, "Save As Scene", "File", new SaveAsSceneAction(this)));
         saveAs.addSeparator();
-        saveAs.add(new SaveAsBlueprintAction(this, false));
-        saveAs.add(new SaveAsBlueprintAction(this, true));
-        saveAs.add(new SaveAsFileAction(this));
-        menuFile.add(new MigrateBlueprintsAction(this));
-        menuFile.add(new JSeparator());
-        menuFile.add(new QuitAction(this));
+        saveAs.add(menuCommand(CommandIds.FILE_SAVE_AS_BLUEPRINT, "Save As Blueprint", "File",
+                new SaveAsBlueprintAction(this, false)));
+        saveAs.add(menuCommand(CommandIds.FILE_SAVE_AS_DEFAULT_BLUEPRINT, "Save As Default Blueprint", "File",
+                new SaveAsBlueprintAction(this, true)));
+        saveAs.add(menuCommand(CommandIds.FILE_SAVE_AS_SHIP_FILE, "Save As Ship File", "File", new SaveAsFileAction(this)));
+        menuFile.add(menuCommand(CommandIds.FILE_MIGRATE, "Migrate Blueprints", "File", new MigrateBlueprintsAction(this)));
+        if (!macAppMenu) {
+            // On macOS the app menu owns Quit / Preferences (and their Cmd+Q / Cmd+,).
+            menuFile.add(new JSeparator());
+            menuFile.add(menuCommand(CommandIds.FILE_QUIT, "Exit", "File", new QuitAction(this)));
+        }
         menuBar.add(menuEdit);
-        menuEdit.add(new UndoAction(this));
-        menuEdit.add(new RedoAction(this));
-        menuEdit.add(new JSeparator());
-        JMenuItem prefs = new JMenuItem("Preferences…");
-        prefs.addActionListener(e -> openSettings());
-        menuEdit.add(prefs);
-        menuEdit.add(new JSeparator());
+        menuEdit.add(menuCommand(CommandIds.EDIT_UNDO, "Undo", "Edit", new UndoAction(this)));
+        menuEdit.add(menuCommand(CommandIds.EDIT_REDO, "Redo", "Edit", new RedoAction(this)));
+        if (!macAppMenu) {
+            menuEdit.add(new JSeparator());
+            menuEdit.add(menuCommand(CommandIds.EDIT_PREFERENCES, "Preferences", "Edit",
+                    simpleAction("Preferences…", this::openSettings)));
+            menuEdit.add(new JSeparator());
+        }
         menuBar.add(menuView);
-        menuView.add(new JCheckBoxMenuItem(new AxisAction(this)));
-        menuView.add(new JCheckBoxMenuItem(new GridAction(this)));
+        JCheckBoxMenuItem axisItem = new JCheckBoxMenuItem(
+                menuCommand(CommandIds.VIEW_AXIS, "Toggle Axis", "View", new AxisAction(this)));
+        JCheckBoxMenuItem gridItem = new JCheckBoxMenuItem(
+                menuCommand(CommandIds.VIEW_GRID, "Toggle Grid", "View", new GridAction(this)));
+        menuView.add(axisItem);
+        menuView.add(gridItem);
         // Where the axis/grid guide is centred.
         JMenu axisOrigin = new JMenu("Axis Origin");
         ButtonGroup anchorGroup = new ButtonGroup();
@@ -1077,30 +1209,34 @@ public class RenderFrame extends JFrame {
         axisOrigin.add(sceneCenter);
         axisOrigin.add(selectionCenter);
         menuView.add(axisOrigin);
-        JMenuItem resetCamItem = new JMenuItem("Reset Camera");
-        resetCamItem.addActionListener(e -> getClient().resetCamera());
-        menuView.add(resetCamItem);
+        menuView.add(menuCommand(CommandIds.VIEW_RESET_CAMERA, "Reset Camera", "View",
+                simpleAction("Reset Camera", () -> getClient().resetCamera())));
         // Axis-aligned 2D views (orthographic). StarMade: +Z forward, +Y up.
         JMenu views = new JMenu("2D View");
         Object[][] presets = {
-            {"Front (+Z)", 0f, 0f, 1f}, {"Back (−Z)", 0f, 0f, -1f},
-            {"Top (+Y)", 0f, 1f, 0f}, {"Bottom (−Y)", 0f, -1f, 0f},
-            {"Side (+X)", 1f, 0f, 0f}, {"Side (−X)", -1f, 0f, 0f},
+            {CommandIds.VIEW_FRONT, "Front (+Z)", 0f, 0f, 1f}, {CommandIds.VIEW_BACK, "Back (−Z)", 0f, 0f, -1f},
+            {CommandIds.VIEW_TOP, "Top (+Y)", 0f, 1f, 0f}, {CommandIds.VIEW_BOTTOM, "Bottom (−Y)", 0f, -1f, 0f},
+            {CommandIds.VIEW_SIDE_POS_X, "Side (+X)", 1f, 0f, 0f}, {CommandIds.VIEW_SIDE_NEG_X, "Side (−X)", -1f, 0f, 0f},
         };
         for (Object[] p : presets) {
-            JMenuItem item = new JMenuItem((String) p[0]);
-            item.addActionListener(e -> getClient().viewAlong((float) p[1], (float) p[2], (float) p[3]));
-            views.add(item);
+            String label = (String) p[1];
+            views.add(menuCommand((String) p[0], "View " + label, "View", simpleAction(label,
+                    () -> getClient().viewAlong((float) p[2], (float) p[3], (float) p[4]))));
         }
         menuView.add(views);
-        JCheckBoxMenuItem fpItem = new JCheckBoxMenuItem(new CameraModeAction(this));
+        JCheckBoxMenuItem fpItem = new JCheckBoxMenuItem(
+                menuCommand(CommandIds.VIEW_FIRST_PERSON, "Toggle First-Person Camera", "View", new CameraModeAction(this)));
         menuView.add(fpItem);
-        JCheckBoxMenuItem orthoItem = new JCheckBoxMenuItem("Orthographic");
-        // Camera mode also toggles from the viewport ('C'), so re-sync the tick each
-        // time the menu opens rather than leaving it stale.
+        JCheckBoxMenuItem orthoItem = new JCheckBoxMenuItem(menuCommand(CommandIds.VIEW_ORTHOGRAPHIC,
+                "Toggle Orthographic", "View", simpleAction("Orthographic",
+                        () -> getClient().setOrthographic(!getClient().isOrthographic()))));
+        // These also toggle from key bindings, so re-sync the ticks each time the
+        // menu opens rather than leaving them stale.
         menuView.addMenuListener(new javax.swing.event.MenuListener() {
             @Override
             public void menuSelected(javax.swing.event.MenuEvent e) {
+                axisItem.setSelected(getClient().isAxis());
+                gridItem.setSelected(getClient().isGrid());
                 fpItem.setSelected(getClient().getCameraMode() == RenderPanel.CameraMode.FIRST_PERSON);
                 orthoItem.setSelected(getClient().isOrthographic());
             }
@@ -1113,8 +1249,8 @@ public class RenderFrame extends JFrame {
             public void menuCanceled(javax.swing.event.MenuEvent e) {
             }
         });
-        orthoItem.addActionListener(e -> getClient().setOrthographic(orthoItem.isSelected()));
         menuView.add(orthoItem);
+        menuView.add(backgroundMenu());
         // Operations menu — every one-shot plugin, grouped by category into
         // submenus. This is the durable home for operations without a left-rail
         // tool (Import, Export, …); tool-matched ones also appear here as
@@ -1146,13 +1282,15 @@ public class RenderFrame extends JFrame {
                 smc.smedit.util.Updater.checkNow(RenderFrame.this);
             }
         });
-        menuHelp.addSeparator();
-        menuHelp.add(new javax.swing.AbstractAction("About SMEdit") {
-            @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
-                showAbout();
-            }
-        });
+        if (!macAppMenu) {
+            menuHelp.addSeparator();
+            menuHelp.add(new javax.swing.AbstractAction("About SMEdit") {
+                @Override
+                public void actionPerformed(java.awt.event.ActionEvent e) {
+                    showAbout();
+                }
+            });
+        }
         menuBar.add(menuHelp);
     }
 
@@ -1182,6 +1320,14 @@ public class RenderFrame extends JFrame {
         }
         mOperationsMenu.removeAll();
         Map<String, List<IBlocksPlugin>> byCategory = PluginCategories.byCategory();
+        // Operations are keymap commands too; drop those whose plugin is gone.
+        java.util.Set<String> live = new java.util.HashSet<>();
+        for (List<IBlocksPlugin> plugins : byCategory.values()) {
+            for (IBlocksPlugin plugin : plugins) {
+                live.add(CommandIds.operation(plugin));
+            }
+        }
+        Keymap.get().removeIf(c -> c.id().startsWith("op.") && !live.contains(c.id()));
         for (Map.Entry<String, List<IBlocksPlugin>> entry : byCategory.entrySet()) {
             JMenu sub = new JMenu(entry.getKey());
             sub.setIcon(ShelfIcons.iconFor("", entry.getKey(), TOOLBAR_ICON_SIZE));
@@ -1199,8 +1345,10 @@ public class RenderFrame extends JFrame {
 
     /** A menu item that runs one operation (plugin), iconified and short-labelled. */
     private JMenuItem operationItem(IBlocksPlugin plugin, String category) {
-        JMenuItem item = new JMenuItem(new BlocksPluginAction(getClient(), plugin));
-        item.setText(PluginCategories.shortLabel(plugin.getName()));
+        String label = PluginCategories.shortLabel(plugin.getName());
+        JMenuItem item = new JMenuItem(menuCommand(CommandIds.operation(plugin), label,
+                "Operations \u203A " + category, new BlocksPluginAction(getClient(), plugin)));
+        item.setText(label);
         item.setIcon(ShelfIcons.iconFor(plugin.getName(), category, TOOLBAR_ICON_SIZE));
         item.setToolTipText(PluginCategories.tooltip(plugin));
         return item;

@@ -16,7 +16,6 @@
  */
 package smc.smedit.ui.tool;
 
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Insets;
@@ -30,9 +29,9 @@ import javax.swing.ButtonGroup;
 import javax.swing.Icon;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
-import javax.swing.UIManager;
 
-import org.kordamp.ikonli.swing.FontIcon;
+import smc.smedit.ui.ThemedIcon;
+
 
 /**
  * The fixed left-hand tool rail — a vertical column of icon toggles, one per
@@ -96,12 +95,7 @@ public class ToolRail extends JPanel {
     }
 
     private static Icon icon(EditorTool tool) {
-        return FontIcon.of(tool.getIcon(), ICON_SIZE, iconColor());
+        return ThemedIcon.of(tool.getIcon(), ICON_SIZE);
     }
 
-    /** The current theme's foreground colour for glyphs (dark on light, light on dark). */
-    private static Color iconColor() {
-        Color fg = UIManager.getColor("Button.foreground");
-        return fg != null ? fg : new Color(0xB8, 0xB8, 0xB8);
-    }
 }

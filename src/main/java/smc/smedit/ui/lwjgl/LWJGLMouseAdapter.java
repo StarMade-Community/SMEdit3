@@ -206,7 +206,7 @@ public class LWJGLMouseAdapter extends MouseAdapter {
             mMouseDownAt = p;
             if ((dx != 0) || (dy != 0)) {
                 mPanel.mUniverse.getCamera().moveRight(-dx * PAN_SPEED);
-                mPanel.mUniverse.getCamera().moveUp(dy * PAN_SPEED);
+                mPanel.mUniverse.getCamera().moveUp(-dy * PAN_SPEED);
                 mPanel.updateTransform();
             }
         } else if (mMouseMode == MOUSE_MODE_TOOL) {

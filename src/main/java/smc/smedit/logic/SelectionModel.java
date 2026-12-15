@@ -44,7 +44,7 @@ public final class SelectionModel {
     }
 
     private final LinkedHashSet<Point3i> mSelected = new LinkedHashSet<>();
-    private Mode mMode = Mode.BLOCKS;
+    private Mode mMode = Mode.ENTITY;
     private final List<Listener> mListeners = new ArrayList<>();
 
     public Mode getMode() {

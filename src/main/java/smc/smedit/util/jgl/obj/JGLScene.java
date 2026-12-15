@@ -36,6 +36,7 @@ public class JGLScene {
 
     private JGLNode mNode;
     private Color4f mBackground;
+    private volatile JGLNode mSky;
     private Color4f mAmbientLight;
     private float mFieldOfView;
     private float mMinZ;
@@ -108,6 +109,19 @@ public class JGLScene {
 
     public void setNode(JGLNode node) {
         mNode = node;
+    }
+
+    /**
+     * Drawn before everything else, around the camera: only the view's rotation
+     * applies, depth is neither tested nor written, and it is always drawn in
+     * perspective. Null for a plain {@link #getBackground() clear colour}.
+     */
+    public JGLNode getSky() {
+        return mSky;
+    }
+
+    public void setSky(JGLNode sky) {
+        mSky = sky;
     }
 
     public Color4f getBackground() {

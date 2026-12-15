@@ -16,16 +16,15 @@
  */
 package smc.smedit.ui.shelf;
 
-import java.awt.Color;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.swing.Icon;
-import javax.swing.UIManager;
 
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.feather.Feather;
-import org.kordamp.ikonli.swing.FontIcon;
+
+import smc.smedit.ui.ThemedIcon;
 
 /**
  * Resolves a tool-shelf glyph for a plugin. Plugins don't carry their own icon,
@@ -118,7 +117,7 @@ public final class ShelfIcons {
      */
     public static Icon iconFor(String name, String category, int size) {
         Ikon glyph = glyphFor(name, category);
-        return FontIcon.of(glyph, size, foreground());
+        return ThemedIcon.of(glyph, size);
     }
 
     private static Ikon glyphFor(String name, String category) {
@@ -132,9 +131,4 @@ public final class ShelfIcons {
         return byCategory != null ? byCategory : Feather.TOOL;
     }
 
-    /** Current theme foreground, matching the toolbar glyph tint. */
-    private static Color foreground() {
-        Color fg = UIManager.getColor("Button.foreground");
-        return fg != null ? fg : new Color(0xB8, 0xB8, 0xB8);
-    }
 }

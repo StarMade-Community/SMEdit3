@@ -38,6 +38,8 @@ public enum EditorTool {
 
     SELECT("Select", 'V', Feather.MOUSE_POINTER,
             "Select blocks — the selected region restricts where other tools apply"),
+    MOVE("Move", 'M', Feather.MOVE,
+            "Move the whole entity, or the current block selection"),
     BUILD("Build", 'B', Feather.BOX,
             "Place the active block"),
     PAINT("Paint", 'P', Feather.DROPLET,
@@ -54,8 +56,6 @@ public enum EditorTool {
             "Drag out a sphere / ellipsoid (slope mode rounds it)"),
     PICKER("Picker", 'I', Feather.CROSSHAIR,
             "Eyedropper — sample a block type into the brush (also Alt-click)"),
-    MOVE("Move", 'M', Feather.MOVE,
-            "Move / transform the current selection"),
     MIRROR("Mirror", 'R', Feather.COPY,
             "Mirror / reflect the current selection");
 

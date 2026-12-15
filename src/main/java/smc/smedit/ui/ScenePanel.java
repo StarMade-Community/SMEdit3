@@ -51,7 +51,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import org.kordamp.ikonli.feather.Feather;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.StarMadeLogic;
@@ -132,10 +131,10 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
 
         JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         bar.setAlignmentX(Component.LEFT_ALIGNMENT);
-//        bar.add(textButton("Import", "Import a blueprint as a new object", e -> importBlueprint()));
+        bar.add(textButton("Import", "Import a blueprint as a new object", e -> importBlueprint()));
         bar.add(textButton("Group", "New empty group", e -> newGroup()));
         bar.add(textButton("Ungroup", "Ungroup objects", e -> unGroup()));
-//        bar.add(textButton("Open", "Open a .smedit scene", e -> SceneIO.open(mFrame)));
+        bar.add(textButton("Open", "Open a .smedit scene", e -> SceneIO.open(mFrame)));
         bar.add(textButton("Save", "Save the scene as .smedit", e -> SceneIO.save(mFrame)));
         bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, bar.getPreferredSize().height));
         header.add(bar);
@@ -505,9 +504,14 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
             @Override
             public void run(IPluginCallback cb) {
                 SparseMatrix<Block> grid = ShipTreeLogic.loadShip(spec, cb);
-                if (grid != null) {
-                    SwingUtilities.invokeLater(() -> model().importObject(spec.getName(), grid));
-                }
+                SwingUtilities.invokeLater(() -> {
+                    if (grid == null) {
+                        error("Could not load " + spec.getName(), new java.io.IOException("see the log"));
+                        return;
+                    }
+                    // Keep its type (station, planet...), as opening it would.
+                    model().importObject(spec.getName(), grid, spec.getKind());
+                });
             }
         });
     }
@@ -621,7 +625,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
     }
 
     private JButton flatIcon(Feather glyph, String tip) {
-        JButton b = new JButton(FontIcon.of(glyph, ICON, iconColor()));
+        JButton b = new JButton(ThemedIcon.of(glyph, ICON));
         b.setToolTipText(tip);
         b.setFocusable(false);
         b.setMargin(new Insets(2, 4, 2, 4));
@@ -654,10 +658,6 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         }
     }
 
-    private static Color iconColor() {
-        Color fg = UIManager.getColor("Button.foreground");
-        return fg != null ? fg : new Color(0xB8, 0xB8, 0xB8);
-    }
 
     private static Color accent() {
         Color c = UIManager.getColor("Component.focusColor");

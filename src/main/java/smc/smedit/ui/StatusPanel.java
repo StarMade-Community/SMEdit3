@@ -18,11 +18,20 @@
 package smc.smedit.ui;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.text.NumberFormat;
+import java.util.List;
+import java.util.function.Supplier;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
@@ -30,18 +39,27 @@ import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.AbstractAction;
 import javax.swing.JProgressBar;
 import javax.swing.JSeparator;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
+import smc.smedit.ui.tool.DockPick;
 import smc.smedit.ui.tool.EditorTool;
 import smc.smedit.ui.tool.ToolController;
+import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.vecmath.Point3i;
+import smc.smedit.vecmath.Vector3f;
 
 
 public class StatusPanel extends JPanel {
@@ -59,7 +77,14 @@ public class StatusPanel extends JPanel {
     private static final int STAT_ICON = 12;
 
     // Live-cursor stats (left cluster).
-    private final JLabel coordLabel = statLabel();
+    /** Position of the selection: x / y / z, each click-to-edit. */
+    private final AxisField[] axes = {new AxisField(0), new AxisField(1), new AxisField(2)};
+    /** What the coordinate readout currently describes (and what an edit moves). */
+    private CoordTarget coordTarget = CoordTarget.NONE;
+    /** The readout's current position (entity origin, or block-selection centre). */
+    private final double[] coordPos = new double[3];
+    /** The viewport an edit is applied through (null when only the software renderer runs). */
+    private Supplier<RenderPanel> renderPanel = () -> null;
     private final JLabel hoverLabel = statLabel();
     private final JLabel toolLabel = statLabel();
     private final JLabel blockLabel = statLabel();
@@ -86,7 +111,16 @@ public class StatusPanel extends JPanel {
 
         JPanel leftStats = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         leftStats.setOpaque(false);
-        leftStats.add(coordLabel);
+        JPanel coords = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        coords.setOpaque(false);
+        String[] names = {"x ", "  y ", "  z "};
+        for (int i = 0; i < 3; i++) {
+            JLabel name = statLabel();
+            name.setText(names[i]);
+            coords.add(name);
+            coords.add(axes[i]);
+        }
+        leftStats.add(coords);
         leftStats.add(sep());
         leftStats.add(hoverLabel);
         leftStats.add(sep());
@@ -114,6 +148,15 @@ public class StatusPanel extends JPanel {
         add(right, BorderLayout.EAST);
 
         wireStats();
+    }
+
+    /**
+     * Sets where the viewport comes from, so typing a coordinate can move the
+     * selection through it (undo, refresh, overlap prompts).
+     */
+    public void setRenderPanelSource(Supplier<RenderPanel> source) {
+        renderPanel = source != null ? source : () -> null;
+        refreshCoords();
     }
 
     /** Adds a component to the bottom-right of the status bar (left of the resize grip). */
@@ -172,10 +215,19 @@ public class StatusPanel extends JPanel {
             @Override
             public void modelEdited() {
                 refreshModelStats();
+                onEdt(StatusPanel.this::refreshCoords);
             }
         });
         CursorStatus.get().addListener(cell -> onEdt(() -> updateCursor(cell)));
-        StarMadeLogic.getInstance().addPropertyChangeListener("model", evt -> refreshModelStats());
+        StarMadeLogic.getInstance().addPropertyChangeListener("model", evt -> {
+            refreshModelStats();
+            onEdt(this::refreshCoords);
+        });
+        // The readout follows the selection (and its mode), the active entity, and
+        // anything that moves them (Move drags, undo, docking).
+        StarMadeLogic.getInstance().getSelection().addListener(() -> onEdt(this::refreshCoords));
+        StarMadeLogic.getInstance().getSceneModel().addListener(() -> onEdt(this::refreshCoords));
+        refreshCoords();
     }
 
     private void updateTool(EditorTool tool) {
@@ -197,13 +249,12 @@ public class StatusPanel extends JPanel {
 
     private void updateCursor(Point3i cell) {
         if (cell == null) {
-            coordLabel.setText(coordText("—", "—", "—"));
             hoverLabel.setIcon(null);
             hoverLabel.setText("—");
+            hoverLabel.setToolTipText(null);
             return;
         }
-        coordLabel.setText(coordText(
-                String.valueOf(cell.x), String.valueOf(cell.y), String.valueOf(cell.z)));
+        hoverLabel.setToolTipText("Hovered block at " + cell.x + ", " + cell.y + ", " + cell.z);
         // The pick lands on a solid block, so look up its type at that cell.
         SparseMatrix<Block> model = StarMadeLogic.getModel();
         Block b = model == null ? null : model.get(cell);
@@ -257,12 +308,310 @@ public class StatusPanel extends JPanel {
         });
     }
 
-    /** Coordinate readout with accent-coloured values (matching the tool palette accent). */
-    private static String coordText(String x, String y, String z) {
-        String a = accentHex();
-        return "<html>x <b><font color='" + a + "'>" + x
-                + "</font></b>  y <b><font color='" + a + "'>" + y
-                + "</font></b>  z <b><font color='" + a + "'>" + z + "</font></b></html>";
+    // ------------------------------------------------------------------
+    // Selection position readout (click a value to type a new one)
+    // ------------------------------------------------------------------
+
+    private enum CoordTarget { NONE, ENTITY, BLOCKS }
+
+    /**
+     * Recomputes the readout: in Whole Entity mode the active entity's scene
+     * position; in Blocks mode the selected block's cell, or the centre of a
+     * multi-block selection; otherwise blank.
+     */
+    private void refreshCoords() {
+        SceneObject obj = StarMadeLogic.getInstance().getSceneModel().getActiveObject();
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        coordTarget = CoordTarget.NONE;
+        if (obj != null && sel.getMode() == SelectionModel.Mode.ENTITY) {
+            Matrix4f t = obj.getTransform();
+            coordPos[0] = t.m03;
+            coordPos[1] = t.m13;
+            coordPos[2] = t.m23;
+            coordTarget = CoordTarget.ENTITY;
+        } else if (obj != null && !sel.isEmpty()) {
+            double[] c = blockCentre(sel.getSelected());
+            System.arraycopy(c, 0, coordPos, 0, 3);
+            coordTarget = CoordTarget.BLOCKS;
+        }
+        String why = editBlockedReason(obj);
+        for (AxisField f : axes) {
+            f.refresh(why);
+        }
+    }
+
+    /** The centre of a cell set: the middle of its bounding box. */
+    private static double[] blockCentre(List<Point3i> cells) {
+        int[] lo = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
+        int[] hi = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        for (Point3i p : cells) {
+            int[] v = {p.x, p.y, p.z};
+            for (int i = 0; i < 3; i++) {
+                lo[i] = Math.min(lo[i], v[i]);
+                hi[i] = Math.max(hi[i], v[i]);
+            }
+        }
+        return new double[]{(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0};
+    }
+
+    /** Why the readout can't be edited right now, or null when it can. */
+    private String editBlockedReason(SceneObject obj) {
+        if (coordTarget == CoordTarget.NONE) {
+            return "Select an entity or blocks to see their position";
+        }
+        if (!(renderPanel.get() instanceof LWJGLRenderPanel)) {
+            return "Moving by coordinate needs the hardware viewport";
+        }
+        if (coordTarget == CoordTarget.ENTITY && DockPick.snaps(obj)) {
+            return "Docked on a rail — move it with the Move tool to change rails";
+        }
+        return null;
+    }
+
+    /**
+     * Moves the selection so axis {@code axis} reads {@code value}: the entity
+     * translates there exactly; blocks shift by the nearest whole-cell offset.
+     */
+    private void applyCoord(int axis, double value) {
+        if (!(renderPanel.get() instanceof LWJGLRenderPanel panel)) {
+            return;
+        }
+        SceneObject obj = StarMadeLogic.getInstance().getSceneModel().getActiveObject();
+        if (obj == null) {
+            return;
+        }
+        double delta = value - coordPos[axis];
+        if (coordTarget == CoordTarget.ENTITY) {
+            if (DockPick.snaps(obj) || Math.abs(delta) < 1e-6) {
+                return;
+            }
+            Vector3f off = new Vector3f();
+            off.x = axis == 0 ? (float) delta : 0f;
+            off.y = axis == 1 ? (float) delta : 0f;
+            off.z = axis == 2 ? (float) delta : 0f;
+            ToolController.get().translateEntity(panel, obj, off);
+        } else if (coordTarget == CoordTarget.BLOCKS) {
+            int d = (int) Math.round(delta);
+            if (d == 0) {
+                return;
+            }
+            Point3i off = new Point3i(axis == 0 ? d : 0, axis == 1 ? d : 0, axis == 2 ? d : 0);
+            ToolController.get().relocateBlocks(panel, obj.getGrid(),
+                    StarMadeLogic.getInstance().getSelection().getSelected(), off);
+        }
+        refreshCoords();
+    }
+
+    /** {@code 12}, {@code 12.5} or {@code 12.25} — no trailing zeros. */
+    private static String fmt(double v) {
+        double r = Math.round(v * 100) / 100.0;
+        if (r == Math.rint(r)) {
+            return String.valueOf((long) r);
+        }
+        return java.math.BigDecimal.valueOf(r).stripTrailingZeros().toPlainString();
+    }
+
+    /**
+     * Parses typed input: a number, or simple arithmetic like {@code 10+4},
+     * {@code 32/2} or {@code -3*2}. A leading {@code +=} / {@code -=} is relative
+     * to {@code current}. Returns null when it doesn't parse.
+     */
+    static Double parseCoord(String text, double current) {
+        String t = text.trim().replace(" ", "");
+        if (t.isEmpty()) {
+            return null;
+        }
+        boolean relative = false;
+        if (t.startsWith("+=") || t.startsWith("-=")) {
+            relative = true;
+            t = t.charAt(0) + t.substring(2);
+        }
+        try {
+            double v = new Expr(t).parse();
+            return relative ? current + v : v;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Tiny recursive-descent evaluator for + - * / and parentheses. */
+    private static final class Expr {
+        private final String s;
+        private int i;
+
+        Expr(String s) {
+            this.s = s;
+        }
+
+        double parse() {
+            double v = sum();
+            if (i != s.length()) {
+                throw new IllegalArgumentException("trailing input");
+            }
+            return v;
+        }
+
+        private double sum() {
+            double v = product();
+            while (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
+                char op = s.charAt(i++);
+                double r = product();
+                v = op == '+' ? v + r : v - r;
+            }
+            return v;
+        }
+
+        private double product() {
+            double v = unary();
+            while (i < s.length() && (s.charAt(i) == '*' || s.charAt(i) == '/')) {
+                char op = s.charAt(i++);
+                double r = unary();
+                v = op == '*' ? v * r : v / r;
+            }
+            return v;
+        }
+
+        private double unary() {
+            if (i < s.length() && (s.charAt(i) == '-' || s.charAt(i) == '+')) {
+                char op = s.charAt(i++);
+                double v = unary();
+                return op == '-' ? -v : v;
+            }
+            if (i < s.length() && s.charAt(i) == '(') {
+                i++;
+                double v = sum();
+                if (i >= s.length() || s.charAt(i) != ')') {
+                    throw new IllegalArgumentException("missing )");
+                }
+                i++;
+                return v;
+            }
+            int start = i;
+            while (i < s.length() && (Character.isDigit(s.charAt(i)) || s.charAt(i) == '.')) {
+                i++;
+            }
+            if (start == i) {
+                throw new IllegalArgumentException("number expected");
+            }
+            return Double.parseDouble(s.substring(start, i));
+        }
+    }
+
+    /**
+     * One axis of the position readout: an accent-coloured value that turns into a
+     * text field when clicked (Blender-style). Enter or clicking away applies, Escape
+     * cancels, Tab / Shift-Tab apply and move to the next / previous axis.
+     */
+    private final class AxisField extends JPanel {
+        private static final String VIEW = "view";
+        private static final String EDIT = "edit";
+
+        private final int axis;
+        private final CardLayout cards = new CardLayout();
+        private final JLabel value = statLabel();
+        private final JTextField field = new JTextField(7);
+        private boolean editable;
+        private boolean editing;
+
+        AxisField(int axis) {
+            this.axis = axis;
+            setLayout(cards);
+            setOpaque(false);
+            value.setFont(value.getFont().deriveFont(Font.BOLD));
+            field.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+            field.setMargin(new java.awt.Insets(0, 2, 0, 2));
+            add(value, VIEW);
+            add(field, EDIT);
+
+            value.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (editable && SwingUtilities.isLeftMouseButton(e)) {
+                        startEdit();
+                    }
+                }
+            });
+            field.addActionListener(e -> finishEdit(true));
+            field.addFocusListener(new FocusAdapter() {
+                @Override
+                public void focusLost(FocusEvent e) {
+                    if (editing) {
+                        finishEdit(true);
+                    }
+                }
+            });
+            field.setFocusTraversalKeysEnabled(false);
+            bind("ESCAPE", "cancel", () -> finishEdit(false));
+            bind("TAB", "next", () -> hop(1));
+            bind("shift TAB", "prev", () -> hop(2));
+        }
+
+        private void bind(String key, String name, Runnable r) {
+            field.getInputMap().put(KeyStroke.getKeyStroke(key), name);
+            field.getActionMap().put(name, new AbstractAction() {
+                @Override
+                public void actionPerformed(java.awt.event.ActionEvent e) {
+                    r.run();
+                }
+            });
+        }
+
+        /** Applies this axis and opens the axis {@code step} along (wrapping). */
+        private void hop(int step) {
+            finishEdit(true);
+            AxisField next = axes[(axis + step) % 3];
+            if (next.editable) {
+                next.startEdit();
+            }
+        }
+
+        /** Updates the shown value; {@code blockedReason} null means it's editable. */
+        void refresh(String blockedReason) {
+            if (editing) {
+                return;   // don't yank the text out from under the user
+            }
+            boolean has = coordTarget != CoordTarget.NONE;
+            String a = accentHex();
+            value.setText("<html><font color='" + a + "'>" + (has ? fmt(coordPos[axis]) : "—") + "</font></html>");
+            editable = has && blockedReason == null;
+            value.setCursor(editable ? Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR) : Cursor.getDefaultCursor());
+            String what = coordTarget == CoordTarget.ENTITY ? "Entity position"
+                    : coordTarget == CoordTarget.BLOCKS ? "Selection position (local cell"
+                    + (StarMadeLogic.getInstance().getSelection().size() > 1 ? ", centre)" : ")") : null;
+            value.setToolTipText(blockedReason != null ? (what != null ? what + " — " : "") + blockedReason
+                    : what + " — click to type a new value (e.g. 12, +=4, 32/2)");
+        }
+
+        void startEdit() {
+            if (editing) {
+                return;
+            }
+            editing = true;
+            field.setText(fmt(coordPos[axis]));
+            cards.show(this, EDIT);
+            revalidate();
+            field.requestFocusInWindow();
+            field.selectAll();
+        }
+
+        void finishEdit(boolean apply) {
+            if (!editing) {
+                return;
+            }
+            editing = false;
+            String text = field.getText();
+            cards.show(this, VIEW);
+            revalidate();
+            if (apply) {
+                Double v = parseCoord(text, coordPos[axis]);
+                if (v != null && !v.isNaN() && !v.isInfinite()) {
+                    applyCoord(axis, v);
+                } else if (!text.trim().isEmpty()) {
+                    java.awt.Toolkit.getDefaultToolkit().beep();
+                }
+            }
+            refreshCoords();
+        }
     }
 
     // ------------------------------------------------------------------

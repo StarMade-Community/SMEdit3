@@ -158,6 +158,8 @@ public final class ToolController {
 
     // --- Move gesture (Move tool drag) ----------------------------------
     private boolean moving;                  // between beginMove and endMove
+    private SelectionModel.Mode moveToolMode = SelectionModel.Mode.ENTITY;  // Move tool's own mode
+    private SelectionModel.Mode otherToolsMode = SelectionModel.Mode.ENTITY; // restored on leaving Move
     private SelectionModel.Mode moveMode;    // whether we're sliding blocks or the whole entity
     private SceneObject moveObject;          // the entity being moved / whose blocks move
     private Point3f moveAnchorWorld;         // the world point grabbed at press
@@ -190,10 +192,33 @@ public final class ToolController {
 
     public void setActive(EditorTool tool) {
         if (tool != null && tool != active) {
+            swapSelectionMode(active, tool);
             active = tool;
             for (Listener l : new ArrayList<>(listeners)) {
                 l.toolChanged(active);
             }
+        }
+    }
+
+    /**
+     * The Move tool keeps its own selection mode, defaulting to Whole Entity (moving
+     * the ship is the common case), while Select and the other tools keep theirs
+     * (also Whole Entity by default). Entering Move swaps its mode in; leaving swaps it back.
+     */
+    private void swapSelectionMode(EditorTool from, EditorTool to) {
+        if ((from == EditorTool.MOVE) == (to == EditorTool.MOVE)) {
+            return;
+        }
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        if (sel == null) {
+            return;
+        }
+        if (to == EditorTool.MOVE) {
+            otherToolsMode = sel.getMode();
+            sel.setMode(moveToolMode);
+        } else {
+            moveToolMode = sel.getMode();
+            sel.setMode(otherToolsMode);
         }
     }
 
@@ -514,16 +539,23 @@ public final class ToolController {
     }
 
     /**
-     * A double-click. For the Select tool it flood-selects every contiguous block of
-     * the same type (any shape / slab of the same family) — the basis for a bucket fill.
-     * Plain replaces the selection; Shift adds the region, Ctrl removes it.
+     * A double-click. For the Select tool in Whole Entity mode it drills in: the mode
+     * swaps to Blocks and the block under the cursor becomes the selection. In Blocks
+     * mode it flood-selects every contiguous block of the same type (any shape / slab
+     * of the same family) — the basis for a bucket fill. Plain replaces the selection;
+     * Shift adds the region, Ctrl removes it.
      */
     public void onDoubleClick(Point3i hit, int modifiers) {
         if (hit == null || active != EditorTool.SELECT) {
             return;
         }
-        Set<Point3i> region = contiguousByType(hit, StarMadeLogic.getModel(), floodDiagonals);
         SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        if (sel.getMode() == SelectionModel.Mode.ENTITY) {
+            sel.setMode(SelectionModel.Mode.BLOCKS);
+            sel.applyPick(hit, StarMadeLogic.getModel(), false);
+            return;
+        }
+        Set<Point3i> region = contiguousByType(hit, StarMadeLogic.getModel(), floodDiagonals);
         if ((modifiers & InputEvent.CTRL_MASK) != 0) {
             sel.removeAll(region);
         } else if ((modifiers & InputEvent.SHIFT_MASK) != 0) {
@@ -836,23 +868,12 @@ public final class ToolController {
             DockPick.get().endDrag(panel);
             fireEdited();
         } else if (moveMode == SelectionModel.Mode.ENTITY) {
-            Vector3f off = moveWorldOffset;
-            boolean changed = off != null && (off.x != 0 || off.y != 0 || off.z != 0);
-            if (changed) {
-                Matrix4f tr = moveObject.getTransform();
-                tr.m03 += off.x;
-                tr.m13 += off.y;
-                tr.m23 += off.z;
-                // Rail-docked children ride along.
-                StarMadeLogic.getInstance().getSceneModel().reposeChildren(moveObject);
-            }
             panel.clearMovePreview();
-            if (changed) {
-                panel.updateTiles();
-                fireEdited();
-            }
+            translateEntity(panel, moveObject, moveWorldOffset);
         } else {
-            commitBlockMove(panel);
+            // The preview stays up while an overlap prompt asks Replace / Cancel.
+            relocateBlocks(panel, moveObject != null ? moveObject.getGrid() : null, moveCells, moveOffset);
+            panel.clearMovePreview();
         }
         moveObject = null;
         moveCells = null;
@@ -861,30 +882,52 @@ public final class ToolController {
     }
 
     /**
-     * Relocates the selected blocks by {@link #moveOffset}. Blocks that would land on
+     * Translates a whole entity by a world-space offset as one undoable step
+     * (rail-docked children ride along), then refreshes the viewport. Used by the
+     * Move drag and by typing a position into the status bar.
+     */
+    public void translateEntity(LWJGLRenderPanel panel, SceneObject obj, Vector3f off) {
+        if (obj == null || off == null || (off.x == 0 && off.y == 0 && off.z == 0)) {
+            return;
+        }
+        SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
+        scene.checkpointMove();   // before the transform changes, so Undo restores it
+        Matrix4f tr = obj.getTransform();
+        tr.m03 += off.x;
+        tr.m13 += off.y;
+        tr.m23 += off.z;
+        scene.reposeChildren(obj);
+        if (panel != null) {
+            panel.updateTiles();
+        }
+        fireEdited();
+    }
+
+    /**
+     * Relocates {@code cells} of {@code grid} by {@code off}. Blocks that would land on
      * cells occupied by <em>other</em> (non-moving) blocks are a collision: the user is
      * asked to Replace them or Cancel — clipping two blocks into one cell is never
      * allowed. On commit the move is a single undoable edit and the selection follows.
+     * Used by the Move drag and by typing a position into the status bar.
+     *
+     * @return whether the blocks moved
      */
-    private void commitBlockMove(LWJGLRenderPanel panel) {
-        Point3i off = moveOffset;
-        SparseMatrix<Block> grid = moveObject != null ? moveObject.getGrid() : null;
-        if (grid == null || off == null || (off.x == 0 && off.y == 0 && off.z == 0)
-                || moveCells == null || moveCells.isEmpty()) {
-            panel.clearMovePreview();
-            return;
+    public boolean relocateBlocks(LWJGLRenderPanel panel, SparseMatrix<Block> grid,
+                                  List<Point3i> cells, Point3i off) {
+        if (panel == null || grid == null || off == null || (off.x == 0 && off.y == 0 && off.z == 0)
+                || cells == null || cells.isEmpty()) {
+            return false;
         }
         // A selection can include empty cells; only cells that actually hold a block move.
         java.util.LinkedHashMap<Point3i, Block> lifted = new java.util.LinkedHashMap<>();
-        for (Point3i c : moveCells) {
+        for (Point3i c : cells) {
             Block b = grid.get(c);
             if (b != null) {
                 lifted.put(c, b);
             }
         }
         if (lifted.isEmpty()) {
-            panel.clearMovePreview();
-            return;
+            return false;
         }
         Set<Point3i> movingSet = lifted.keySet();
         int overlaps = 0;
@@ -909,8 +952,7 @@ public final class ToolController {
                     "That move would land on the ship core, which can't be replaced.\n"
                             + "Reposition the selection so it clears the core.",
                     "Ship core protected", javax.swing.JOptionPane.WARNING_MESSAGE);
-            panel.clearMovePreview();
-            return;
+            return false;
         }
         if (overlaps > 0) {
             int choice = javax.swing.JOptionPane.showOptionDialog(panel,
@@ -920,8 +962,7 @@ public final class ToolController {
                     javax.swing.JOptionPane.WARNING_MESSAGE, null,
                     new Object[]{"Replace", "Cancel"}, "Cancel");
             if (choice != 0) {   // Cancel, or dialog closed
-                panel.clearMovePreview();
-                return;
+                return false;
             }
         }
         panel.getUndoer().checkpoint(grid);
@@ -938,9 +979,9 @@ public final class ToolController {
             moved.add(dest);
         }
         StarMadeLogic.getInstance().getSelection().select(moved);
-        panel.clearMovePreview();
         panel.updateTiles();
         fireEdited();
+        return true;
     }
 
     /** The ship core is load-bearing for the whole entity, so it's never overwritten. */
@@ -1170,7 +1211,7 @@ public final class ToolController {
      * This is what makes Paint keep a wedge a wedge, a ½-slab a ½-slab, etc. — across
      * hull and armor families, not just standard hull.
      */
-    private static short equivalentForm(short material, short target) {
+    public static short equivalentForm(short material, short target) {
         int slab = BlockTypeColors.getBlockSlab(target);
         if (slab > 0 && BlockSlabs.hasSlabs(material)) {
             return BlockSlabs.slabVariant(material, slab);

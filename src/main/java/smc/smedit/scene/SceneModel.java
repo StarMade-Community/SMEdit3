@@ -406,6 +406,11 @@ public final class SceneModel {
         }
     }
 
+    /** Records every object's pose before an entity move, so the move is one undoable edit. */
+    public void checkpointMove() {
+        checkpointDock(Map.of());
+    }
+
     /** The current state, with the current blocks at {@code cells}' positions. */
     private DockSnapshot capture(Map<String, Map<Point3i, Block>> cells, long seq) {
         List<ObjectState> objects = new ArrayList<>();

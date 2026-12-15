@@ -38,6 +38,7 @@ public final class DrawLogic {
                 return;
             }
             float aspect = width / (float) height;
+            drawSky(device, scene, aspect, width, height, tick);
             Matrix4f proj = new Matrix4f();
             if (scene.isOrthographic()) {
                 float hh = scene.getOrthoHalfHeight() > 0f ? scene.getOrthoHalfHeight() : 1f;
@@ -49,6 +50,24 @@ public final class DrawLogic {
             new Walk(device, proj, new int[]{0, 0, width, height}, tick).draw(scene.getNode(), new Matrix4f());
             device.endFrame();
         }
+    }
+
+    /**
+     * The background box: the camera's rotation without its translation, so it
+     * never gets closer, in a perspective of its own (even in an orthographic
+     * view, where a box around the eye would otherwise be a dot). Its meshes
+     * are on-top, so they write no depth and the scene draws over them.
+     */
+    private static void drawSky(RenderDevice device, JGLScene scene, float aspect, int width, int height, long tick) {
+        JGLNode sky = scene.getSky();
+        JGLNode camera = scene.getNode();
+        if (sky == null || camera == null) {
+            return;
+        }
+        Matrix4f view = new Matrix4f().set(Matrix4fLogic.toFloatArray(camera.calcTransform(tick)));
+        view.setTranslation(0, 0, 0).normalize3x3();
+        Matrix4f proj = new Matrix4f().setPerspective((float) Math.toRadians(scene.getFieldOfView()), aspect, 0.05f, 10f);
+        new Walk(device, proj, new int[]{0, 0, width, height}, tick).draw(sky, view);
     }
 
     private record Walk(RenderDevice device, Matrix4f proj, int[] viewport, long tick) {

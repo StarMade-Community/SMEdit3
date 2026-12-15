@@ -22,20 +22,6 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 ./gradlew run
 ```
 
-## Releasing
-
-Run the [Release workflow](.github/workflows/release.yml) manually with a version like `3.0.1`. It builds the fat jar plus `.msi` / `.deb` installers (each bundling Java 25) and publishes them as GitHub Release `v3.0.1`:
-
-```bash
-gh workflow run release.yml -f version=3.0.1
-```
-
-Or package and publish from your own machine (this OS's installer only; rerun on another OS to add its installer):
-
-```bash
-scripts/release.sh 3.0.1
-```
-
 ## Features
 
 **Blueprints**
@@ -44,6 +30,12 @@ scripts/release.sh 3.0.1
 - Docked children (turrets, docked ships, nested docks) load where they sit on their rails and save back, including on Save As
 - Finds your StarMade install automatically, with block colors sampled from the game's own textures
 
+**Scenes**
+- Open several blueprints into one scene: each opened blueprint is added beside the others, and you pick which one to edit while the rest stay visible around it
+- Scene outliner to rename, hide, group, export or delete objects
+- Import more blueprints into the current scene from the outliner
+- Save the whole scene as a `.smedit` file and open it again later, with every object, group and dock intact
+
 **Editing**
 - Brush panel: block and brush shape, size, fill mode and symmetry
 - Move gizmo, multi-level undo/redo, layers and scene panels
@@ -51,6 +43,12 @@ scripts/release.sh 3.0.1
 - Rail docking: dock any ship onto a rail, undock, set turret aim and rotator angles, drag docked objects from rail to rail, or dock a blueprint straight from the library
 - Cross-sections: show only a slab of the model along X, Y or Z, edit inside it, and export each layer as a PNG
 - Built-in tools for generating, filling, hulling, smoothing, mirroring, replacing, painting text and images, and more
+
+**Logic, weapons and displays**
+- Block inspector: click a block to see what it controls and what controls it, plus its weapon setup and rail
+- Logic linking: link the selection to a block (the editor's C → V), unlink, or select everything a block is linked to
+- Weapon linking: link and unlink a weapon computer's modules, and set its support and effect computers; like the game, a computer used as support or effect leaves the core's hotbar and returns when freed
+- Display editor: edit display module text with a live preview, the game's full tag list, color and font-size pickers, and its character limit
 
 **Viewing**
 - Vulkan renderer (MoltenVK on macOS) with OpenGL and software fallbacks

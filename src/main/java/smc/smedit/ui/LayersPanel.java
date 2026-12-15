@@ -34,7 +34,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import org.kordamp.ikonli.feather.Feather;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.LayerModel;
@@ -374,13 +373,9 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
     }
 
     private static Icon icon(Feather glyph) {
-        return FontIcon.of(glyph, ICON, iconColor());
+        return ThemedIcon.of(glyph, ICON);
     }
 
-    private static Color iconColor() {
-        Color fg = UIManager.getColor("Button.foreground");
-        return fg != null ? fg : new Color(0xB8, 0xB8, 0xB8);
-    }
 
     private static Color muted() {
         Color c = UIManager.getColor("Label.disabledForeground");

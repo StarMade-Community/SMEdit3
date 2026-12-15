@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.imageio.ImageIO;
 
@@ -19,9 +20,22 @@ import javax.imageio.ImageIO;
 public class JGLTextureCache {
 
     private static final Map<Integer, JGLTextureSpec> mSpecCache = new ConcurrentHashMap<>();
+    /** Bumped on every register, so a device can tell an id now shows a different image. */
+    private static final Map<Integer, Integer> mRevisions = new ConcurrentHashMap<>();
+    private static final AtomicInteger mNextRevision = new AtomicInteger(1);
 
     public static void register(int id, JGLTextureSpec spec) {
         mSpecCache.put(id, spec);
+        mRevisions.put(id, mNextRevision.getAndIncrement());
+    }
+
+    /**
+     * Changes each time {@code id} is (re-)registered; 0 if it never was. Devices
+     * keep the revision they uploaded and upload again when it differs, so an id
+     * can be reused for a new image (the viewport background) without leaking.
+     */
+    public static int revision(int id) {
+        return mRevisions.getOrDefault(id, 0);
     }
 
     public static void register(int id, String fileName) {

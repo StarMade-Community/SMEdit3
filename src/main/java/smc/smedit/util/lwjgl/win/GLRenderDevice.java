@@ -59,7 +59,8 @@ public final class GLRenderDevice implements RenderDevice {
     private final int mUMvp;
     private final int mUTint;
     private final int mWhite;
-    private final Map<Integer, Integer> mTextures = new HashMap<>();
+    /** Uploaded textures by id: {GL name, JGLTextureCache revision}. */
+    private final Map<Integer, int[]> mTextures = new HashMap<>();
     private final MeshData.Cache<Mesh> mMeshes = new MeshData.Cache<>(this::upload, this::free);
 
     /** @param swap presents the back buffer (the canvas's swapBuffers) */
@@ -134,8 +135,10 @@ public final class GLRenderDevice implements RenderDevice {
     @Override
     public void dispose() {
         mMeshes.clear();
-        for (int tex : mTextures.values()) {
-            glDeleteTextures(tex);
+        for (int[] tex : mTextures.values()) {
+            if (tex[0] != mWhite) {
+                glDeleteTextures(tex[0]);
+            }
         }
         mTextures.clear();
         glDeleteTextures(mWhite);
@@ -172,13 +175,17 @@ public final class GLRenderDevice implements RenderDevice {
         if (id == 0) {
             return mWhite;
         }
-        Integer tex = mTextures.get(id);
-        if (tex == null) {
+        int rev = JGLTextureCache.revision(id);
+        int[] tex = mTextures.get(id);
+        if (tex == null || tex[1] != rev) {
+            if (tex != null && tex[0] != mWhite) {
+                glDeleteTextures(tex[0]);
+            }
             JGLTextureCache.Pixels px = JGLTextureCache.pixels(id);
-            tex = px == null ? mWhite : texture(px.rgba(), px.width(), px.height());
+            tex = new int[]{px == null ? mWhite : texture(px.rgba(), px.width(), px.height()), rev};
             mTextures.put(id, tex);
         }
-        return tex;
+        return tex[0];
     }
 
     private int texture(ByteBuffer rgba, int w, int h) {

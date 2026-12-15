@@ -56,6 +56,15 @@ public final class SceneIO {
 
     /** Prompts for a {@code .smedit} file and loads it as the current scene. */
     public static void open(final RenderFrame frame) {
+        // Nothing tracks unsaved edits, so ask before replacing a scene that has blocks in it.
+        boolean hasContent = model().getScene().getObjects().stream()
+                .anyMatch(o -> o.getGrid() != null && o.getGrid().size() > 0);
+        if (hasContent && JOptionPane.showConfirmDialog(frame,
+                "Opening a scene replaces the current one. Any unsaved changes will be lost.\nContinue?",
+                "Open Scene", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE)
+                != JOptionPane.OK_OPTION) {
+            return;
+        }
         JFileChooser fc = chooser("Open Scene");
         if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) {
             return;
@@ -68,6 +77,10 @@ public final class SceneIO {
                 SwingUtilities.invokeLater(() -> {
                     model().loadScene(scene);
                     model().setSceneFile(file);
+                    // Undo restores into the active grid: old-scene snapshots must not reach the new one.
+                    if (frame.getClient() != null && frame.getClient().getUndoer() != null) {
+                        frame.getClient().getUndoer().clear();
+                    }
                 });
             } catch (Exception ex) {
                 error(frame, "Could not open scene", ex);

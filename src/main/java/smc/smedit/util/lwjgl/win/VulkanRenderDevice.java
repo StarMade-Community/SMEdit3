@@ -118,6 +118,8 @@ public final class VulkanRenderDevice implements RenderDevice {
 
     private Tex mWhite;
     private final Map<Integer, Tex> mTextures = new HashMap<>();
+    /** The JGLTextureCache revision each entry of {@link #mTextures} was uploaded from. */
+    private final Map<Integer, Integer> mTextureRevisions = new HashMap<>();
     private final MeshData.Cache<Mesh> mMeshes = new MeshData.Cache<>(this::upload, m -> defer(() -> free(m)));
 
     private int mFrame;
@@ -829,11 +831,21 @@ public final class VulkanRenderDevice implements RenderDevice {
         if (id == 0) {
             return mWhite;
         }
+        int rev = JGLTextureCache.revision(id);
         Tex t = mTextures.get(id);
+        if (t != null && mTextureRevisions.getOrDefault(id, 0) != rev) {
+            // Re-registered with a new image: retire the old one once in-flight frames are done with it.
+            Tex old = t;
+            if (old != mWhite) {
+                defer(() -> destroy(old));
+            }
+            t = null;
+        }
         if (t == null) {
             JGLTextureCache.Pixels px = JGLTextureCache.pixels(id);
             t = px == null ? mWhite : texture(px.rgba(), px.width(), px.height());
             mTextures.put(id, t);
+            mTextureRevisions.put(id, rev);
         }
         return t;
     }
@@ -935,6 +947,7 @@ public final class VulkanRenderDevice implements RenderDevice {
                 }
             }
             mTextures.clear();
+            mTextureRevisions.clear();
             if (mWhite != null) {
                 destroy(mWhite);
             }

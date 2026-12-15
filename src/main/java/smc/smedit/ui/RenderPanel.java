@@ -99,6 +99,19 @@ public abstract class RenderPanel extends JPanel {
     public void setGrid(boolean grid) {
     }
 
+    /** The viewport background showing; null where backgrounds aren't supported. */
+    public smc.smedit.ui.lwjgl.sky.SkyPreset getBackgroundPreset() {
+        return null;
+    }
+
+    /** Swaps the viewport background (a procedural one rolls a new seed). */
+    public void setBackgroundPreset(smc.smedit.ui.lwjgl.sky.SkyPreset preset) {
+    }
+
+    /** Shows a random background. */
+    public void randomizeBackground() {
+    }
+
     /** How the mouse drives the camera in the 3D viewport. */
     public enum CameraMode {
         /** Turntable: right-drag swings around the ship centre. */

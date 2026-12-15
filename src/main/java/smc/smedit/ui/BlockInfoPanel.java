@@ -61,7 +61,9 @@ import smc.smedit.vecmath.Point3i;
 public class BlockInfoPanel extends JPanel {
 
     private final JComboBox<SelectionModel.Mode> mModeBox = new JComboBox<>(SelectionModel.Mode.values());
-    private final JComboBox<String> mDetailBox = new JComboBox<>(new String[]{"Basic", "Full"});
+    private final JComboBox<String> mDetailBox = new JComboBox<>(new String[]{"Basic", "Full", "Types"});
+    /** Types view: list wedges / corners / slabs / … separately instead of under their base block. */
+    private final javax.swing.JCheckBox mSubShapes = new javax.swing.JCheckBox("Show sub shapes", false);
     private final JTextField mFilter = new JTextField(12);
     private final JTable mTable = new JTable();
     private final Chip mBlocksChip = new Chip();
@@ -70,7 +72,13 @@ public class BlockInfoPanel extends JPanel {
     private boolean mSyncingMode;
     /** Grid position of each table model row, in model order. */
     private final List<Point3i> mRowCells = new ArrayList<>();
+    /** Types view: the type key (block ID, or base block ID when sub shapes are folded) of each model row. */
+    private final List<Short> mRowTypes = new ArrayList<>();
+    /** Types view: the type whose blocks the last row click selected, and how many it selected. */
+    private Short mFocusType;
+    private int mFocusTypeCount = -1;
     private final BlockDetailsPanel mDetails;
+    private final Supplier<RenderPanel> mRenderer;
     private boolean mRebuilding;
 
     /** @param renderer the viewport, for its undo history (it can be swapped, so it's looked up each edit) */
@@ -87,11 +95,27 @@ public class BlockInfoPanel extends JPanel {
         mTable.setShowVerticalLines(false);
         mTable.setRowHeight(Math.max(mTable.getRowHeight(), 20));
         // Below the selection table: the focused block's connections and display text.
+        mRenderer = renderer;
         mDetails = new BlockDetailsPanel(renderer);
+        mTable.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                maybePopup(e);
+            }
+
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                maybePopup(e);
+            }
+        });
         mTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         mTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && !mRebuilding) {
-                mDetails.setFocus(focusedRowCell());
+                if (isTypesView()) {
+                    selectFocusedType();
+                } else {
+                    mDetails.setFocus(focusedRowCell());
+                }
             }
         });
         JScrollPane scroll = new JScrollPane(mTable);
@@ -139,6 +163,12 @@ public class BlockInfoPanel extends JPanel {
         gc.anchor = GridBagConstraints.WEST;
         addControlRow(controls, gc, 0, "Mode", mModeBox);
         addControlRow(controls, gc, 1, "Detail", mDetailBox);
+        gc.gridx = 1;
+        gc.gridy = 2;
+        mSubShapes.setToolTipText("In the Types view, list each wedge, corner, slab, … variant separately"
+                + " instead of counting it under its base block");
+        mSubShapes.setEnabled(false);
+        controls.add(mSubShapes, gc);
         controls.setMaximumSize(new Dimension(Integer.MAX_VALUE, controls.getPreferredSize().height));
         header.add(controls);
 
@@ -189,6 +219,7 @@ public class BlockInfoPanel extends JPanel {
             }
         });
         mDetailBox.addActionListener(e -> rebuild());
+        mSubShapes.addActionListener(e -> rebuild());
         mFilter.getDocument().addDocumentListener(new SimpleDoc(this::applyFilter));
         clear.addActionListener(e -> StarMadeLogic.getInstance().getSelection().clear());
 
@@ -223,18 +254,34 @@ public class BlockInfoPanel extends JPanel {
         SparseMatrix<Block> grid = StarMadeLogic.getModel();
         List<Point3i> selected = sel.getSelected();
         boolean full = mDetailBox.getSelectedIndex() == 1;
+        boolean typesView = isTypesView();
+        mSubShapes.setEnabled(typesView);
+        // A selection made elsewhere (viewport, Clear, …) drops the type row highlight.
+        if (mFocusType != null && selected.size() != mFocusTypeCount) {
+            mFocusType = null;
+        }
 
-        String[] cols = full
+        String[] cols = typesView
+                ? new String[]{"ID", "Name", "Count", "HP"}
+                : full
                 ? new String[]{"Pos", "ID", "Name", "Orient", "Style", "Slab", "Transp", "Sides", "HP", "Active", "Face Tex"}
                 : new String[]{"Pos", "ID", "Name", "Orient", "Active"};
         Point3i keep = mDetails.getFocus();
         mRowCells.clear();
-        List<Object[]> rows = perBlockRows(selected, grid, full);
+        mRowTypes.clear();
+        List<Object[]> rows = typesView ? typeRows(grid, mSubShapes.isSelected()) : perBlockRows(selected, grid, full);
 
         DefaultTableModel dm = new DefaultTableModel(cols, 0) {
             @Override
             public boolean isCellEditable(int r, int c) {
                 return false;
+            }
+
+            // Report the real column type so numeric columns sort numerically.
+            @Override
+            public Class<?> getColumnClass(int c) {
+                Object v = getRowCount() > 0 ? getValueAt(0, c) : null;
+                return v != null ? v.getClass() : Object.class;
             }
         };
         for (Object[] row : rows) {
@@ -243,13 +290,20 @@ public class BlockInfoPanel extends JPanel {
         mRebuilding = true;
         try {
             mTable.setModel(dm);
-            mTable.setRowSorter(new TableRowSorter<>(dm));
+            TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(dm);
+            if (typesView) {
+                // Most common type first.
+                sorter.setSortKeys(List.of(new RowSorter.SortKey(2, javax.swing.SortOrder.DESCENDING)));
+            }
+            mTable.setRowSorter(sorter);
             installNameDot();
             applyFilter();
             packColumns();
             // Keep the focused block if it's still selected; a lone block is focused by itself.
-            int focusRow = keep == null ? -1 : mRowCells.indexOf(keep);
-            if (focusRow < 0 && mRowCells.size() == 1) {
+            int focusRow = typesView
+                    ? (mFocusType == null ? -1 : mRowTypes.indexOf(mFocusType))
+                    : keep == null ? -1 : mRowCells.indexOf(keep);
+            if (!typesView && focusRow < 0 && mRowCells.size() == 1) {
                 focusRow = 0;
             }
             if (focusRow >= 0) {
@@ -321,6 +375,311 @@ public class BlockInfoPanel extends JPanel {
             } else {
                 rows.add(new Object[]{pos, id, name, (int) b.getOrientation(), yesNo(b.isActive())});
             }
+        }
+        return rows;
+    }
+
+    private boolean isTypesView() {
+        return mDetailBox.getSelectedIndex() == 2;
+    }
+
+    /** The type key {@code id} is listed under in the Types view. */
+    private static short typeKey(short id, boolean subShapes) {
+        return subShapes ? id : BlockShapes.baseCube(BlockSlabs.baseOf(id));
+    }
+
+    /** Types view row click: selects every block of that row's type on the entity. */
+    private void selectFocusedType() {
+        int view = mTable.getSelectedRow();
+        if (view < 0) {
+            return;
+        }
+        int model = mTable.convertRowIndexToModel(view);
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        if (grid == null || model < 0 || model >= mRowTypes.size()) {
+            return;
+        }
+        selectType(mRowTypes.get(model));
+    }
+
+    /** Replaces the selection with every block of type {@code key} on the entity. */
+    private void selectType(short key) {
+        List<Point3i> cells = cellsOfType(key);
+        mFocusType = key;
+        mFocusTypeCount = cells.size();
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        // Whole Entity mode would just reselect everything — a type pick is a block selection.
+        sel.setMode(SelectionModel.Mode.BLOCKS);
+        sel.select(cells);
+    }
+
+    /** Every cell on the entity whose block falls under type {@code key} (per the sub-shapes setting). */
+    private List<Point3i> cellsOfType(short key) {
+        List<Point3i> cells = new ArrayList<>();
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        if (grid == null) {
+            return cells;
+        }
+        boolean subShapes = mSubShapes.isSelected();
+        java.util.Map<Short, Boolean> matches = new java.util.HashMap<>(); // per-ID cache
+        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+            Point3i p = it.next();
+            Block b = grid.get(p);
+            if (b != null && matches.computeIfAbsent(b.getBlockID(), id -> typeKey(id, subShapes) == key)) {
+                cells.add(p);
+            }
+        }
+        return cells;
+    }
+
+    // ------------------------------------------------------------------
+    // Right-click menus
+    // ------------------------------------------------------------------
+
+    private void maybePopup(java.awt.event.MouseEvent e) {
+        if (!e.isPopupTrigger()) {
+            return;
+        }
+        int view = mTable.rowAtPoint(e.getPoint());
+        if (view < 0) {
+            return;
+        }
+        int model = mTable.convertRowIndexToModel(view);
+        javax.swing.JPopupMenu menu;
+        if (isTypesView()) {
+            // Don't move the row highlight: in this view that would reselect the type
+            // before the user picks, say, "Add to Selection".
+            if (model >= mRowTypes.size()) {
+                return;
+            }
+            menu = typeMenu(mRowTypes.get(model));
+        } else {
+            if (model >= mRowCells.size()) {
+                return;
+            }
+            mTable.setRowSelectionInterval(view, view);   // focuses the block in the details pane
+            menu = blockMenu(mRowCells.get(model));
+        }
+        if (menu != null) {
+            menu.show(mTable, e.getX(), e.getY());
+        }
+    }
+
+    /** Menu for a single block row (Basic / Full views). */
+    private javax.swing.JPopupMenu blockMenu(Point3i p) {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        Block b = grid == null ? null : grid.get(p);
+        if (b == null) {
+            return null;
+        }
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        short id = b.getBlockID();
+        short key = typeKey(id, mSubShapes.isSelected());
+        int selCount = sel.size();
+        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+
+        m.add(item("Select Only This Block", () -> {
+            sel.setMode(SelectionModel.Mode.BLOCKS);
+            sel.select(List.of(p));
+        }));
+        m.add(item("Remove From Selection", () -> {
+            sel.setMode(SelectionModel.Mode.BLOCKS);
+            sel.removeAll(List.of(p));
+        }));
+        m.add(item("Select All " + nameOf(key), () -> selectType(key)));
+        m.addSeparator();
+        m.add(item("Use as Brush Material", () -> ToolController.get().setActiveBlockType(typeKey(id, false))));
+        m.add(item("Copy Position", () -> copy(p.x + ", " + p.y + ", " + p.z)));
+        m.add(item("Copy Block ID", () -> copy(String.valueOf(id))));
+        m.addSeparator();
+        addReplaceItem(m, "Replace Selected With ", sel::getSelected, selCount > 0);
+        m.add(item("Delete Block", () -> deleteCells(List.of(p))));
+        javax.swing.JMenuItem delSel = item("Delete Selected (" + String.format("%,d", selCount) + ")",
+                () -> deleteCells(sel.getSelected()));
+        delSel.setEnabled(selCount > 0);
+        m.add(delSel);
+        addOperations(m);
+        return m;
+    }
+
+    /** Menu for a block-type row (Types view). */
+    private javax.swing.JPopupMenu typeMenu(short key) {
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        String name = nameOf(key);
+        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+
+        m.add(item("Select All " + name, () -> selectType(key)));
+        m.add(item("Add to Selection", () -> {
+            sel.setMode(SelectionModel.Mode.BLOCKS);
+            sel.addAll(cellsOfType(key));
+        }));
+        m.add(item("Remove From Selection", () -> {
+            sel.setMode(SelectionModel.Mode.BLOCKS);
+            sel.removeAll(cellsOfType(key));
+        }));
+        m.addSeparator();
+        m.add(item("Use as Brush Material", () -> ToolController.get().setActiveBlockType(typeKey(key, false))));
+        m.add(item("Copy Name", () -> copy(name)));
+        m.add(item("Copy Block ID", () -> copy(String.valueOf(key))));
+        m.addSeparator();
+        addReplaceItem(m, "Replace All With ", () -> cellsOfType(key), true);
+        m.add(item("Delete All " + name + "…", () -> {
+            List<Point3i> cells = cellsOfType(key);
+            int ok = javax.swing.JOptionPane.showConfirmDialog(this,
+                    "Delete all " + String.format("%,d", cells.size()) + " " + name + " blocks?",
+                    "Delete Blocks", javax.swing.JOptionPane.OK_CANCEL_OPTION);
+            if (ok == javax.swing.JOptionPane.OK_OPTION) {
+                deleteCells(cells);
+            }
+        }));
+        addOperations(m);
+        return m;
+    }
+
+    /** "Replace … With <brush material>", disabled when there's no material or no target. */
+    private void addReplaceItem(javax.swing.JPopupMenu m, String prefix, Supplier<List<Point3i>> target,
+            boolean enabled) {
+        short material = ToolController.get().getActiveBlockType();
+        String label = prefix + (material < 0 ? "Brush Material" : nameOf(material));
+        javax.swing.JMenuItem it = item(label, () -> replaceCells(target.get(), material));
+        it.setEnabled(enabled && material >= 0);
+        if (material < 0) {
+            it.setToolTipText("Pick a material in the Brush panel first");
+        }
+        m.add(it);
+    }
+
+    /** The editor's operations (the same plugins as the Operations menu), run on the current selection. */
+    private void addOperations(javax.swing.JPopupMenu m) {
+        java.util.Map<String, List<smc.smedit.mods.IBlocksPlugin>> byCategory =
+                smc.smedit.ui.shelf.PluginCategories.byCategory();
+        RenderPanel r = mRenderer.get();
+        if (byCategory.isEmpty() || r == null) {
+            return;
+        }
+        m.addSeparator();
+        javax.swing.JMenu ops = new javax.swing.JMenu("Operations");
+        for (java.util.Map.Entry<String, List<smc.smedit.mods.IBlocksPlugin>> e : byCategory.entrySet()) {
+            javax.swing.JMenu sub = new javax.swing.JMenu(e.getKey());
+            for (smc.smedit.mods.IBlocksPlugin plugin : e.getValue()) {
+                sub.add(new javax.swing.JMenuItem(new smc.smedit.ui.act.plugin.BlocksPluginAction(r, plugin)));
+            }
+            ops.add(sub);
+        }
+        m.add(ops);
+    }
+
+    /** Removes the blocks at {@code cells} (never the ship core), as one undo step. */
+    private void deleteCells(java.util.Collection<Point3i> cells) {
+        List<Point3i> removed = new ArrayList<>();
+        editCells(grid -> {
+            for (Point3i p : new ArrayList<>(cells)) {
+                Block b = grid.get(p);
+                if (b != null && b.getBlockID() != Blocks.SHIP_CORE.getId()) {
+                    grid.set(p, null);
+                    removed.add(p);
+                }
+            }
+            return !removed.isEmpty();
+        });
+        if (!removed.isEmpty()) {
+            StarMadeLogic.getInstance().getSelection().removeAll(removed);
+        }
+    }
+
+    /**
+     * Repaints the blocks at {@code cells} with {@code material}, keeping each block's
+     * shape / slab when the brush's "convert shapes" option is on (as Paint does).
+     */
+    private void replaceCells(java.util.Collection<Point3i> cells, short material) {
+        boolean convert = ToolController.get().isConvertShapes();
+        editCells(grid -> {
+            boolean changed = false;
+            for (Point3i p : cells) {
+                Block b = grid.get(p);
+                if (b == null || b.getBlockID() == Blocks.SHIP_CORE.getId()) {
+                    continue;
+                }
+                short newId = convert ? ToolController.equivalentForm(material, b.getBlockID()) : material;
+                if (newId >= 0 && newId != b.getBlockID()) {
+                    b.setBlockID(newId);
+                    changed = true;
+                }
+            }
+            return changed;
+        });
+    }
+
+    /** Runs a grid edit with an undo checkpoint, then remeshes and notifies listeners if it changed anything. */
+    private void editCells(java.util.function.Predicate<SparseMatrix<Block>> edit) {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        RenderPanel r = mRenderer.get();
+        if (grid == null) {
+            return;
+        }
+        if (r != null && r.getUndoer() != null) {
+            r.getUndoer().checkpoint(grid);
+        }
+        if (edit.test(grid)) {
+            if (r != null) {
+                r.updateTiles();
+            }
+            ToolController.get().fireEdited();
+            rebuild();
+        }
+    }
+
+    private static String nameOf(short id) {
+        return BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "Block " + id));
+    }
+
+    private static javax.swing.JMenuItem item(String label, Runnable action) {
+        javax.swing.JMenuItem it = new javax.swing.JMenuItem(label);
+        it.addActionListener(e -> action.run());
+        return it;
+    }
+
+    private static void copy(String text) {
+        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new java.awt.datatransfer.StringSelection(text), null);
+    }
+
+    /**
+     * One row per block type on the entity: ID, name, block count, total HP.
+     * Unless {@code subShapes}, shape and slab variants are folded into their base block.
+     * Covers the whole entity (not the selection) so a row click can select that type.
+     */
+    private List<Object[]> typeRows(SparseMatrix<Block> grid, boolean subShapes) {
+        List<Object[]> rows = new ArrayList<>();
+        if (grid == null) {
+            return rows;
+        }
+        java.util.Map<Short, long[]> byId = new java.util.HashMap<>(); // id -> {count, hp}
+        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+            Point3i p = it.next();
+            Block b = grid.get(p);
+            if (b == null) {
+                continue;
+            }
+            long[] acc = byId.computeIfAbsent(b.getBlockID(), k -> new long[2]);
+            acc[0]++;
+            acc[1] += b.getHitPoints();
+        }
+        if (!subShapes) {
+            java.util.Map<Short, long[]> merged = new java.util.HashMap<>();
+            for (java.util.Map.Entry<Short, long[]> e : byId.entrySet()) {
+                short base = typeKey(e.getKey(), false);
+                long[] acc = merged.computeIfAbsent(base, k -> new long[2]);
+                acc[0] += e.getValue()[0];
+                acc[1] += e.getValue()[1];
+            }
+            byId = merged;
+        }
+        for (java.util.Map.Entry<Short, long[]> e : byId.entrySet()) {
+            short id = e.getKey();
+            String name = BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "?"));
+            mRowTypes.add(id);
+            rows.add(new Object[]{id, name, (int) e.getValue()[0], e.getValue()[1]});
         }
         return rows;
     }

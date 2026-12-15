@@ -50,6 +50,13 @@ public class SMEdit {
     private static final Logger log = Logger.getLogger(SMEdit.class.getName());
 
     public static void main(String[] args) {
+        // macOS: put the JMenuBar in the system (screen) menu bar and name the app
+        // menu. Both must be set before the AWT toolkit initialises.
+        if (System.getProperty("os.name", "").toLowerCase().contains("mac")) {
+            System.setProperty("apple.laf.useScreenMenuBar", "true");
+            System.setProperty("apple.awt.application.name", "SMEdit");
+        }
+
         // Log every uncaught exception and offer a bug report (all platforms).
         BugReport.installCrashHandler();
 
