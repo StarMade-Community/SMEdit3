@@ -77,7 +77,7 @@ public final class BlockGroups {
      * Mod block id → {@code "mod~block"}, from loaded blueprints' {@code modmappings.smbmm}. Mod
      * blocks aren't in the install's config, so this is display-only.
      */
-    // ponytail: one global map, last-loaded blueprint wins; per-object if two blueprints' mod ids clash.
+    // Todo: one global map, last-loaded blueprint wins; per-object if two blueprints' mod ids clash.
     public static final Map<Short, String> MOD_NAMES = new HashMap<>();
     /** Controller/computer block id → the module block id(s) it controls. */
     public static final Map<Short, short[]> CONTROLLING = new HashMap<>();

@@ -240,7 +240,7 @@ public final class Updater {
               .append("hdiutil detach ").append(q(mnt)).append('\n')
               .append("open ").append(q(app)).append('\n');
         } else {
-            // ponytail: needs a polkit agent for pkexec; headless/WM-only setups must install the .deb by hand.
+            // Todo: needs a polkit agent for pkexec; headless/WM-only setups must install the .deb by hand.
             sh.append("pkexec dpkg -i ").append(q(f)).append('\n')
               .append(q(appPath)).append(" >/dev/null 2>&1 &\n");
         }

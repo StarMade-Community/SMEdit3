@@ -35,7 +35,7 @@ import smc.smedit.vecmath.Point3s;
  * ({@code int n; n × (long pos; UTF text)}, same position packing); then inventory maps and
  * (v8) stencils. Block data uses the same 4-byte layout as v7 segments.
  *
- * <p>ponytail: blocks, logic connections and text only. Reading stops after the text;
+ * <p>Todo: blocks, logic connections and text only. Reading stops after the text;
  * writing emits inventory and stencil sections empty.
  */
 public final class TemplateLogic {

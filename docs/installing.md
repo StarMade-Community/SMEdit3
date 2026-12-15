@@ -7,8 +7,9 @@ The installers bundle their own Java runtime, so you don't need Java installed.
 | Platform | Download | Installs to |
 |---|---|---|
 | Windows | `SMEdit-<version>.msi` | `C:\Program Files\SMEdit` (you can choose) |
+| macOS (Apple Silicon) | `SMEdit-<version>.dmg` | `/Applications/SMEdit.app` |
 | Linux (Debian/Ubuntu) | `smedit_<version>_amd64.deb` | `/opt/smedit` |
-| macOS and anything else | `SMEdit-<version>.jar` | wherever you put it |
+| Anything else, incl. Intel Macs | `SMEdit-<version>.jar` | wherever you put it |
 
 You also need a **StarMade installation**. SMEdit reads block definitions and
 textures from it. See [First launch](getting-started.md#first-launch).
@@ -24,7 +25,14 @@ desktop shortcut.
 
 ## macOS
 
-There's no macOS installer right now. Use the jar (see below).
+Open the `.dmg` and drag **SMEdit** into **Applications**.
+
+!!! note "“SMEdit can't be opened”"
+    The app isn't signed or notarized yet, so macOS blocks the first launch.
+    Try to open it once, then go to **System Settings → Privacy & Security**,
+    scroll down and click **Open Anyway**. You only need to do this once.
+
+The `.dmg` is built for Apple Silicon. On an Intel Mac, use the jar.
 
 ## Linux
 

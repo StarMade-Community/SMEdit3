@@ -79,7 +79,7 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 - Plugin discovery via `ServiceLoader` (`META-INF/services`)
 
 **Distribution**
-- `.msi` / `.deb` installers bundling Java 25, an in-app updater, and in-app bug reporting
+- `.dmg` / `.msi` / `.deb` installers bundling Java 25, an in-app updater, and in-app bug reporting
 - Documentation site with tutorials, plus architecture and StarMade-compatibility references
 
 ## License

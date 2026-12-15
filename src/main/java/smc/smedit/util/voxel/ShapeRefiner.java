@@ -137,7 +137,7 @@ public final class ShapeRefiner {
      * Sub-point occupancy of every occupied, not-completely-full cell in rows
      * where parity was consistent. Full cells and unreliable rows are omitted.
      */
-    // ponytail: boxed HashMap of surface cells; switch to a primitive long map if huge imports run short of heap.
+    // Todo: boxed HashMap of surface cells; switch to a primitive long map if huge imports run short of heap.
     static Map<Integer, Long> sample(VoxelGrid grid, double[] tris, IPluginCallback cb) {
         int sx = grid.getSizeX();
         int sy = grid.getSizeY();

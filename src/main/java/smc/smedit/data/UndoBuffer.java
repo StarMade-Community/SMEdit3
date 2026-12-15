@@ -78,7 +78,7 @@ public class UndoBuffer {
     private String mOwnerId;
 
     public UndoBuffer() {
-        // ponytail: never unregistered; there's one buffer per viewport for the app's life.
+        // Todo: never unregistered; there's one buffer per viewport for the app's life.
         EditHistory.onFork(() -> {
             mRedo.clear();
             mRedoSeq.clear();

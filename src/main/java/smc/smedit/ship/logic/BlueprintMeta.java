@@ -160,7 +160,7 @@ public final class BlueprintMeta {
      * Docks child {@code name} ({@code Parent/ATTACHED_n}) here with rail tag {@code tag}, adding a
      * rail section when there is none. {@code min}/{@code max} are the docked tree's bounds the game
      * reads for spawn room; they are only set for a new section.
-     * ponytail: an existing section keeps its bounds, which may be too small after a re-dock; the
+     * Todo: an existing section keeps its bounds, which may be too small after a re-dock; the
      * game only uses them to check there's room to spawn.
      */
     public void addRailChild(String name, byte[] tag, float[] min, float[] max) {
@@ -613,7 +613,7 @@ public final class BlueprintMeta {
                 } while (t != T_FINISH);
             }
             case T_SERIALIZABLE -> {
-                // ponytail: only the factories seen in real manager tags; others make text read-only for that blueprint
+                // Todo: only the factories seen in real manager tags; others make text read-only for that blueprint
                 byte factory = in.get();
                 if (factory == LONG_SET_FACTORY) {
                     skip(in, in.getInt() * 8L);

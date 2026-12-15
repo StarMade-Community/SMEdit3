@@ -34,7 +34,7 @@ public final class ShapeTemplates {
     public static final long FULL = -1L;
 
     private static final double[] OFFSETS = {-0.375, -0.125, 0.125, 0.375};
-    // ponytail: tiny irrational nudges keep sample points off exact mesh/shape
+    // Todo: tiny irrational nudges keep sample points off exact mesh/shape
     // planes (diagonals pass through sample centers otherwise). Both the mesh
     // sampler and the templates use the same points, so ties resolve alike.
     private static final double[] NUDGE = {0.31e-4, 0.53e-4, 0.71e-4};

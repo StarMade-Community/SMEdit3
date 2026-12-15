@@ -649,7 +649,7 @@ public class RenderFrame extends JFrame {
             }
         };
         mDockRoot.addComponentListener(onResize);
-        // ponytail: fixed 3s settle window; covers startup maximize/zoom, later resizes behave normally.
+        // Todo: fixed 3s settle window; covers startup maximize/zoom, later resizes behave normally.
         Timer stop = new Timer(3000, e -> mDockRoot.removeComponentListener(onResize));
         stop.setRepeats(false);
         stop.start();

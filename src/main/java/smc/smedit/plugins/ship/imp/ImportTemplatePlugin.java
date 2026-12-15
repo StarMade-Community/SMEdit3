@@ -77,7 +77,7 @@ public class ImportTemplatePlugin implements IBlocksPlugin {
             return null;
         }
         try {
-            // ponytail: undo restores the blocks but not the added wiring or text; snapshot them in the undoer if that bites.
+            // Todo: undo restores the blocks but not the added wiring or text; snapshot them in the undoer if that bites.
             TemplateLogic.paste(t, at, original,
                     PluginUtils.getLogic(sm, original, !t.connections().isEmpty()),
                     PluginUtils.getMeta(sm, original));

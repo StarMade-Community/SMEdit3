@@ -954,7 +954,7 @@ public final class SceneModel {
     /**
      * The display module the game reads a rotator's angle from (SM: RailController.calcRotationDecision):
      * one beside an active activation module linked to the rotator, else one beside the rotator.
-     * ponytail: the game also takes one linked to the rotator, which its block config doesn't let
+     * Todo: the game also takes one linked to the rotator, which its block config doesn't let
      * players make; not looked for.
      */
     private static Point3i rotatorDisplay(SceneObject parent, Point3i rail) {
