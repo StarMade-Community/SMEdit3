@@ -1,6 +1,7 @@
 package smc.smedit.ship.logic;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -67,7 +68,7 @@ public final class ShapeBuild {
         for (int i = 0; i <= steps; i++) {
             float t = (float) i / steps;
             int[] p = {Math.round(start[0] + d.x * t), Math.round(start[1] + d.y * t), Math.round(start[2] + d.z * t)};
-            if (points.isEmpty() || !java.util.Arrays.equals(points.get(points.size() - 1), p)) {
+            if (points.isEmpty() || !Arrays.equals(points.get(points.size() - 1), p)) {
                 points.add(p);
             }
         }
@@ -434,7 +435,7 @@ public final class ShapeBuild {
                     out.add(cur.clone());
                 }
             }
-            if (out.isEmpty() || !java.util.Arrays.equals(out.get(out.size() - 1), target)) {
+            if (out.isEmpty() || !Arrays.equals(out.get(out.size() - 1), target)) {
                 out.add(target.clone());
             }
         }

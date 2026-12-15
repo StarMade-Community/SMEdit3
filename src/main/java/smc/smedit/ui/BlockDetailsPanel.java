@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -619,7 +620,7 @@ final class BlockDetailsPanel extends JPanel {
 
     /** A labelled picker of computers for one combination slot, with None and a Go to button. */
     private JPanel comboRow(String label, SparseMatrix<Block> grid, Logic logic, Point3i current, List<Point3i> options,
-            String tip, java.util.function.Consumer<Point3i> pick) {
+            String tip, Consumer<Point3i> pick) {
         List<Point3i> all = new ArrayList<>(options);
         if (current != null && !all.contains(current)) {
             all.add(0, current);
@@ -673,7 +674,7 @@ final class BlockDetailsPanel extends JPanel {
     }
 
     /** Runs a control-map edit as one undo step, then refreshes. */
-    private void edit(java.util.function.Consumer<Logic> change) {
+    private void edit(Consumer<Logic> change) {
         SparseMatrix<Block> grid = StarMadeLogic.getModel();
         if (grid == null) {
             return;

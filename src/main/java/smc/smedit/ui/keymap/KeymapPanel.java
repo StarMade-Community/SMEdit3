@@ -3,6 +3,8 @@ package smc.smedit.ui.keymap;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dialog;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Window;
@@ -10,6 +12,8 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -116,7 +120,7 @@ public class KeymapPanel extends JPanel {
             }
         });
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setPreferredSize(new java.awt.Dimension(560, 320));
+        scroll.setPreferredSize(new Dimension(560, 320));
         add(scroll, BorderLayout.CENTER);
 
         // --- buttons + note ---
@@ -368,7 +372,7 @@ public class KeymapPanel extends JPanel {
 
         /** The stroke pressed, or null if cancelled (Esc / closed). */
         static KeyStroke capture(Window owner, Command c) {
-            JDialog d = new JDialog(owner, "Set Key", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+            JDialog d = new JDialog(owner, "Set Key", Dialog.ModalityType.APPLICATION_MODAL);
             boolean hold = c.kind() == Command.Kind.HOLD;
             JLabel prompt = new JLabel("<html><div style='text-align:center'>Press the new key for<br><b>"
                     + c.name() + "</b>"
@@ -402,9 +406,9 @@ public class KeymapPanel extends JPanel {
             d.pack();
             d.setResizable(false);
             d.setLocationRelativeTo(owner);
-            d.addWindowListener(new java.awt.event.WindowAdapter() {
+            d.addWindowListener(new WindowAdapter() {
                 @Override
-                public void windowOpened(java.awt.event.WindowEvent e) {
+                public void windowOpened(WindowEvent e) {
                     prompt.requestFocusInWindow();
                 }
             });

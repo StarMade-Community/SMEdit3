@@ -20,14 +20,19 @@ import java.awt.event.InputEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.logging.Logger;
+
+import javax.swing.JOptionPane;
 
 import smc.smedit.data.Blocks;
 import smc.smedit.data.SparseMatrix;
@@ -158,7 +163,7 @@ public final class ToolController {
     private SparseMatrix<Block> shapePlan;               // the blocks the drag shows, built on release
     private boolean convertShapes = true;                 // paint keeps the target's shape/slab in the new material
     private final List<Short> materials = new ArrayList<>(); // brush material set; first = primary
-    private final java.util.Random random = new java.util.Random();
+    private final Random random = new Random();
     private boolean symX;
     private boolean symY;
     private boolean symZ;
@@ -269,7 +274,7 @@ public final class ToolController {
 
     /** The full brush material set (first = primary). Build/Paint pick from it. */
     public List<Short> getMaterials() {
-        return java.util.Collections.unmodifiableList(materials);
+        return Collections.unmodifiableList(materials);
     }
 
     /** Replaces the material set with a single block (plain palette click, eyedropper). */
@@ -1206,7 +1211,7 @@ public final class ToolController {
             return false;
         }
         // A selection can include empty cells; only cells that actually hold a block move.
-        java.util.LinkedHashMap<Point3i, Block> lifted = new java.util.LinkedHashMap<>();
+        LinkedHashMap<Point3i, Block> lifted = new LinkedHashMap<>();
         for (Point3i c : cells) {
             Block b = grid.get(c);
             if (b != null) {
@@ -1235,18 +1240,18 @@ public final class ToolController {
         if (coreOverlaps > 0) {
             // A ship core is never replaceable — refuse the whole move rather than
             // destroy it (partially skipping cells would clip or lose blocks).
-            javax.swing.JOptionPane.showMessageDialog(panel,
+            JOptionPane.showMessageDialog(panel,
                     "That move would land on the ship core, which can't be replaced.\n"
                             + "Reposition the selection so it clears the core.",
-                    "Ship core protected", javax.swing.JOptionPane.WARNING_MESSAGE);
+                    "Ship core protected", JOptionPane.WARNING_MESSAGE);
             return false;
         }
         if (overlaps > 0) {
-            int choice = javax.swing.JOptionPane.showOptionDialog(panel,
+            int choice = JOptionPane.showOptionDialog(panel,
                     "Moving the selection would overlap " + overlaps
                             + " existing block(s).\nReplace them, or cancel the move?",
-                    "Blocks overlap", javax.swing.JOptionPane.YES_NO_OPTION,
-                    javax.swing.JOptionPane.WARNING_MESSAGE, null,
+                    "Blocks overlap", JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE, null,
                     new Object[]{"Replace", "Cancel"}, "Cancel");
             if (choice != 0) {   // Cancel, or dialog closed
                 return false;
@@ -1259,7 +1264,7 @@ public final class ToolController {
             grid.set(c, null);
         }
         List<Point3i> moved = new ArrayList<>(lifted.size());
-        for (java.util.Map.Entry<Point3i, Block> e : lifted.entrySet()) {
+        for (Map.Entry<Point3i, Block> e : lifted.entrySet()) {
             Point3i c = e.getKey();
             Point3i dest = new Point3i(c.x + off.x, c.y + off.y, c.z + off.z);
             grid.set(dest, e.getValue());
@@ -1632,7 +1637,7 @@ public final class ToolController {
         SparseMatrix<Block> grid = StarMadeLogic.getModel();
         short base = getActiveBlockType();
         if (grid == null || shapeStart == null || base < 0) {
-            return java.util.Collections.emptyMap();
+            return Collections.emptyMap();
         }
         int[] a = {shapeStart.x, shapeStart.y, shapeStart.z};
         int[] b = {shapeEnd.x, shapeEnd.y, shapeEnd.z};
@@ -1661,7 +1666,7 @@ public final class ToolController {
                 return slopes ? ShapeBuild.sloped(cells, null, around) : ShapeBuild.plain(cells);
             }
             default:
-                return java.util.Collections.emptyMap();
+                return Collections.emptyMap();
         }
     }
 
@@ -1711,7 +1716,7 @@ public final class ToolController {
             if (made == null) {
                 continue;
             }
-            for (Map.Entry<Point3i, int[]> me : withSymmetryMirrors(java.util.Collections.singleton(p)).entrySet()) {
+            for (Map.Entry<Point3i, int[]> me : withSymmetryMirrors(Collections.singleton(p)).entrySet()) {
                 Point3i q = me.getKey();
                 if (grid.get(q) != null || plan.get(q) != null) {
                     continue;   // add into empty space only
@@ -1734,7 +1739,7 @@ public final class ToolController {
         }
         renderer.getUndoer().checkpoint(grid);
         boolean changed = false;
-        for (java.util.Iterator<Point3i> i = plan.iteratorNonNull(); i.hasNext();) {
+        for (Iterator<Point3i> i = plan.iteratorNonNull(); i.hasNext();) {
             Point3i p = i.next();
             if (grid.get(p) == null) {
                 grid.set(p, plan.get(p));

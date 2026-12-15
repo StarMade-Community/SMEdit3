@@ -30,13 +30,15 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A 3 element point that is represented by double precision floating point
  * x,y,z coordinates.
  *
  */
-public class Point3d extends Tuple3d implements java.io.Serializable {
+public class Point3d extends Tuple3d implements Serializable {
 
     // Compatible with 1.1
     static final long serialVersionUID = 5718062286069042927L;

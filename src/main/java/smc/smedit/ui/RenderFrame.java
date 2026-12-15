@@ -19,18 +19,34 @@
 package smc.smedit.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Image;
 import java.awt.Insets;
+import java.awt.Taskbar;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.net.URL;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
+import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.Box;
 import javax.swing.Icon;
@@ -50,10 +66,17 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSeparator;
+import javax.swing.JSplitPane;
 import javax.swing.SwingConstants;
 import javax.swing.JTabbedPane;
 import javax.swing.JToolBar;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.MenuEvent;
+import javax.swing.event.MenuListener;
+
 import smc.smedit.log.TextAreaLogHandler;
 import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.logic.SelectionModel;
@@ -90,6 +113,7 @@ import smc.smedit.ui.dock.LayoutPresets;
 import smc.smedit.ui.shelf.PluginCategories;
 import smc.smedit.ui.shelf.ShelfIcons;
 import smc.smedit.ui.tool.EditorTool;
+import smc.smedit.ui.tool.Snapping;
 import smc.smedit.ui.tool.ToolController;
 import smc.smedit.ui.tool.ToolRail;
 import smc.smedit.ui.keymap.BuiltinCommands;
@@ -121,6 +145,8 @@ import io.github.andrewauclair.moderndocking.layouts.DockingSplitPanelNode;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.feather.Feather;
 
+import smc.smedit.util.Updater;
+
 @SuppressWarnings("serial")
 public class RenderFrame extends JFrame {
 
@@ -139,8 +165,8 @@ public class RenderFrame extends JFrame {
             if (StarMadeLogic.isStarMadeDirectory(System.getProperty("user.dir"))) {
                 home = System.getProperty("user.dir");
             } else {
-                java.io.File chosen = StarMadeDirChooser.choose(null,
-                        home.isEmpty() ? null : new java.io.File(home));
+                File chosen = StarMadeDirChooser.choose(null,
+                        home.isEmpty() ? null : new File(home));
                 if (chosen == null) {
                     System.exit(0);
                 }
@@ -166,7 +192,7 @@ public class RenderFrame extends JFrame {
                 // Open the editor anyway (with whatever loaded) rather than leave no window.
                 log.log(Level.SEVERE, "Loading the StarMade install failed: " + home, t);
             }
-            javax.swing.SwingUtilities.invokeLater(() -> startup(args));
+            SwingUtilities.invokeLater(() -> startup(args));
         }, "SMEdit preload");
         loader.start();
     }
@@ -181,7 +207,7 @@ public class RenderFrame extends JFrame {
     public static void startup(String[] args) {
         final RenderFrame f = new RenderFrame(args);
         f.setVisible(true);
-        smc.smedit.util.Updater.checkAsync(f);
+        Updater.checkAsync(f);
         try {
             // Load the first available default blueprint (e.g. an Isanth from the
             // install's blueprints-default) rather than a hardcoded name — the old
@@ -275,15 +301,15 @@ public class RenderFrame extends JFrame {
 
     /** Window/taskbar icon, plus the macOS Dock icon when running from the jar. */
     private void setAppIcon() {
-        java.net.URL url = RenderFrame.class.getResource("/smc/smedit/icon.png");
+        URL url = RenderFrame.class.getResource("/smc/smedit/icon.png");
         if (url == null) {
             return;
         }
-        java.awt.Image img = java.awt.Toolkit.getDefaultToolkit().getImage(url);
+        Image img = Toolkit.getDefaultToolkit().getImage(url);
         setIconImage(img);
-        if (java.awt.Taskbar.isTaskbarSupported()
-                && java.awt.Taskbar.getTaskbar().isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) {
-            java.awt.Taskbar.getTaskbar().setIconImage(img);
+        if (Taskbar.isTaskbarSupported()
+                && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {
+            Taskbar.getTaskbar().setIconImage(img);
         }
     }
 
@@ -330,7 +356,7 @@ public class RenderFrame extends JFrame {
         // Key bindings: load the chosen preset + overrides before menus register
         // their commands, then route key presses in this window to them.
         Keymap.get().loadFromPrefs();
-        smc.smedit.ui.tool.Snapping.loadFromPrefs();
+        Snapping.loadFromPrefs();
         BuiltinCommands.registerToolsAndCamera();
         setupMenus();
         setupToolbars();
@@ -354,7 +380,7 @@ public class RenderFrame extends JFrame {
         // The Scripts menu lives on the Python panel (scripts add items to it); it
         // goes just before Window, now that the panel exists.
         JMenuBar bar = getJMenuBar();
-        bar.add(mPythonPanel.getScriptsMenu(), java.util.Arrays.asList(bar.getComponents()).indexOf(mWindowMenu));
+        bar.add(mPythonPanel.getScriptsMenu(), Arrays.asList(bar.getComponents()).indexOf(mWindowMenu));
 
         /* Toolbar placement: the main toolbar on top, and the per-tool options
          * (context) bar directly beneath it — it changes with the active tool. */
@@ -372,7 +398,7 @@ public class RenderFrame extends JFrame {
         updateContextBar(ToolController.get().getActive());
         // The mode can change from the viewport (double-click drills into Blocks) or
         // the inspector, so keep the context bar's picker showing the live mode.
-        StarMadeLogic.getInstance().getSelection().addListener(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+        StarMadeLogic.getInstance().getSelection().addListener(() -> SwingUtilities.invokeLater(() -> {
             JComboBox<SelectionModel.Mode> box = contextModeBox;
             SelectionModel.Mode mode = StarMadeLogic.getInstance().getSelection().getMode();
             if (box != null && box.getSelectedItem() != mode) {
@@ -384,7 +410,7 @@ public class RenderFrame extends JFrame {
         // A different model may expose a different operation set; rebuild the
         // Operations menu and the active tool's context-bar operations when it changes.
         StarMadeLogic.getInstance().addPropertyChangeListener("currentModel",
-                e -> javax.swing.SwingUtilities.invokeLater(() -> {
+                e -> SwingUtilities.invokeLater(() -> {
                     rebuildOperationsMenu();
                     updateContextBar(ToolController.get().getActive());
                 }));
@@ -392,7 +418,7 @@ public class RenderFrame extends JFrame {
         // Typing a coordinate in the status bar moves the selection through the viewport.
         mStatusPanel.setRenderPanelSource(() -> mClient);
         // Blueprint format of the open entity, next to the one the installed game writes.
-        javax.swing.JLabel formatLabel = new javax.swing.JLabel();
+        JLabel formatLabel = new JLabel();
         Runnable updateFormat = () -> {
             ShipSpec spec = StarMadeLogic.getInstance().getCurrentModel();
             int installed = SaveFormat.installedVersion(StarMadeLogic.getInstance().getBaseDir());
@@ -403,9 +429,9 @@ public class RenderFrame extends JFrame {
                     + " writes. Save As \u2192 Blueprint can convert between them.");
         };
         StarMadeLogic.getInstance().addPropertyChangeListener("currentModel",
-                e -> javax.swing.SwingUtilities.invokeLater(updateFormat));
+                e -> SwingUtilities.invokeLater(updateFormat));
         StarMadeLogic.getInstance().addPropertyChangeListener("model",
-                e -> javax.swing.SwingUtilities.invokeLater(updateFormat));
+                e -> SwingUtilities.invokeLater(updateFormat));
         mStatusPanel.addRightComponent(formatLabel);
         MemProgressBar memBar = new MemProgressBar();
         memBar.setPreferredSize(new Dimension(200, 20));
@@ -415,7 +441,7 @@ public class RenderFrame extends JFrame {
         // The GL viewport is a heavyweight canvas; Modern Docking's split dividers
         // default to a thin strip that's hard to grab next to it. Fatten them (and
         // keep continuous layout) so panels like the Brush palette can be resized.
-        javax.swing.SwingUtilities.invokeLater(() -> tuneSplitPanes(getContentPane()));
+        SwingUtilities.invokeLater(() -> tuneSplitPanes(getContentPane()));
 
         addWindowListener(new WindowAdapter() {
 
@@ -577,15 +603,15 @@ public class RenderFrame extends JFrame {
      * heavyweight GL canvas, whose peer otherwise makes a thin lightweight divider
      * awkward to drag. Best-effort: called after the initial layout is built.
      */
-    private static void tuneSplitPanes(java.awt.Container root) {
-        for (java.awt.Component c : root.getComponents()) {
-            if (c instanceof javax.swing.JSplitPane) {
-                javax.swing.JSplitPane sp = (javax.swing.JSplitPane) c;
+    private static void tuneSplitPanes(Container root) {
+        for (Component c : root.getComponents()) {
+            if (c instanceof JSplitPane) {
+                JSplitPane sp = (JSplitPane) c;
                 sp.setContinuousLayout(true);
                 sp.setDividerSize(9);
             }
-            if (c instanceof java.awt.Container) {
-                tuneSplitPanes((java.awt.Container) c);
+            if (c instanceof Container) {
+                tuneSplitPanes((Container) c);
             }
         }
     }
@@ -599,17 +625,17 @@ public class RenderFrame extends JFrame {
      */
     private void keepSplitsUntilSettled(ApplicationLayout layout) {
         DockingLayoutNode node = layout.getMainFrameLayout().getRootNode();
-        javax.swing.Timer settle = new javax.swing.Timer(250, e -> applySplits(outermostSplit(mDockRoot), node));
+        Timer settle = new Timer(250, e -> applySplits(outermostSplit(mDockRoot), node));
         settle.setRepeats(false);
-        java.awt.event.ComponentAdapter onResize = new java.awt.event.ComponentAdapter() {
+        ComponentAdapter onResize = new ComponentAdapter() {
             @Override
-            public void componentResized(java.awt.event.ComponentEvent e) {
+            public void componentResized(ComponentEvent e) {
                 settle.restart();
             }
         };
         mDockRoot.addComponentListener(onResize);
         // ponytail: fixed 3s settle window; covers startup maximize/zoom, later resizes behave normally.
-        javax.swing.Timer stop = new javax.swing.Timer(3000, e -> mDockRoot.removeComponentListener(onResize));
+        Timer stop = new Timer(3000, e -> mDockRoot.removeComponentListener(onResize));
         stop.setRepeats(false);
         stop.start();
         settle.start();
@@ -627,13 +653,13 @@ public class RenderFrame extends JFrame {
         }
     }
 
-    private static DockedSplitPanel outermostSplit(java.awt.Container root) {
-        for (java.awt.Component c : root.getComponents()) {
+    private static DockedSplitPanel outermostSplit(Container root) {
+        for (Component c : root.getComponents()) {
             if (c instanceof DockedSplitPanel) {
                 return (DockedSplitPanel) c;
             }
-            if (c instanceof java.awt.Container) {
-                DockedSplitPanel found = outermostSplit((java.awt.Container) c);
+            if (c instanceof Container) {
+                DockedSplitPanel found = outermostSplit((Container) c);
                 if (found != null) {
                     return found;
                 }
@@ -676,8 +702,8 @@ public class RenderFrame extends JFrame {
 
         // Keep the checkboxes in sync with the real docked state (a panel may have
         // been closed via its header X since the menu was last shown).
-        mWindowMenu.addMenuListener(new javax.swing.event.MenuListener() {
-            @Override public void menuSelected(javax.swing.event.MenuEvent e) {
+        mWindowMenu.addMenuListener(new MenuListener() {
+            @Override public void menuSelected(MenuEvent e) {
                 brushToggle.setSelected(Docking.isDocked(mBrushDock));
                 consoleToggle.setSelected(Docking.isDocked(mConsoleDock));
                 blockInfoToggle.setSelected(Docking.isDocked(mBlockInfoDock));
@@ -685,8 +711,8 @@ public class RenderFrame extends JFrame {
                 sceneToggle.setSelected(Docking.isDocked(mSceneDock));
                 pythonToggle.setSelected(Docking.isDocked(mPythonDock));
             }
-            @Override public void menuDeselected(javax.swing.event.MenuEvent e) { }
-            @Override public void menuCanceled(javax.swing.event.MenuEvent e) { }
+            @Override public void menuDeselected(MenuEvent e) { }
+            @Override public void menuCanceled(MenuEvent e) { }
         });
     }
 
@@ -717,10 +743,10 @@ public class RenderFrame extends JFrame {
     /** Builds the "Layouts" submenu (named workspace presets), rebuilt on open. */
     private JMenu buildLayoutsMenu() {
         JMenu menu = new JMenu("Layouts");
-        menu.addMenuListener(new javax.swing.event.MenuListener() {
-            @Override public void menuSelected(javax.swing.event.MenuEvent e) { rebuildLayoutsMenu(menu); }
-            @Override public void menuDeselected(javax.swing.event.MenuEvent e) { }
-            @Override public void menuCanceled(javax.swing.event.MenuEvent e) { }
+        menu.addMenuListener(new MenuListener() {
+            @Override public void menuSelected(MenuEvent e) { rebuildLayoutsMenu(menu); }
+            @Override public void menuDeselected(MenuEvent e) { }
+            @Override public void menuCanceled(MenuEvent e) { }
         });
         rebuildLayoutsMenu(menu);
         return menu;
@@ -823,8 +849,8 @@ public class RenderFrame extends JFrame {
             int axis = Integer.parseInt(it[2]);
             int turns = Integer.parseInt(it[3]);
             m.add(menuCommand(it[0], it[1], "Entity", simpleAction(it[1], () -> {
-                if (getClient() instanceof smc.smedit.ui.lwjgl.LWJGLRenderPanel panel) {
-                    smc.smedit.ui.tool.ToolController.get().rotateActiveEntity(panel, axis, turns);
+                if (getClient() instanceof LWJGLRenderPanel panel) {
+                    ToolController.get().rotateActiveEntity(panel, axis, turns);
                 }
             })));
         }
@@ -845,8 +871,8 @@ public class RenderFrame extends JFrame {
             int axis = (Integer) it[2];
             int dir = (Integer) it[3];
             m.add(menuCommand((String) it[0], label, "Edit", simpleAction(label, () -> {
-                if (getClient() instanceof smc.smedit.ui.lwjgl.LWJGLRenderPanel panel) {
-                    smc.smedit.ui.tool.ToolController.get().nudge(panel, axis, dir);
+                if (getClient() instanceof LWJGLRenderPanel panel) {
+                    ToolController.get().nudge(panel, axis, dir);
                 }
             })));
         }
@@ -860,9 +886,9 @@ public class RenderFrame extends JFrame {
     }
 
     private static Action simpleAction(String name, Runnable run) {
-        return new javax.swing.AbstractAction(name) {
+        return new AbstractAction(name) {
             @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
+            public void actionPerformed(ActionEvent e) {
                 run.run();
             }
         };
@@ -889,7 +915,7 @@ public class RenderFrame extends JFrame {
                 } catch (Throwable t) {
                     log.log(Level.WARNING, "Background load failed", t);
                 } finally {
-                    javax.swing.SwingUtilities.invokeLater(mStatusPanel::hideLoading);
+                    SwingUtilities.invokeLater(mStatusPanel::hideLoading);
                 }
             }
         };
@@ -901,7 +927,7 @@ public class RenderFrame extends JFrame {
     private final class StatusBarCallback implements IPluginCallback {
         @Override
         public void setStatus(String status) {
-            javax.swing.SwingUtilities.invokeLater(() -> mStatusPanel.setLoadingText(status));
+            SwingUtilities.invokeLater(() -> mStatusPanel.setLoadingText(status));
         }
 
         @Override
@@ -1084,7 +1110,7 @@ public class RenderFrame extends JFrame {
     /** A muted, non-interactive hint label for the context bar. */
     private static JLabel hint(String text) {
         JLabel l = new JLabel(text);
-        java.awt.Color fg = javax.swing.UIManager.getColor("Label.disabledForeground");
+        Color fg = UIManager.getColor("Label.disabledForeground");
         if (fg != null) {
             l.setForeground(fg);
         }
@@ -1120,7 +1146,7 @@ public class RenderFrame extends JFrame {
     private JMenu backgroundMenu() {
         JMenu menu = new JMenu("Background");
         ButtonGroup group = new ButtonGroup();
-        java.util.Map<SkyPreset, JRadioButtonMenuItem> items = new java.util.EnumMap<>(SkyPreset.class);
+        Map<SkyPreset, JRadioButtonMenuItem> items = new EnumMap<>(SkyPreset.class);
         for (SkyPreset p : SkyPreset.values()) {
             if (p == SkyPreset.NEBULA_RED) {
                 menu.addSeparator();
@@ -1138,9 +1164,9 @@ public class RenderFrame extends JFrame {
         JMenuItem random = new JMenuItem("Random Nebula");
         random.addActionListener(e -> getClient().randomizeBackground());
         menu.add(random);
-        menu.addMenuListener(new javax.swing.event.MenuListener() {
+        menu.addMenuListener(new MenuListener() {
             @Override
-            public void menuSelected(javax.swing.event.MenuEvent e) {
+            public void menuSelected(MenuEvent e) {
                 SkyPreset current = getClient().getBackgroundPreset();
                 group.clearSelection();
                 items.forEach((p, item) -> {
@@ -1151,11 +1177,11 @@ public class RenderFrame extends JFrame {
             }
 
             @Override
-            public void menuDeselected(javax.swing.event.MenuEvent e) {
+            public void menuDeselected(MenuEvent e) {
             }
 
             @Override
-            public void menuCanceled(javax.swing.event.MenuEvent e) {
+            public void menuCanceled(MenuEvent e) {
             }
         });
         return menu;
@@ -1169,11 +1195,11 @@ public class RenderFrame extends JFrame {
      * duplicates out of File / Edit / Help.
      */
     private boolean installMacAppMenu() {
-        if (!MAC || !java.awt.Desktop.isDesktopSupported()) {
+        if (!MAC || !Desktop.isDesktopSupported()) {
             return false;
         }
         try {
-            java.awt.Desktop d = java.awt.Desktop.getDesktop();
+            Desktop d = Desktop.getDesktop();
             d.setAboutHandler(e -> showAbout());
             d.setPreferencesHandler(e -> openSettings());
             d.setQuitHandler((e, response) -> {
@@ -1284,9 +1310,9 @@ public class RenderFrame extends JFrame {
                         () -> getClient().setOrthographic(!getClient().isOrthographic()))));
         // These also toggle from key bindings, so re-sync the ticks each time the
         // menu opens rather than leaving them stale.
-        menuView.addMenuListener(new javax.swing.event.MenuListener() {
+        menuView.addMenuListener(new MenuListener() {
             @Override
-            public void menuSelected(javax.swing.event.MenuEvent e) {
+            public void menuSelected(MenuEvent e) {
                 axisItem.setSelected(getClient().isAxis());
                 gridItem.setSelected(getClient().isGrid());
                 fpItem.setSelected(getClient().getCameraMode() == RenderPanel.CameraMode.FIRST_PERSON);
@@ -1294,11 +1320,11 @@ public class RenderFrame extends JFrame {
             }
 
             @Override
-            public void menuDeselected(javax.swing.event.MenuEvent e) {
+            public void menuDeselected(MenuEvent e) {
             }
 
             @Override
-            public void menuCanceled(javax.swing.event.MenuEvent e) {
+            public void menuCanceled(MenuEvent e) {
             }
         });
         menuView.add(orthoItem);
@@ -1316,29 +1342,29 @@ public class RenderFrame extends JFrame {
         mWindowMenu = new JMenu("Window");
         mWindowMenu.setMnemonic(KeyEvent.VK_W);
         menuBar.add(mWindowMenu);
-        menuHelp.add(new javax.swing.AbstractAction("Report a Bug…") {
+        menuHelp.add(new AbstractAction("Report a Bug…") {
             @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
+            public void actionPerformed(ActionEvent e) {
                 BugReport.show(RenderFrame.this, null);
             }
         });
-        menuHelp.add(new javax.swing.AbstractAction("Documentation") {
+        menuHelp.add(new AbstractAction("Documentation") {
             @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
+            public void actionPerformed(ActionEvent e) {
                 BugReport.browse(RenderFrame.this, "https://starmade-community.github.io/SMEdit3/");
             }
         });
-        menuHelp.add(new javax.swing.AbstractAction("Check for Updates…") {
+        menuHelp.add(new AbstractAction("Check for Updates…") {
             @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
-                smc.smedit.util.Updater.checkNow(RenderFrame.this);
+            public void actionPerformed(ActionEvent e) {
+                Updater.checkNow(RenderFrame.this);
             }
         });
         if (!macAppMenu) {
             menuHelp.addSeparator();
-            menuHelp.add(new javax.swing.AbstractAction("About SMEdit") {
+            menuHelp.add(new AbstractAction("About SMEdit") {
                 @Override
-                public void actionPerformed(java.awt.event.ActionEvent e) {
+                public void actionPerformed(ActionEvent e) {
                     showAbout();
                 }
             });
@@ -1373,7 +1399,7 @@ public class RenderFrame extends JFrame {
         mOperationsMenu.removeAll();
         Map<String, List<IBlocksPlugin>> byCategory = PluginCategories.byCategory();
         // Operations are keymap commands too; drop those whose plugin is gone.
-        java.util.Set<String> live = new java.util.HashSet<>();
+        Set<String> live = new HashSet<>();
         for (List<IBlocksPlugin> plugins : byCategory.values()) {
             for (IBlocksPlugin plugin : plugins) {
                 live.add(CommandIds.operation(plugin));

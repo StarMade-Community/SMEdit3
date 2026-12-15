@@ -19,6 +19,7 @@ package smc.smedit.util;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -31,7 +32,7 @@ public class GlobalConfiguration {
 
     public static final String NAME = "SMEdit";
     /** From the jar manifest (set by Gradle from -PreleaseVersion); "dev" when run from classes. */
-    public static final String VERSION = java.util.Objects.requireNonNullElse(
+    public static final String VERSION = Objects.requireNonNullElse(
             GlobalConfiguration.class.getPackage().getImplementationVersion(), "dev");
     private static final Logger log = Logger.getLogger(GlobalConfiguration.class.getName());
 

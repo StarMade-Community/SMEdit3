@@ -26,13 +26,16 @@ import java.util.Map;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
 import static javax.swing.JOptionPane.showConfirmDialog;
+import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.logic.RunnableLogic;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
+import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Data;
 import smc.smedit.ship.logic.DataLogic;
@@ -119,9 +122,9 @@ public class SaveAsFileAction extends GenericAction {
                 } catch (IOException e) {
                     throw new IllegalStateException("Cannot save to '" + spec.getFile() + "'", e);
                 }
-                smc.smedit.scene.SceneObject obj = smc.smedit.logic.PluginUtils.owner(
+                SceneObject obj = PluginUtils.owner(
                         StarMadeLogic.getInstance(), grid);
-                javax.swing.SwingUtilities.invokeLater(() -> {
+                SwingUtilities.invokeLater(() -> {
                     if (obj != null) {
                         StarMadeLogic.getInstance().getSceneModel().setSaveTarget(obj, spec);
                     } else {

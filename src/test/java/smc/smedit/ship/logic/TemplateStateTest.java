@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -72,7 +73,7 @@ class TemplateStateTest {
         blocks.set(0, 0, 0, new Block((short) 5));
         blocks.set(1, 0, 0, new Block((short) 479));
         TemplateLogic.Template t = new TemplateLogic.Template(blocks,
-                Map.of(new Point3i(0, 0, 0), java.util.List.of(new Point3i(1, 0, 0))),
+                Map.of(new Point3i(0, 0, 0), List.of(new Point3i(1, 0, 0))),
                 Map.of(new Point3i(1, 0, 0), "hi"));
 
         UndoBuffer undo = new UndoBuffer();

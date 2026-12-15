@@ -23,6 +23,7 @@
  */
 package smc.smedit.plugins.ship.imp.nbt;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.zip.GZIPInputStream;
@@ -48,7 +49,7 @@ public final class IO {
      * @throws smc.smedit.plugins.ship.imp.nbt.IO.FormatException if the NBT format
      * isn't quite right.
      */
-    public static Tag.Compound Read(InputStream i) throws java.io.IOException, FormatException {
+    public static Tag.Compound Read(InputStream i) throws IOException, FormatException {
         return ReadUncompressed(new GZIPInputStream(i));
     }
 
@@ -64,7 +65,7 @@ public final class IO {
      * @throws smc.smedit.plugins.ship.imp.nbt.IO.FormatException if the NBT format
      * isn't quite right.
      */
-    public static Tag.Compound ReadUncompressed(InputStream i) throws java.io.IOException, FormatException {
+    public static Tag.Compound ReadUncompressed(InputStream i) throws IOException, FormatException {
         int ch = i.read();
         if (ch == Tag.Type.COMPOUND.ordinal()) {
             return new Tag.Compound(new Tag.String(null, i).v, i);
@@ -84,7 +85,7 @@ public final class IO {
      * @throws java.io.IOException if the output operation generates an
      * exception.
      */
-    public static void Write(Tag.Compound nbt, OutputStream o) throws java.io.IOException {
+    public static void Write(Tag.Compound nbt, OutputStream o) throws IOException {
         GZIPOutputStream go = new GZIPOutputStream(o);
         WriteUncompressed(nbt, go);
         go.finish();
@@ -100,7 +101,7 @@ public final class IO {
      * @throws java.io.IOException if the output operation generates an
      * exception.
      */
-    public static void WriteUncompressed(Tag.Compound nbt, OutputStream o) throws java.io.IOException {
+    public static void WriteUncompressed(Tag.Compound nbt, OutputStream o) throws IOException {
         nbt.Serialize(o);
     }
 

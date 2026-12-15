@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +33,7 @@ class BugReportTest {
         Throwable deep = new RuntimeException("x");
         StackTraceElement e = new StackTraceElement("C", "m", "C.java", 1);
         StackTraceElement[] st = new StackTraceElement[100];
-        java.util.Arrays.fill(st, e);
+        Arrays.fill(st, e);
         deep.setStackTrace(st);
         String s = BugReport.stackTrace(deep, 40);
         assertTrue(s.split("\n").length == 41);

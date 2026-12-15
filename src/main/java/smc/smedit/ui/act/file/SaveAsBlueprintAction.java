@@ -22,6 +22,7 @@ import java.io.File;
 import java.util.List;
 
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.BlueprintLogic;
@@ -94,7 +95,7 @@ public class SaveAsBlueprintAction extends GenericAction {
             public void run(IPluginCallback cb) {
                 BlueprintLogic.saveBlueprint(StarMadeLogic.getModel(), spec, mDef, format.version(), format.strip(), cb);
                 // From now on Save writes this object here.
-                javax.swing.SwingUtilities.invokeLater(() -> {
+                SwingUtilities.invokeLater(() -> {
                     if (obj != null) {
                         sm.getSceneModel().setSaveTarget(obj, spec);
                     } else {

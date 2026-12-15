@@ -7,13 +7,17 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -29,8 +33,13 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.border.EmptyBorder;
 
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.ui.dock.LayoutPresets;
+import smc.smedit.ui.keymap.KeyStrokes;
+import smc.smedit.ui.keymap.KeymapPanel;
 import smc.smedit.ui.lwjgl.sky.SkyPreset;
+import smc.smedit.ui.tool.Snapping;
 import smc.smedit.util.ThemeManager;
+import smc.smedit.util.lwjgl.win.Backend;
 import smc.smedit.util.lwjgl.win.GraphicsSettings;
 
 /**
@@ -58,8 +67,8 @@ public class SettingsDialog extends JDialog {
     private JSpinner heapSpinner;
     private JComboBox<String> textureCombo;
     private JCheckBox gpuCheck;
-    private JComboBox<smc.smedit.util.lwjgl.win.Backend> rendererCombo;
-    private smc.smedit.ui.keymap.KeymapPanel keymapPanel;
+    private JComboBox<Backend> rendererCombo;
+    private KeymapPanel keymapPanel;
     private JSpinner rotateSnapSpinner;
     private JSpinner rotateFineSpinner;
     private JComboBox<String> moveFineCombo;
@@ -94,7 +103,7 @@ public class SettingsDialog extends JDialog {
         tabs.addTab("StarMade", starMadeTab());
         tabs.addTab("Performance", performanceTab());
         tabs.addTab("Snapping", snappingTab());
-        keymapPanel = new smc.smedit.ui.keymap.KeymapPanel();
+        keymapPanel = new KeymapPanel();
         tabs.addTab("Keymap", keymapPanel);
 
         snapshotBaseline();
@@ -104,9 +113,9 @@ public class SettingsDialog extends JDialog {
         pack();
         setMinimumSize(new Dimension(480, 340));
         setLocationRelativeTo(owner);
-        addWindowListener(new java.awt.event.WindowAdapter() {
+        addWindowListener(new WindowAdapter() {
             @Override
-            public void windowClosing(java.awt.event.WindowEvent e) {
+            public void windowClosing(WindowEvent e) {
                 revertGraphics();
             }
         });
@@ -236,7 +245,7 @@ public class SettingsDialog extends JDialog {
         JPanel p = form();
         List<String> names = new ArrayList<>();
         names.add(BUILTIN_LAYOUT);
-        names.addAll(smc.smedit.ui.dock.LayoutPresets.names());
+        names.addAll(LayoutPresets.names());
         layoutCombo = new JComboBox<>(names.toArray(new String[0]));
         String saved = props.getProperty("layout.default", "");
         layoutCombo.setSelectedItem(saved.isEmpty() ? BUILTIN_LAYOUT : saved);
@@ -284,9 +293,9 @@ public class SettingsDialog extends JDialog {
 
         // Like StarMade's G_RENDER_BACKEND: a request, tried once at startup;
         // Vulkan falls back to OpenGL if it can't start.
-        rendererCombo = new JComboBox<>(smc.smedit.util.lwjgl.win.Backend.values());
-        rendererCombo.setSelectedItem(smc.smedit.util.lwjgl.win.Backend.parse(
-                props.getProperty(smc.smedit.util.lwjgl.win.Backend.PROP)));
+        rendererCombo = new JComboBox<>(Backend.values());
+        rendererCombo.setSelectedItem(Backend.parse(
+                props.getProperty(Backend.PROP)));
         addRow(p, 3, "Viewport renderer:", rendererCombo);
         addNote(p, 4, "These take effect after a restart.");
         return p;
@@ -295,16 +304,16 @@ public class SettingsDialog extends JDialog {
     private JPanel snappingTab() {
         JPanel p = form();
         rotateSnapSpinner = new JSpinner(new SpinnerNumberModel(
-                smc.smedit.ui.tool.Snapping.getRotate(), 1.0, 180.0, 1.0));
+                Snapping.getRotate(), 1.0, 180.0, 1.0));
         addRow(p, 0, "Rotate step (°):", rotateSnapSpinner);
         rotateFineSpinner = new JSpinner(new SpinnerNumberModel(
-                smc.smedit.ui.tool.Snapping.getRotateFine(), 0.5, 90.0, 0.5));
+                Snapping.getRotateFine(), 0.5, 90.0, 0.5));
         addRow(p, 1, "Fine rotate step (°):", rotateFineSpinner);
         moveFineCombo = new JComboBox<>(new String[]{"¼ block", "½ block"});
-        moveFineCombo.setSelectedIndex(smc.smedit.ui.tool.Snapping.getMoveFine() >= 0.5 ? 1 : 0);
+        moveFineCombo.setSelectedIndex(Snapping.getMoveFine() >= 0.5 ? 1 : 0);
         addRow(p, 2, "Fine move step:", moveFineCombo);
         addNote(p, 3, "<html>While dragging with the Move tool: Shift uses the fine step,<br>"
-                + (smc.smedit.ui.keymap.KeyStrokes.isMacPlatform() ? "Ctrl or Cmd" : "Ctrl")
+                + (KeyStrokes.isMacPlatform() ? "Ctrl or Cmd" : "Ctrl")
                 + " turns snapping off. Entities move in whole blocks otherwise;<br>"
                 + "block selections always move in whole blocks.</html>");
         return p;
@@ -314,7 +323,7 @@ public class SettingsDialog extends JDialog {
 
     private JPanel buttonBar() {
         JPanel bar = new JPanel();
-        bar.setLayout(new javax.swing.BoxLayout(bar, javax.swing.BoxLayout.LINE_AXIS));
+        bar.setLayout(new BoxLayout(bar, BoxLayout.LINE_AXIS));
         bar.setBorder(new EmptyBorder(8, 8, 8, 8));
         bar.add(Box.createHorizontalGlue());
         JButton ok = new JButton("OK");
@@ -356,12 +365,12 @@ public class SettingsDialog extends JDialog {
         props.setProperty("memory", heapSpinner.getValue().toString());
         props.setProperty("texture", String.valueOf(textureCombo.getSelectedItem()));
         props.setProperty("gpu.offload", String.valueOf(gpuCheck.isSelected()));
-        props.setProperty(smc.smedit.util.lwjgl.win.Backend.PROP,
-                String.valueOf(rendererCombo.getSelectedItem()).toLowerCase(java.util.Locale.ROOT));
-        smc.smedit.ui.tool.Snapping.set(((Number) rotateSnapSpinner.getValue()).doubleValue(),
+        props.setProperty(Backend.PROP,
+                String.valueOf(rendererCombo.getSelectedItem()).toLowerCase(Locale.ROOT));
+        Snapping.set(((Number) rotateSnapSpinner.getValue()).doubleValue(),
                 ((Number) rotateFineSpinner.getValue()).doubleValue(),
                 MOVE_FINE_STEPS[Math.max(0, moveFineCombo.getSelectedIndex())]);
-        smc.smedit.ui.tool.Snapping.store(props);
+        Snapping.store(props);
         StarMadeLogic.saveProps();
         keymapPanel.commit(); // applies live; saves its own keys
 

@@ -5,10 +5,16 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -176,7 +182,7 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
         int[] before = layers().getSection();
         layers().setSection(mAxis.getSelectedIndex() - 1,
                 (Integer) mFrom.getValue(), (Integer) mTo.getValue());
-        if (!java.util.Arrays.equals(before, layers().getSection())) {
+        if (!Arrays.equals(before, layers().getSection())) {
             refreshViewport();
         }
     }
@@ -203,7 +209,7 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
             int n = SliceExport.write(grid, axis, s[1], s[2], fc.getSelectedFile(), "slice", 8);
             JOptionPane.showMessageDialog(this, "Wrote " + n + " slice image(s) to " + fc.getSelectedFile(),
                     "Export slices", JOptionPane.INFORMATION_MESSAGE);
-        } catch (java.io.IOException ex) {
+        } catch (IOException ex) {
             JOptionPane.showMessageDialog(this, "Couldn't export slices: " + ex.getMessage(),
                     "Export slices", JOptionPane.ERROR_MESSAGE);
         }
@@ -325,9 +331,9 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
             add(east, BorderLayout.EAST);
 
             // Click the row body (not the buttons) to select the layer's blocks.
-            java.awt.event.MouseAdapter click = new java.awt.event.MouseAdapter() {
+            MouseAdapter click = new MouseAdapter() {
                 @Override
-                public void mouseClicked(java.awt.event.MouseEvent e) {
+                public void mouseClicked(MouseEvent e) {
                     selectLayer(layer);
                 }
             };
@@ -367,7 +373,7 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
         JButton b = new JButton(icon(glyph));
         b.setToolTipText(tip);
         b.setFocusable(false);
-        b.setMargin(new java.awt.Insets(2, 4, 2, 4));
+        b.setMargin(new Insets(2, 4, 2, 4));
         b.putClientProperty("JButton.buttonType", "toolBarButton");
         return b;
     }
@@ -387,8 +393,8 @@ public class LayersPanel extends JPanel implements LayerModel.Listener {
         return c != null ? c : new Color(0x3A, 0x3D, 0x41);
     }
 
-    private static java.awt.Font monoish(Component c) {
-        return new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, c.getFont().getSize());
+    private static Font monoish(Component c) {
+        return new Font(Font.MONOSPACED, Font.PLAIN, c.getFont().getSize());
     }
 
     private static JLabel sectionLabel(String text) {

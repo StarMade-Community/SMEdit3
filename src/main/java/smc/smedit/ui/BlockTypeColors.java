@@ -17,6 +17,10 @@
  */
 package smc.smedit.ui;
 
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.awt.Color;
@@ -42,6 +46,7 @@ import javax.swing.ImageIcon;
 
 import smc.smedit.data.BlockGroups;
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.ship.data.Block;
 import smc.smedit.util.Paths;
 import smc.smedit.logic.utils.IntegerUtils;
 import smc.smedit.logic.utils.ShortUtils;
@@ -313,7 +318,7 @@ public class BlockTypeColors {
     // XP..ZM ordinals, so getFaceCornerUvIdx indexes by renderPolyFace directly.
 
     /** Blocks with &lt;SideTexturesPointToOrientation&gt; use the ORIENT table, others NORMAL. */
-    public static final java.util.Set<Short> BLOCK_POINT_TO_ORIENT = new java.util.HashSet<>();
+    public static final Set<Short> BLOCK_POINT_TO_ORIENT = new HashSet<>();
 
     /** Per-vertex position-corner code (0..3) per face, from StarMade's vertexOrderMap. */
     private static final int[][] VERTEX_ORDER = {
@@ -475,18 +480,18 @@ public class BlockTypeColors {
     }
 
     /** Block ids flagged &lt;Transparency&gt;true&lt;/Transparency&gt; in BlockConfig (glass, lights, etc.). */
-    public static final java.util.Set<Short> BLOCK_TRANSPARENT = new java.util.HashSet<>();
+    public static final Set<Short> BLOCK_TRANSPARENT = new HashSet<>();
     /** Blocks flagged {@code <Deprecated>true} in BlockConfig.xml (removed from the game). */
-    public static final java.util.Set<Short> BLOCK_DEPRECATED = new java.util.HashSet<>();
+    public static final Set<Short> BLOCK_DEPRECATED = new HashSet<>();
     /** Blocks with a non-OFF {@code <ResourceInjection>} (rock/terrain that can carry an ore overlay). */
-    public static final java.util.Set<Short> BLOCK_RESOURCE_INJECTED = new java.util.HashSet<>();
+    public static final Set<Short> BLOCK_RESOURCE_INJECTED = new HashSet<>();
     /** Blocks that are neither buyable ({@code <InShop>}) nor craftable ({@code <ProducedInFactory>}). */
-    public static final java.util.Set<Short> BLOCK_UNOBTAINABLE = new java.util.HashSet<>();
+    public static final Set<Short> BLOCK_UNOBTAINABLE = new HashSet<>();
 
     /** Blocks flagged {@code <Door>true} in BlockConfig.xml (blast doors, glass doors, force fields, …). */
-    public static final java.util.Set<Short> BLOCK_DOOR = new java.util.HashSet<>();
+    public static final Set<Short> BLOCK_DOOR = new HashSet<>();
     /** Blocks flagged {@code <CanActivate>true}: a player can switch them on/off (doors, lights, logic, …). */
-    public static final java.util.Set<Short> BLOCK_CAN_ACTIVATE = new java.util.HashSet<>();
+    public static final Set<Short> BLOCK_CAN_ACTIVATE = new HashSet<>();
 
     /** @return whether a block is a door (open = not active; the game skips open doors' collision and mesh). */
     public static boolean isDoor(short blockID) {
@@ -499,7 +504,7 @@ public class BlockTypeColors {
     }
 
     /** @return whether {@code b} is a door that is currently open (a door's active bit means closed). */
-    public static boolean isOpenDoor(smc.smedit.ship.data.Block b) {
+    public static boolean isOpenDoor(Block b) {
         return b != null && !b.isActive() && BLOCK_DOOR.contains(b.getBlockID());
     }
 
@@ -730,7 +735,7 @@ public class BlockTypeColors {
                 // Capture the block's category path from its ancestor elements (the
                 // config nests each block under its category), minus the structural
                 // roots — StarMade's real categorisation for the palette tree.
-                java.util.List<String> catPath = new java.util.ArrayList<>();
+                List<String> catPath = new ArrayList<>();
                 for (org.w3c.dom.Node anc = n.getParentNode(); anc != null; anc = anc.getParentNode()) {
                     if (anc.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
                         String tag = anc.getNodeName();
@@ -885,9 +890,9 @@ public class BlockTypeColors {
         // levels to stay inside the tile, cheap enough not to eat the tile.
         mAllTexturesGutter = Math.max(2, mAllTexturesPixelsPerImage / 16);
         mAllTextures = new BufferedImage(ATLAS_SIZE, ATLAS_SIZE, BufferedImage.TYPE_INT_ARGB);
-        java.awt.Graphics2D g = mAllTextures.createGraphics();
-        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-                java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        Graphics2D g = mAllTextures.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         for (int i = 0; i < numTextures; i++) {
             BufferedImage texture = getTextureImage(i);
             Rectangle r = getAllTextureLocation(i); // inner tile rect (inset by the gutter)

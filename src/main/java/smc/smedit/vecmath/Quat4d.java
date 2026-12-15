@@ -30,13 +30,15 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A 4-element quaternion represented by double precision floating point x,y,z,w
  * coordinates. The quaternion is always normalized.
  *
  */
-public class Quat4d extends Tuple4d implements java.io.Serializable {
+public class Quat4d extends Tuple4d implements Serializable {
 
     // Combatible with 1.1
     static final long serialVersionUID = 7577479888820201099L;

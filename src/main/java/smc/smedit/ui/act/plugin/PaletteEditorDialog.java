@@ -21,12 +21,15 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.GridLayout;
 import java.awt.Window;
+import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -117,7 +120,7 @@ public class PaletteEditorDialog extends JDialog {
     private void buildSources() {
         // Every obtainable, non-deprecated block the install knows about.
         // (Already-chosen ids still render in the Chosen list even if excluded here.)
-        java.util.Set<Short> seen = new java.util.HashSet<>();
+        Set<Short> seen = new HashSet<>();
         for (Short id : BlockGroups.BLOCK_NAMES.keySet()) {
             if (id == null || id <= 0 || !seen.add(id)) {
                 continue;
@@ -210,7 +213,7 @@ public class PaletteEditorDialog extends JDialog {
         return p;
     }
 
-    private JButton button(String text, java.awt.event.ActionListener l) {
+    private JButton button(String text, ActionListener l) {
         JButton b = new JButton(text);
         b.addActionListener(l);
         b.setAlignmentX(Component.CENTER_ALIGNMENT);

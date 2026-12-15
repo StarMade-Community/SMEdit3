@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Logger;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -43,6 +44,7 @@ import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.JTree;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -74,8 +76,8 @@ import smc.smedit.ui.tool.ToolController.FillMode;
 @SuppressWarnings("serial")
 public class BrushPanel extends JPanel implements ToolController.Listener {
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(BrushPanel.class.getName());
+    private static final Logger LOG =
+            Logger.getLogger(BrushPanel.class.getName());
 
     private static final int CHIP_ICON = 40;
     private static final int TREE_ICON = 18;       // block icon size in tree rows (px)
@@ -254,7 +256,7 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
                         || !(((DefaultMutableTreeNode) node).getUserObject() instanceof BlockRef)) {
                     // Category row (or empty) — let it expand/collapse, then restore
                     // the material highlight so a category doesn't look "selected".
-                    javax.swing.SwingUtilities.invokeLater(() -> syncTreeSelection(false));
+                    SwingUtilities.invokeLater(() -> syncTreeSelection(false));
                     return;
                 }
                 short id = ((BlockRef) ((DefaultMutableTreeNode) node).getUserObject()).id;
@@ -537,10 +539,10 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
                 stepBox.setSelectedIndex(slabStepIndex());
             }
         };
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+        if (SwingUtilities.isEventDispatchThread()) {
             sync.run();
         } else {
-            javax.swing.SwingUtilities.invokeLater(sync);
+            SwingUtilities.invokeLater(sync);
         }
     }
 

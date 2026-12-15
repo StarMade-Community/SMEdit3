@@ -30,6 +30,8 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A three-element color value represented by single precision floating point
@@ -40,7 +42,7 @@ package smc.smedit.vecmath;
  * colors.
  *
  */
-public class Color3f extends Tuple3f implements java.io.Serializable {
+public class Color3f extends Tuple3f implements Serializable {
 
     // Compatible with 1.1
     static final long serialVersionUID = -1861792981817493659L;

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import smc.smedit.data.Blocks;
@@ -34,20 +35,20 @@ public final class ScriptHost {
     private boolean mTouched;
 
     /** Receives labels from {@code smedit.menu_item}; null when there's no UI (tests). */
-    private volatile java.util.function.Consumer<String> mMenuSink;
+    private volatile Consumer<String> mMenuSink;
 
     public ScriptHost(RenderPanel panel) {
         mPanel = panel;
     }
 
     /** Where {@link #addMenuItem} labels go (the Scripts menu). */
-    public void setMenuSink(java.util.function.Consumer<String> sink) {
+    public void setMenuSink(Consumer<String> sink) {
         mMenuSink = sink;
     }
 
     /** Called by {@code smedit.menu_item}; the Python side keeps the function. */
     public void addMenuItem(String label) {
-        java.util.function.Consumer<String> sink = mMenuSink;
+        Consumer<String> sink = mMenuSink;
         if (sink != null) {
             sink.accept(label);
         }

@@ -30,13 +30,15 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A 4-element tuple represented by single-precision floating point x,y,z,w
  * coordinates.
  *
  */
-public abstract class Tuple4f implements java.io.Serializable, Cloneable {
+public abstract class Tuple4f implements Serializable, Cloneable {
 
     static final long serialVersionUID = 7068460319248845763L;
 

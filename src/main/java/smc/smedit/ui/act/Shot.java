@@ -18,6 +18,7 @@
 package smc.smedit.ui.act;
 
 import java.awt.Dimension;
+import java.awt.event.ActionEvent;
 import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -48,7 +49,7 @@ public class Shot extends Base {
 	}
 
 	@Override
-	public void actionPerformed(final java.awt.event.ActionEvent e) {
+	public void actionPerformed(final ActionEvent e) {
 		doSaveFile();
 	}
         

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.nio.file.Files;
 
@@ -93,7 +94,7 @@ class LogicLogicTest {
         // Hand-build a legacy (pre-marker) buffer: unknown1, count=0 (non-negative,
         // so it's read as the count, not a marker), no entries.
         ByteArrayOutputStream legacy = new ByteArrayOutputStream();
-        java.io.DataOutputStream dos = new java.io.DataOutputStream(legacy);
+        DataOutputStream dos = new DataOutputStream(legacy);
         dos.writeInt(0);   // unknown1 / structureVersion
         dos.writeInt(0);   // controller count (non-negative -> legacy, no marker)
         dos.flush();

@@ -23,11 +23,19 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
+import java.util.Objects;
+
+import javax.swing.JMenu;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import smc.smedit.data.Blocks;
@@ -66,6 +74,7 @@ import smc.smedit.ui.act.file.SceneIO;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ui.logic.ShipSpec;
 import smc.smedit.ui.logic.ShipTreeLogic;
+import smc.smedit.ui.tool.DockPick;
 
 /**
  * Blender-style outliner for the live {@link SceneModel}. Lists the scene's
@@ -112,7 +121,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         add(mDock, BorderLayout.SOUTH);
 
         model().addListener(this);
-        smc.smedit.ui.tool.DockPick.get().addListener(() -> SwingUtilities.invokeLater(() -> {
+        DockPick.get().addListener(() -> SwingUtilities.invokeLater(() -> {
             mDockKey = null;
             rebuildDock();
         }));
@@ -177,9 +186,9 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         SceneObject o = model().getActiveObject();
         SceneObject parent = o == null ? null : model().getScene().objectById(o.getDockParentId());
         String key = o == null ? null : o.getId() + "|" + (parent == null ? "" : parent.getId()) + "|"
-                + o.getAttachedName() + "|" + smc.smedit.ui.tool.DockPick.get().isPicking()
+                + o.getAttachedName() + "|" + DockPick.get().isPicking()
                 + "|" + model().getDockRevision();
-        if (java.util.Objects.equals(key, mDockKey)) {
+        if (Objects.equals(key, mDockKey)) {
             return;
         }
         mDockKey = key;
@@ -225,7 +234,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
                     mDock.add(field("Rotator angle " + (cw ? "↻" : "↺"), rot));
                 }
             }
-            boolean picking = smc.smedit.ui.tool.DockPick.get().isPicking();
+            boolean picking = DockPick.get().isPicking();
             JButton dock = textButton(picking ? "Cancel docking" : d == null ? "Dock to rail…" : "Move to rail…",
                     picking ? "Stop picking a rail (Esc)"
                             : "Click a highlighted rail in the viewport to dock on it. With the Move tool you can "
@@ -251,10 +260,10 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         if (mFrame.getClient() == null) {
             return;
         }
-        if (smc.smedit.ui.tool.DockPick.get().isPicking()) {
-            smc.smedit.ui.tool.DockPick.get().cancel(mFrame.getClient());
+        if (DockPick.get().isPicking()) {
+            DockPick.get().cancel(mFrame.getClient());
         } else {
-            smc.smedit.ui.tool.DockPick.get().start(o, mFrame.getClient());
+            DockPick.get().start(o, mFrame.getClient());
         }
     }
 
@@ -356,7 +365,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         m.add(sep);
 
         // Move to group
-        javax.swing.JMenu group = new javax.swing.JMenu("Move to group");
+        JMenu group = new JMenu("Move to group");
         group.add(item("(none)", () -> model().setObjectGroup(o, null)));
         for (SceneGroup g : model().getScene().getGroups()) {
             group.add(item(g.getName(), () -> model().setObjectGroup(o, g)));
@@ -449,7 +458,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
      * object from a group is done from the object's own menu (Move to group → none).
      */
     private void unGroup() {
-        java.util.List<SceneGroup> groups = model().getScene().getGroups();
+        List<SceneGroup> groups = model().getScene().getGroups();
         if (groups.isEmpty()) {
             JOptionPane.showMessageDialog(this, "There are no groups to ungroup.",
                     "Ungroup", JOptionPane.INFORMATION_MESSAGE);
@@ -467,7 +476,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
 
     /** Prompts the user to pick one of the scene's groups; {@code null} if cancelled. */
     private SceneGroup chooseGroup(String prompt) {
-        java.util.List<SceneGroup> groups = model().getScene().getGroups();
+        List<SceneGroup> groups = model().getScene().getGroups();
         String[] names = new String[groups.size()];
         for (int i = 0; i < groups.size(); i++) {
             names[i] = groups.get(i).getName();
@@ -506,7 +515,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
                 SparseMatrix<Block> grid = ShipTreeLogic.loadShip(spec, cb);
                 SwingUtilities.invokeLater(() -> {
                     if (grid == null) {
-                        error("Could not load " + spec.getName(), new java.io.IOException("see the log"));
+                        error("Could not load " + spec.getName(), new IOException("see the log"));
                         return;
                     }
                     // Keep its type (station, planet...), as opening it would.
@@ -541,11 +550,11 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
                 SparseMatrix<Block> grid = ShipTreeLogic.loadShip(spec, cb);
                 SwingUtilities.invokeLater(() -> {
                     if (grid == null) {
-                        error("Could not load " + spec.getName(), new java.io.IOException("see the log"));
+                        error("Could not load " + spec.getName(), new IOException("see the log"));
                         return;
                     }
                     SceneObject o = model().importForDocking(spec.getName(), grid, spec.getKind(), spec);
-                    smc.smedit.ui.tool.DockPick.get().start(o, mFrame.getClient(), parent,
+                    DockPick.get().start(o, mFrame.getClient(), parent,
                             () -> model().discardImport(o));
                 });
             }
@@ -612,7 +621,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         return mi;
     }
 
-    private JButton textButton(String text, String tip, java.awt.event.ActionListener onClick) {
+    private JButton textButton(String text, String tip, ActionListener onClick) {
         JButton b = new JButton(text);
         b.setToolTipText(tip);
         b.setFocusable(false);
@@ -644,10 +653,10 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
         }
 
         @Override
-        protected void paintComponent(java.awt.Graphics g) {
-            java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
-            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
-                    java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(filled ? accent() : hairline());
             if (filled) {
                 g2.fillOval(1, 1, 8, 8);

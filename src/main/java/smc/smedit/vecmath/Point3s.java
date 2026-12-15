@@ -30,12 +30,14 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 /**
  * A 3 element point represented by signed integer x,y,z coordinates.
  *
  * @since vecmath 1.2
  */
-public class Point3s extends Tuple3s implements java.io.Serializable {
+public class Point3s extends Tuple3s implements Serializable {
 
     // Compatible with 1.2
     static final long serialVersionUID = 6149289077348153921L;

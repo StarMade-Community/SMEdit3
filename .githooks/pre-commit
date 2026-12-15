@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Rewrites fully qualified type names (java.util.Set, ...) in staged Java files
+# into imports. See scripts/fix_fqn_imports.py.
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+# Skip for one commit:    git commit --no-verify
+
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "pre-commit: python3 not found, skipping fully-qualified-name check" >&2
+    exit 0
+fi
+
+blocked=$(mktemp)
+trap 'rm -f "$blocked"' EXIT
+
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.java' |
+while IFS= read -r -d '' f; do
+    [ -f "$f" ] || continue
+    # Unstaged edits in the same file: restaging would sweep them into the commit.
+    if git diff --quiet -- "$f"; then partial=0; else partial=1; fi
+
+    python3 scripts/fix_fqn_imports.py "$f" >/dev/null && continue
+
+    if [ "$partial" -eq 0 ]; then
+        git add -- "$f"
+        echo "pre-commit: replaced fully qualified names with imports in $f"
+    else
+        echo "$f" >> "$blocked"
+    fi
+done
+
+if [ -s "$blocked" ]; then
+    echo "pre-commit: replaced fully qualified names with imports in these partially" >&2
+    echo "staged files; review and stage the changes, then commit again:" >&2
+    sed 's/^/    /' "$blocked" >&2
+    exit 1
+fi
+exit 0

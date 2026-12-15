@@ -20,6 +20,7 @@ package smc.smedit.util;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -182,7 +183,7 @@ public final class GpuOffload {
         if (heapFromPref) {
             out.add("-Xmx" + memPref + "g");
         }
-        for (final String a : java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments()) {
+        for (final String a : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
             if (a.startsWith("-Xmx")) {
                 if (!heapFromPref) {
                     out.add(a);

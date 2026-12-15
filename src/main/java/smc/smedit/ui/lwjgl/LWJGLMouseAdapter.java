@@ -17,14 +17,21 @@
  **/
 package smc.smedit.ui.lwjgl;
 
+import java.awt.Component;
 import java.awt.Point;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 
+import javax.swing.JMenu;
+import javax.swing.JPopupMenu;
+
 import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.ui.BlockInfoPanel;
+import smc.smedit.ui.CursorStatus;
+import smc.smedit.ui.tool.DockPick;
 import smc.smedit.ui.tool.EditorTool;
 import smc.smedit.ui.tool.ToolController;
 import smc.smedit.vecmath.Point3f;
@@ -90,9 +97,9 @@ public class LWJGLMouseAdapter extends MouseAdapter {
     public void mouseMoved(MouseEvent ev) {
         // Live status-bar readout: report the grid cell under the cursor (same pick
         // the tools use). Only fires with no button down, so it never fights a stroke.
-        smc.smedit.ui.CursorStatus.get().report(mPanel.getPointAt(ev.getX(), ev.getY()));
-        if (smc.smedit.ui.tool.DockPick.get().isPicking()) {
-            smc.smedit.ui.tool.DockPick.get().hover(mPanel, ev.getX(), ev.getY());
+        CursorStatus.get().report(mPanel.getPointAt(ev.getX(), ev.getY()));
+        if (DockPick.get().isPicking()) {
+            DockPick.get().hover(mPanel, ev.getX(), ev.getY());
         }
         // Highlight the Move gizmo handle under the cursor (nothing for other tools).
         mPanel.setGizmoHover(ToolController.get().getActive() == EditorTool.MOVE
@@ -101,7 +108,7 @@ public class LWJGLMouseAdapter extends MouseAdapter {
 
     @Override
     public void mouseExited(MouseEvent ev) {
-        smc.smedit.ui.CursorStatus.get().report(null);
+        CursorStatus.get().report(null);
         mPanel.setGizmoHover(null);
     }
 
@@ -123,10 +130,10 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         } else if (button == MouseEvent.BUTTON2) {
             // Middle-drag pans the view.
             mMouseMode = MOUSE_MODE_PAN;
-        } else if (smc.smedit.ui.tool.DockPick.get().isPicking()) {
+        } else if (DockPick.get().isPicking()) {
             // Dock to rail…: this click picks the rail (it never re-targets or edits).
             mMouseMode = MOUSE_MODE_NULL;
-            smc.smedit.ui.tool.DockPick.get().click(mPanel, p.x, p.y);
+            DockPick.get().click(mPanel, p.x, p.y);
         } else {
             // Left button. Resolve which ENTITY is under the cursor across the whole
             // scene and make it the edit target, so tools act on whatever you click —
@@ -184,21 +191,21 @@ public class LWJGLMouseAdapter extends MouseAdapter {
             return;
         }
         mPanel.focusPickedObject(pr);
-        javax.swing.JPopupMenu menu = smc.smedit.ui.BlockInfoPanel.menuForBlock(pr.cell);
+        JPopupMenu menu = BlockInfoPanel.menuForBlock(pr.cell);
         if (menu == null) {
             return;
         }
         // The viewport is a native canvas, which would cover a lightweight popup.
         heavyweight(menu);
-        java.awt.Component c = mPanel.getCanvas();
+        Component c = mPanel.getCanvas();
         // Mouse coords here are bottom-left origin; Swing's are top-left.
         menu.show(c, p.x, c.getHeight() - 1 - p.y);
     }
 
-    private static void heavyweight(javax.swing.JPopupMenu menu) {
+    private static void heavyweight(JPopupMenu menu) {
         menu.setLightWeightPopupEnabled(false);
-        for (java.awt.Component c : menu.getComponents()) {
-            if (c instanceof javax.swing.JMenu sub) {
+        for (Component c : menu.getComponents()) {
+            if (c instanceof JMenu sub) {
                 heavyweight(sub.getPopupMenu());
             }
         }

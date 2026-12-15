@@ -2,6 +2,7 @@ package smc.smedit.ship.logic;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -172,7 +173,7 @@ public final class RailPose {
     }
 
     private static byte[] floats(float[] f) {
-        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(f.length * 4); // big-endian, as DataOutput
+        ByteBuffer b = ByteBuffer.allocate(f.length * 4); // big-endian, as DataOutput
         for (float v : f) {
             b.putFloat(v);
         }

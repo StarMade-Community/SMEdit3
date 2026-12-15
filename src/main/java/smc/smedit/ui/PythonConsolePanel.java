@@ -2,13 +2,17 @@ package smc.smedit.ui;
 
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -114,7 +118,7 @@ public class PythonConsolePanel extends JPanel {
 
     private final JMenu mScriptsMenu = new JMenu("Scripts");
     /** Labels added by {@code smedit.menu_item}, so re-registering one doesn't duplicate it. */
-    private final java.util.Set<String> mScriptItems = new java.util.HashSet<>();
+    private final Set<String> mScriptItems = new HashSet<>();
     private ScriptEditor mEditor;
 
     /** The menu-bar Scripts menu: editor, run, folder, then items scripts register. */
@@ -141,7 +145,7 @@ public class PythonConsolePanel extends JPanel {
         folder.addActionListener(e -> {
             startupDir().mkdirs();
             try {
-                java.awt.Desktop.getDesktop().open(startupDir());
+                Desktop.getDesktop().open(startupDir());
             } catch (Exception ex) {
                 print("Couldn't open " + startupDir() + ": " + ex.getMessage() + "\n");
             }
@@ -178,7 +182,7 @@ public class PythonConsolePanel extends JPanel {
         if (files == null || files.length == 0) {
             return;
         }
-        java.util.Arrays.sort(files);
+        Arrays.sort(files);
         for (File f : files) {
             print("Startup: " + f.getName() + "\n");
             python(() -> mEngine.runFile(f));

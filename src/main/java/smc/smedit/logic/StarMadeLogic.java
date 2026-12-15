@@ -41,6 +41,7 @@ import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
 import smc.smedit.mods.IStarMadePlugin;
 import smc.smedit.mods.IStarMadePluginFactory;
+import smc.smedit.plugins.BuiltinPlugins;
 import smc.smedit.ship.data.Block;
 import smc.smedit.util.Paths;
 
@@ -70,7 +71,7 @@ public class StarMadeLogic {
         // Register the plugins that ship inside SMEdit itself (edit/import/
         // export/generate tools). Historically only external plugin JARs were
         // discovered, so none of the built-in tools ever reached the menus.
-        smc.smedit.plugins.BuiltinPlugins.register();
+        BuiltinPlugins.register();
 
         List<String> blocksPlugins = new ArrayList<>();
         List<String> pluginFactories = new ArrayList<>();

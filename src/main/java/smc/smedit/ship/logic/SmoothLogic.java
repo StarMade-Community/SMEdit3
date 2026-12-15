@@ -17,7 +17,11 @@
  **/
 package smc.smedit.ship.logic;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import smc.smedit.data.BooleanMatrix3D;
 import smc.smedit.data.CubeIterator;
@@ -79,7 +83,7 @@ public class SmoothLogic {
         cb.startTask((upper.x - lower.x + 1) * (upper.y - lower.y + 1) * (upper.z - lower.z + 1));
         // Decide every cell from the hull as it was, then place: a shape placed early
         // must not count as a neighbour for a cell decided later.
-        java.util.List<Object[]> placements = new java.util.ArrayList<>();
+        List<Object[]> placements = new ArrayList<>();
         for (Iterator<Point3i> i = new CubeIterator(lower, upper); i.hasNext();) {
             cb.workTask(1);
             Point3i p = i.next();
@@ -201,7 +205,7 @@ public class SmoothLogic {
      * them share (the lowest id on a tie), or -1 if it has no such shape.
      */
     private static short shapeOfNeighbours(SparseMatrix<Block> grid, Point3i p, boolean[] edges, int style) {
-        java.util.Map<Short, Integer> votes = new java.util.TreeMap<>();
+        Map<Short, Integer> votes = new TreeMap<>();
         for (int i = 0; i < edges.length; i++) {
             if (!edges[i]) {
                 continue;
@@ -215,7 +219,7 @@ public class SmoothLogic {
         }
         short best = -1;
         int bestVotes = 0;
-        for (java.util.Map.Entry<Short, Integer> e : votes.entrySet()) {
+        for (Map.Entry<Short, Integer> e : votes.entrySet()) {
             if (e.getValue() > bestVotes) {
                 best = e.getKey();
                 bestVotes = e.getValue();

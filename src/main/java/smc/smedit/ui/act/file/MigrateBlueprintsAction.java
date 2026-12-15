@@ -1,6 +1,7 @@
 package smc.smedit.ui.act.file;
 
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.io.File;
 import javax.swing.JCheckBox;
@@ -73,7 +74,7 @@ public class MigrateBlueprintsAction extends GenericAction {
         if (report[0] != null) {
             JTextArea text = new JTextArea(report[0]);
             text.setEditable(false);
-            text.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12));
+            text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
             JScrollPane scroll = new JScrollPane(text);
             scroll.setPreferredSize(new Dimension(700, 400));
             JOptionPane.showMessageDialog(mFrame, scroll, "Migration report (also saved as migration-report.txt)",

@@ -30,13 +30,15 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A generic 3-element tuple that is represented by single precision-floating
  * point x,y,z coordinates.
  *
  */
-public abstract class Tuple3f implements java.io.Serializable, Cloneable {
+public abstract class Tuple3f implements Serializable, Cloneable {
 
     static final long serialVersionUID = 5019834619484343712L;
 

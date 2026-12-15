@@ -1,5 +1,6 @@
 package smc.smedit.util.lwjgl.win;
 
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -221,7 +222,7 @@ public final class MeshData {
             for (int i = 0; i < a.length; i++) {
                 // Buffers by identity (FloatBuffer.equals compares contents);
                 // the boxed revision/flags by value.
-                if (a[i] != b[i] && (a[i] == null || a[i] instanceof java.nio.Buffer || !a[i].equals(b[i]))) {
+                if (a[i] != b[i] && (a[i] == null || a[i] instanceof Buffer || !a[i].equals(b[i]))) {
                     return false;
                 }
             }

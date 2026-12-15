@@ -30,12 +30,14 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 /**
  * A 3-element tuple represented by signed integer x,y,z coordinates.
  *
  * @since vecmath 1.2
  */
-public abstract class Tuple3s implements java.io.Serializable, Cloneable {
+public abstract class Tuple3s implements Serializable, Cloneable {
 
     static final long serialVersionUID = -732740491767276200L;
 

@@ -38,6 +38,7 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.UndoBuffer;
 import smc.smedit.logic.RenderPolyLogic;
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.scene.SceneModel;
 import smc.smedit.ship.data.Block;
 import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.vecmath.Point3f;
@@ -474,7 +475,7 @@ public class AWTRenderPanel extends RenderPanel {
 
     @Override
     public void undo() {
-        smc.smedit.scene.SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
         if (sm != null && sm.undoDockIfLatest(mUndoer)) {
             updateTiles();
             return;
@@ -484,7 +485,7 @@ public class AWTRenderPanel extends RenderPanel {
 
     @Override
     public void redo() {
-        smc.smedit.scene.SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
         if (sm != null && sm.redoDockIfNext(mUndoer)) {
             updateTiles();
             return;

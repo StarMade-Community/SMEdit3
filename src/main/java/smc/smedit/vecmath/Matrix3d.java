@@ -30,13 +30,15 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A double precision floating point 3 by 3 matrix. Primarily to support 3D
  * rotations.
  *
  */
-public class Matrix3d implements java.io.Serializable, Cloneable {
+public class Matrix3d implements Serializable, Cloneable {
 
     // Compatible with 1.1
     static final long serialVersionUID = 6837536777072402710L;

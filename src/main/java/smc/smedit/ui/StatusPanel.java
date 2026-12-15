@@ -20,15 +20,20 @@ package smc.smedit.ui;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Insets;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.function.Supplier;
@@ -197,7 +202,7 @@ public class StatusPanel extends JPanel {
     }
 
     /** Adds a component to the bottom-right of the status bar (left of the resize grip). */
-    public void addRightComponent(java.awt.Component c) {
+    public void addRightComponent(Component c) {
         rightPanel.add(c);
         rightPanel.revalidate();
     }
@@ -472,7 +477,7 @@ public class StatusPanel extends JPanel {
         if (r == Math.rint(r)) {
             return String.valueOf((long) r);
         }
-        return java.math.BigDecimal.valueOf(r).stripTrailingZeros().toPlainString();
+        return BigDecimal.valueOf(r).stripTrailingZeros().toPlainString();
     }
 
     /**
@@ -583,7 +588,7 @@ public class StatusPanel extends JPanel {
             setOpaque(false);
             value.setFont(value.getFont().deriveFont(Font.BOLD));
             field.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
-            field.setMargin(new java.awt.Insets(0, 2, 0, 2));
+            field.setMargin(new Insets(0, 2, 0, 2));
             add(value, VIEW);
             add(field, EDIT);
 
@@ -614,7 +619,7 @@ public class StatusPanel extends JPanel {
             field.getInputMap().put(KeyStroke.getKeyStroke(key), name);
             field.getActionMap().put(name, new AbstractAction() {
                 @Override
-                public void actionPerformed(java.awt.event.ActionEvent e) {
+                public void actionPerformed(ActionEvent e) {
                     r.run();
                 }
             });
@@ -693,7 +698,7 @@ public class StatusPanel extends JPanel {
                         applyCoord(axis, v);
                     }
                 } else if (!text.trim().isEmpty()) {
-                    java.awt.Toolkit.getDefaultToolkit().beep();
+                    Toolkit.getDefaultToolkit().beep();
                 }
             }
             refreshCoords();

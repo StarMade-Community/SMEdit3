@@ -8,6 +8,7 @@ import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.scene.SceneModel;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ui.tool.ToolController;
 import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.Point3i;
@@ -72,7 +73,7 @@ public final class MoveGizmo {
 
     /** Whether the rotation rings show: only for a whole entity that isn't held by a rail. */
     public boolean hasRings() {
-        return entityMode && smc.smedit.ui.tool.ToolController.entityRotateBlockedReason(object) == null;
+        return entityMode && ToolController.entityRotateBlockedReason(object) == null;
     }
 
     /**

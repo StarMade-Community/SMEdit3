@@ -15,8 +15,11 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.Deflater;
@@ -142,10 +145,10 @@ class Smd3LogicTest {
         grid.set(1, 1, 1, block(3, 60, false, 4));      // region (0,0,0)
         grid.set(600, 0, 0, block(5, 20, true, 1));     // segment 18 -> region (1,0,0)
 
-        java.io.File dir = tmp.toFile();
+        File dir = tmp.toFile();
         Smd3Logic.writeFiles(grid, dir, "TestShip");
 
-        java.io.File[] smd3 = dir.listFiles((d, n) -> n.endsWith(".smd3"));
+        File[] smd3 = dir.listFiles((d, n) -> n.endsWith(".smd3"));
         assertNotNull(smd3);
         assertEquals(2, smd3.length, "two region files for two regions");
 
@@ -216,7 +219,7 @@ class Smd3LogicTest {
 
     @Test
     void decodesV7FourByteBlocks() throws IOException {
-        ByteBuffer raw = ByteBuffer.allocate(Smd3Logic.V7_SIZE).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer raw = ByteBuffer.allocate(Smd3Logic.V7_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         raw.putInt(0, 1 | 50 << 13);                                    // (0,0,0) id 1 hp 50
         raw.putInt(4, 8191 | 127 << 13 | 1 << 20 | 31 << 21 | 63 << 26); // (1,0,0) all fields maxed
         raw.putInt(32 * 4, 1962 | 9 << 26);                             // (0,1,0) new id, extra 9
@@ -366,7 +369,7 @@ class Smd3LogicTest {
         Smd3Logic.writeFiles(grid, dir, "Ship");
         assertEquals(Smd3Logic.VERSION, firstByte(new File(dir, "Ship.0.0.0.smd3")), "new -> v7");
 
-        java.nio.file.Files.write(new File(dir, "Ship.0.0.0.smd3").toPath(),
+        Files.write(new File(dir, "Ship.0.0.0.smd3").toPath(),
                 singleSegmentSmd3(0, 0, 0, new int[][] {{0, 0, 0, 5, 1, 0, 0}}));
         Smd3Logic.writeFiles(grid, dir, "Ship");
         assertEquals(Smd3Logic.VERSION_6, firstByte(new File(dir, "Ship.0.0.0.smd3")), "v6 stays v6");
@@ -380,7 +383,7 @@ class Smd3LogicTest {
         SparseMatrix<Block> grid = ShipLogic.getBlocks(data);
         assertTrue(grid.size() > 100, "expected a real ship, got " + grid.size());
         boolean core = false;
-        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+        for (Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
             Block b = grid.get(it.next());
             assertTrue(b.getBlockID() > 0 && b.getBlockID() <= 8191);
             core |= b.getBlockID() == 1;

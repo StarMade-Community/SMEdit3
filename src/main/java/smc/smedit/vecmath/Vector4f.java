@@ -30,13 +30,15 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A 4-element vector represented by single-precision floating point x,y,z,w
  * coordinates.
  *
  */
-public class Vector4f extends Tuple4f implements java.io.Serializable {
+public class Vector4f extends Tuple4f implements Serializable {
 
     // Compatible with 1.1
     static final long serialVersionUID = 8749319902347760659L;

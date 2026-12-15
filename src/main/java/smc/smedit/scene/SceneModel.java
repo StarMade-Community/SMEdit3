@@ -17,6 +17,18 @@
  **/
 package smc.smedit.scene;
 
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Set;
+
+import smc.smedit.ship.logic.RailTag;
+import smc.smedit.ui.logic.ShipTreeLogic;
+import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.Point3i;
 import smc.smedit.ship.logic.RailPose;
 import smc.smedit.ship.logic.ShipLogic;
@@ -295,7 +307,7 @@ public final class SceneModel {
         } else {
             mScene.getObjects().set(0, o);
             for (SceneGroup g : mScene.getGroups()) {
-                java.util.Collections.replaceAll(g.getMemberIds(), placeholder.getId(), o.getId());
+                Collections.replaceAll(g.getMemberIds(), placeholder.getId(), o.getId());
             }
         }
         o.setName(name == null || name.isEmpty() ? "Object " + mScene.getObjects().size() : name);
@@ -492,8 +504,8 @@ public final class SceneModel {
     }
 
     private static final int MAX_DOCK_HISTORY = 64;
-    private final java.util.Deque<DockSnapshot> mDockUndo = new java.util.ArrayDeque<>();
-    private final java.util.Deque<DockSnapshot> mDockRedo = new java.util.ArrayDeque<>();
+    private final Deque<DockSnapshot> mDockUndo = new ArrayDeque<>();
+    private final Deque<DockSnapshot> mDockRedo = new ArrayDeque<>();
     /** Bumped by dock undo/redo so views showing dock values refresh them. */
     private int mDockRevision;
 
@@ -502,10 +514,10 @@ public final class SceneModel {
     }
 
     /** Records the dock state before an edit that will change {@code cells} (object id → positions). */
-    private void checkpointDock(Map<String, java.util.Set<Point3i>> cells) {
-        Map<String, Map<Point3i, Block>> touched = new java.util.HashMap<>();
+    private void checkpointDock(Map<String, Set<Point3i>> cells) {
+        Map<String, Map<Point3i, Block>> touched = new HashMap<>();
         cells.forEach((id, ps) -> {
-            Map<Point3i, Block> m = new java.util.HashMap<>();
+            Map<Point3i, Block> m = new HashMap<>();
             ps.forEach(p -> m.put(p, null)); // capture() reads the current blocks
             touched.put(id, m);
         });
@@ -537,10 +549,10 @@ public final class SceneModel {
         for (SceneGroup g : mScene.getGroups()) {
             groups.add(new GroupState(g, g.getName(), new ArrayList<>(g.getMemberIds())));
         }
-        Map<String, Map<Point3i, Block>> now = new java.util.HashMap<>();
+        Map<String, Map<Point3i, Block>> now = new HashMap<>();
         cells.forEach((id, ps) -> {
             SceneObject o = mScene.objectById(id);
-            Map<Point3i, Block> m = new java.util.HashMap<>();
+            Map<Point3i, Block> m = new HashMap<>();
             for (Point3i p : ps.keySet()) {
                 Block b = o == null ? null : o.getGrid().get(p);
                 m.put(p, b == null ? null : new Block(b));
@@ -658,7 +670,7 @@ public final class SceneModel {
             if (!o.isVisible() || o.getGrid() == null || isDockedUnder(o, child)) {
                 continue;
             }
-            java.util.Set<Point3i> taken = new java.util.HashSet<>();
+            Set<Point3i> taken = new HashSet<>();
             for (SceneObject c : mScene.childrenOf(o.getId())) {
                 RailPose.Dock d = c == child ? null : railDock(c);
                 if (d != null) {
@@ -666,7 +678,7 @@ public final class SceneModel {
                 }
             }
             SparseMatrix<Block> g = o.getGrid();
-            for (java.util.Iterator<Point3i> it = g.iteratorNonNull(); it.hasNext();) {
+            for (Iterator<Point3i> it = g.iteratorNonNull(); it.hasNext();) {
                 Point3i p = it.next();
                 Block b = g.get(p);
                 if (!RailPose.isRail(b.getBlockID()) || taken.contains(p)) {
@@ -708,18 +720,18 @@ public final class SceneModel {
                 return d.docker();
             }
         }
-        smc.smedit.vecmath.Point3f target = new smc.smedit.vecmath.Point3f(spot.rail().pos().x,
+        Point3f target = new Point3f(spot.rail().pos().x,
                 spot.rail().pos().y, spot.rail().pos().z);
         spot.parent().getTransform().transform(target);
         RailPose.Piece best = null;
         double bestDist = Double.POSITIVE_INFINITY;
-        for (java.util.Iterator<Point3i> it = child.getGrid().iteratorNonNull(); it.hasNext();) {
+        for (Iterator<Point3i> it = child.getGrid().iteratorNonNull(); it.hasNext();) {
             Point3i p = it.next();
             Block b = child.getGrid().get(p);
             if (b.getBlockID() != Blocks.RAIL_DOCKER.getId()) {
                 continue;
             }
-            smc.smedit.vecmath.Point3f w = new smc.smedit.vecmath.Point3f(p.x, p.y, p.z);
+            Point3f w = new Point3f(p.x, p.y, p.z);
             child.getTransform().transform(w);
             double dist = w.distanceSquared(target);
             if (dist < bestDist) {
@@ -742,17 +754,17 @@ public final class SceneModel {
      * ATTACHED_n folder, or its old one when it stays on the same parent) in the parent's meta, and
      * moves onto the rail; anything docked to it comes along.
      */
-    public void dockTo(SceneObject child, RailSpot spot) throws java.io.IOException {
+    public void dockTo(SceneObject child, RailSpot spot) throws IOException {
         SceneObject parent = spot.parent();
         if (isDockedUnder(parent, child)) {
-            throw new java.io.IOException("Can't dock an object onto itself or onto something docked to it");
+            throw new IOException("Can't dock an object onto itself or onto something docked to it");
         }
         if (child.getKind().entityType() != Smbp5Logic.EntityKind.SHIP.entityType()) {
-            throw new java.io.IOException("Only ships can dock; \"" + child.getName() + "\" isn't one");
+            throw new IOException("Only ships can dock; \"" + child.getName() + "\" isn't one");
         }
         RailPose.Piece docker = dockerFor(child, spot);
         if (docker == null) {
-            throw new java.io.IOException("\"" + child.getName() + "\" has no rail docker block to dock with");
+            throw new IOException("\"" + child.getName() + "\" has no rail docker block to dock with");
         }
         // Docking what importForDocking just brought in joins the import's undo step.
         boolean joined = child == mJoinDock && mJoinDockSeq == EditHistory.last()
@@ -776,10 +788,10 @@ public final class SceneModel {
             folder = freeAttachedName(parent);
         }
         if (parent.getMeta() == null) {
-            parent.setMeta(smc.smedit.ship.logic.BlueprintMeta.blank());
+            parent.setMeta(BlueprintMeta.blank());
         }
         String uid = "ENTITY_SHIP_" + parent.getName();
-        byte[] tag = smc.smedit.ship.logic.RailTag.docked(previous, uid, uid + "rl" + folder.substring(folder.indexOf('_') + 1),
+        byte[] tag = RailTag.docked(previous, uid, uid + "rl" + folder.substring(folder.indexOf('_') + 1),
                 spot.rail(), docker);
         Point3i lo = new Point3i();
         Point3i hi = new Point3i();
@@ -801,7 +813,7 @@ public final class SceneModel {
 
     /** The first ATTACHED_n not used by a child of {@code parent} or named in its meta. */
     private String freeAttachedName(SceneObject parent) {
-        java.util.Set<String> used = new java.util.HashSet<>();
+        Set<String> used = new HashSet<>();
         for (SceneObject c : mScene.childrenOf(parent.getId())) {
             used.add(c.getAttachedName());
         }
@@ -871,14 +883,14 @@ public final class SceneModel {
      * it from. Without one, places a display module in a free cell beside the rotator, or else beside
      * an active activation module linked to it.
      */
-    public void setRotatorDegrees(SceneObject child, float degrees) throws java.io.IOException {
+    public void setRotatorDegrees(SceneObject child, float degrees) throws IOException {
         RailPose.Dock d = railDock(child);
         if (d == null || !d.onRotator() || degrees < 0 || degrees > 360) {
             return;
         }
         SceneObject parent = mScene.objectById(child.getDockParentId());
         if (!parent.getMeta().canSetText()) {
-            throw new java.io.IOException("This blueprint's text data can't be edited safely");
+            throw new IOException("This blueprint's text data can't be edited safely");
         }
         SparseMatrix<Block> grid = parent.getGrid();
         Point3i at = rotatorDisplay(parent, d.rail().pos());
@@ -892,17 +904,17 @@ public final class SceneModel {
                 }
             }
             if (at == null) {
-                throw new java.io.IOException("There is no free cell beside the rotator for a display module.\n"
+                throw new IOException("There is no free cell beside the rotator for a display module.\n"
                         + "Place a Display Module next to it (or next to an activation module linked to it), "
                         + "then set the angle again.");
             }
         }
-        checkpointDock(Map.of(parent.getId(), java.util.Set.of(at)));
+        checkpointDock(Map.of(parent.getId(), Set.of(at)));
         if (place) {
             grid.set(at, new Block(Blocks.DISPLAY_MODULE.getId()));
         }
         String text = degrees == Math.rint(degrees) ? String.valueOf((int) degrees) : String.valueOf(degrees);
-        parent.getMeta().putText(java.util.Map.of(at, text), grid);
+        parent.getMeta().putText(Map.of(at, text), grid);
         fireChanged();
     }
 
@@ -1061,7 +1073,7 @@ public final class SceneModel {
         for (SceneObject o : mScene.getObjects()) {
             boolean def = SceneObject.SOURCE_DEFAULT_BLUEPRINT.equals(o.getSourceType());
             if (o.getSourceName() != null && (def || SceneObject.SOURCE_BLUEPRINT.equals(o.getSourceType()))) {
-                ShipSpec spec = smc.smedit.ui.logic.ShipTreeLogic.getBlueprintSpec(o.getSourceName(), def);
+                ShipSpec spec = ShipTreeLogic.getBlueprintSpec(o.getSourceName(), def);
                 spec.setKind(o.getKind());
                 o.setSaveTarget(spec);
             }

@@ -1,6 +1,7 @@
 package smc.smedit.ui.tool;
 
 import java.awt.event.InputEvent;
+import java.util.Locale;
 import java.util.Properties;
 
 import smc.smedit.logic.StarMadeLogic;
@@ -124,6 +125,6 @@ public final class Snapping {
     }
 
     private static boolean isMac() {
-        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("mac");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
     }
 }

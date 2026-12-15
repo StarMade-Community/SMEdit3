@@ -14,11 +14,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import smc.smedit.BlueprintFixtures;
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Blueprint;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.vecmath.Matrix4f;
+import smc.smedit.vecmath.Point3i;
 
 /**
  * Round-trips a {@link Scene} through the {@code .smedit} container and asserts
@@ -117,7 +119,7 @@ class SceneRoundTripTest {
         File bpDir = BlueprintFixtures.blueprint("Isanth Type-PNR-25-B");
         assumeTrue(bpDir != null, "StarMade blueprint fixture not present; skipping");
 
-        Blueprint bp = smc.smedit.logic.BlueprintLogic.readBlueprint(bpDir, new NoopCallback());
+        Blueprint bp = BlueprintLogic.readBlueprint(bpDir, new NoopCallback());
         SparseMatrix<Block> original = ShipLogic.getBlocks(bp.getData());
         assumeTrue(original.size() > 10, "fixture produced too few blocks");
 
@@ -149,8 +151,8 @@ class SceneRoundTripTest {
 
     private static void assertGridEquals(SparseMatrix<Block> expected, SparseMatrix<Block> actual) {
         assertEquals(expected.size(), actual.size(), "block count differs");
-        for (Iterator<smc.smedit.vecmath.Point3i> it = expected.iteratorNonNull(); it.hasNext();) {
-            smc.smedit.vecmath.Point3i p = it.next();
+        for (Iterator<Point3i> it = expected.iteratorNonNull(); it.hasNext();) {
+            Point3i p = it.next();
             Block e = expected.get(p);
             Block a = actual.get(p);
             assertTrue(a != null, "missing block at " + p);

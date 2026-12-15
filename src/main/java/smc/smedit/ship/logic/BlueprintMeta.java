@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.InflaterInputStream;
 
 import smc.smedit.data.SparseMatrix;
@@ -177,7 +179,7 @@ public final class BlueprintMeta {
                 out.writeUTF(""); // own rail UID: the game derives it again on spawn
                 out.writeInt(0);  // no wireless logic markers
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
             rail = new Section(RAIL, prefix.toByteArray(), new ArrayList<>(), prefix.size());
             sections.add(rail);
@@ -494,8 +496,8 @@ public final class BlueprintMeta {
     }
 
     /** Folders of the rail-docked children whose tags this meta holds. */
-    public java.util.Set<String> railChildren() {
-        return java.util.Set.copyOf(railTags.keySet());
+    public Set<String> railChildren() {
+        return Set.copyOf(railTags.keySet());
     }
 
     private void writeText(Map<Long, String> entries, int[] span) throws IOException {

@@ -30,6 +30,8 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A four-element color represented by single precision floating point x, y, z,
@@ -41,7 +43,7 @@ package smc.smedit.vecmath;
  * colors.
  *
  */
-public class Color4f extends Tuple4f implements java.io.Serializable {
+public class Color4f extends Tuple4f implements Serializable {
 
     // Compatible with 1.1
     static final long serialVersionUID = 8577680141580006740L;

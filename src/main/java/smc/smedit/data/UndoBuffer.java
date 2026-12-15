@@ -21,6 +21,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 
 import smc.smedit.logic.GridLogic;
 import smc.smedit.logic.PluginUtils;
@@ -169,7 +170,7 @@ public class UndoBuffer {
         SceneModel scene = sm == null ? null : sm.getSceneModel();
         SceneObject active = scene == null ? null : scene.getActiveObject();
         String id = active == null ? null : active.getId();
-        if (!java.util.Objects.equals(id, mOwnerId)) {
+        if (!Objects.equals(id, mOwnerId)) {
             clear();
             mOwnerId = id;
         }

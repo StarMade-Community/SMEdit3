@@ -11,6 +11,7 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -47,6 +48,8 @@ import javax.swing.ListSelectionModel;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+
+import smc.smedit.ui.dock.SplitMemory;
 
 /**
  * Edits a display module's text with the controls the game's sign editor has: text size and colour
@@ -96,7 +99,7 @@ public final class DisplayEditorDialog extends JDialog {
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, textScroll, previewBox);
         split.setResizeWeight(0.5);
         split.setBorder(null);
-        smc.smedit.ui.dock.SplitMemory.remember(split, "displayEditor.preview");
+        SplitMemory.remember(split, "displayEditor.preview");
         root.add(split, BorderLayout.CENTER);
 
         mTagPanel = buildTagPanel(variables);
@@ -362,7 +365,7 @@ public final class DisplayEditorDialog extends JDialog {
         list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "insertTag");
         list.getActionMap().put("insertTag", new AbstractAction() {
             @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
+            public void actionPerformed(ActionEvent e) {
                 insert.run();
             }
         });

@@ -17,11 +17,20 @@
  **/
 package smc.smedit.ui;
 
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
 import javax.swing.JPanel;
 
 import smc.smedit.data.RenderPoly;
 import smc.smedit.data.UndoBuffer;
+import smc.smedit.scene.SceneModel;
+import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ui.lwjgl.sky.SkyPreset;
+import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.vecmath.Point3i;
 
 @SuppressWarnings("serial")
@@ -36,17 +45,17 @@ public abstract class RenderPanel extends JPanel {
      * panel at its own size and ignores the requested one; see {@link #canRenderAnySize()}.
      * Call on the EDT.
      */
-    public java.util.concurrent.CompletableFuture<java.awt.image.BufferedImage> renderImage(
+    public CompletableFuture<BufferedImage> renderImage(
             int width, int height, boolean hideOverlays) {
-        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(Math.max(1, getWidth()),
-                Math.max(1, getHeight()), java.awt.image.BufferedImage.TYPE_INT_RGB);
-        java.awt.Graphics2D g = img.createGraphics();
+        BufferedImage img = new BufferedImage(Math.max(1, getWidth()),
+                Math.max(1, getHeight()), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
         try {
             paint(g);
         } finally {
             g.dispose();
         }
-        return java.util.concurrent.CompletableFuture.completedFuture(img);
+        return CompletableFuture.completedFuture(img);
     }
 
     /** Whether {@link #renderImage} honours the requested size (else it uses the panel's). */
@@ -60,9 +69,9 @@ public abstract class RenderPanel extends JPanel {
      * Shows docking hints: {@code spots} outlined, {@code target} picked out, and a box where
      * {@code child} would sit ({@code childPose}). Null spots clear them. No-op where unsupported.
      */
-    public void showDocking(java.util.List<smc.smedit.scene.SceneModel.RailSpot> spots,
-            smc.smedit.scene.SceneModel.RailSpot target, smc.smedit.scene.SceneObject child,
-            smc.smedit.vecmath.Matrix4f childPose) {
+    public void showDocking(List<SceneModel.RailSpot> spots,
+            SceneModel.RailSpot target, SceneObject child,
+            Matrix4f childPose) {
     }
 
     /** Resets the camera to a default 3/4 view looking down on the ship from the top-left. */
@@ -124,13 +133,22 @@ public abstract class RenderPanel extends JPanel {
     public void setGrid(boolean grid) {
     }
 
+    /** Whether the renderer's frame-stats line (backend, fps, ms/frame) shows. */
+    public boolean isStatsVisible() {
+        return false;
+    }
+
+    /** Shows or hides the frame-stats line (no-op where the renderer has none). */
+    public void setStatsVisible(boolean visible) {
+    }
+
     /** The viewport background showing; null where backgrounds aren't supported. */
-    public smc.smedit.ui.lwjgl.sky.SkyPreset getBackgroundPreset() {
+    public SkyPreset getBackgroundPreset() {
         return null;
     }
 
     /** Swaps the viewport background (a procedural one rolls a new seed). */
-    public void setBackgroundPreset(smc.smedit.ui.lwjgl.sky.SkyPreset preset) {
+    public void setBackgroundPreset(SkyPreset preset) {
     }
 
     /** Shows a random background. */

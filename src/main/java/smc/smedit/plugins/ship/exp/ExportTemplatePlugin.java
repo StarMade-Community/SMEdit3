@@ -1,5 +1,7 @@
 package smc.smedit.plugins.ship.exp;
 
+import java.util.Iterator;
+
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.Classification;
 import java.util.List;
@@ -107,7 +109,7 @@ public class ExportTemplatePlugin implements IBlocksPlugin {
     /** The blocks of {@code grid} inside [lower, upper]. */
     private static SparseMatrix<Block> selection(SparseMatrix<Block> grid, Point3i lower, Point3i upper) {
         SparseMatrix<Block> out = new SparseMatrix<>();
-        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+        for (Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
             Point3i p = it.next();
             if (p.x >= lower.x && p.y >= lower.y && p.z >= lower.z && p.x <= upper.x && p.y <= upper.y && p.z <= upper.z) {
                 out.set(p, grid.get(p));

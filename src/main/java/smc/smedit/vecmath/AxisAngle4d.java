@@ -30,6 +30,8 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A four-element axis angle represented by double-precision floating point
@@ -37,7 +39,7 @@ package smc.smedit.vecmath;
  * the vector (x,y,z).
  *
  */
-public class AxisAngle4d implements java.io.Serializable, Cloneable {
+public class AxisAngle4d implements Serializable, Cloneable {
 
     // Compatible with 1.1
     static final long serialVersionUID = 3644296204459140589L;

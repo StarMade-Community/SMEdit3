@@ -17,8 +17,11 @@
  **/
 package smc.smedit.data;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -141,14 +144,14 @@ public final class BlockGroups {
             return; // no install loaded yet; try again on next call
         }
         // Discover the colour set: any prefix that has a "<COLOR>_STANDARD_ARMOR" block.
-        java.util.List<String> found = new java.util.ArrayList<>();
+        List<String> found = new ArrayList<>();
         for (Object key : names.keySet()) {
             String k = (String) key;
             if (k.endsWith("_STANDARD_ARMOR")) {
                 found.add(k.substring(0, k.length() - "_STANDARD_ARMOR".length()));
             }
         }
-        java.util.Collections.sort(found);
+        Collections.sort(found);
         colors = found.toArray(new String[0]);
 
         for (int ci = 0; ci < colors.length; ci++) {

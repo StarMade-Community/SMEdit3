@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
@@ -122,7 +123,7 @@ class SaveFormatTest {
         assertEquals(Smd3Logic.VERSION, Smd3Logic.fileVersion(dir), "the AppleDouble file is ignored");
 
         Smd3Logic.writeFiles(grid, dir, "Foo", Smd3Logic.VERSION_6);
-        assertEquals(java.util.List.of("Foo.0.0.0.smd3"), java.util.List.of(dir.list()));
+        assertEquals(List.of("Foo.0.0.0.smd3"), List.of(dir.list()));
         assertEquals(Smd3Logic.VERSION_6, Smd3Logic.fileVersion(dir));
     }
 }

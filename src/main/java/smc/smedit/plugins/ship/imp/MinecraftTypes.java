@@ -1,10 +1,11 @@
 package smc.smedit.plugins.ship.imp;
 
 import java.util.HashMap;
+import java.util.Map;
 
 public class MinecraftTypes {
 
-    public final static java.util.Map<String, Integer> NAME_TO_ID = new HashMap<>();
+    public final static Map<String, Integer> NAME_TO_ID = new HashMap<>();
 
     static {
         NAME_TO_ID.put("Air", 0);

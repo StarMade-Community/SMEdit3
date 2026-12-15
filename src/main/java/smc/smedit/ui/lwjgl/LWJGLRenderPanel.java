@@ -17,6 +17,13 @@
  **/
 package smc.smedit.ui.lwjgl;
 
+import java.awt.image.BufferedImage;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -30,6 +37,8 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 
+import javax.swing.SwingUtilities;
+
 import smc.smedit.data.Blocks;
 import smc.smedit.data.BlockGroups;
 import smc.smedit.data.RenderPoly;
@@ -38,12 +47,18 @@ import smc.smedit.data.UndoBuffer;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ui.RenderPanel;
+import smc.smedit.ui.keymap.Keymap;
+import smc.smedit.ui.lwjgl.sky.SkyPreset;
+import smc.smedit.ui.lwjgl.sky.Skybox;
+import smc.smedit.ui.tool.EditorTool;
+import smc.smedit.ui.tool.ToolController;
 import smc.smedit.util.jgl.obj.JGLCamera;
 import smc.smedit.scene.Scene;
 import smc.smedit.logic.SelectionModel;
 import smc.smedit.scene.SceneModel;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.util.jgl.obj.JGLGroup;
+import smc.smedit.util.lwjgl.win.GraphicsSettings;
 import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.util.jgl.obj.JGLNode;
 import smc.smedit.util.jgl.obj.JGLScene;
@@ -63,7 +78,7 @@ public class LWJGLRenderPanel extends RenderPanel {
     private final JGLCanvas mCanvas;
     private final JGLScene mScene;
     /** The swappable background behind the scene. */
-    private final smc.smedit.ui.lwjgl.sky.Skybox mSkybox;
+    private final Skybox mSkybox;
     public JGLCamera mUniverse;
     private final JGLGroup mBlocks;
     /** Read-only geometry for the scene's other (non-active) visible objects, each at its transform. */
@@ -89,7 +104,7 @@ public class LWJGLRenderPanel extends RenderPanel {
     private SparseMatrix<Block> mFilteredGrid;
     private boolean mPlainGraphics;
     /** The ambient occlusion the current block meshes were built with. */
-    private smc.smedit.util.lwjgl.win.GraphicsSettings.AmbientOcclusion mBakedOcclusion;
+    private GraphicsSettings.AmbientOcclusion mBakedOcclusion;
     private boolean mDontDraw;
     private UndoBuffer mUndoer;
 
@@ -111,7 +126,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         mPOVTranslate = new Vector3f();
         mScene = new JGLScene();
         mScene.setBackground(new Color4f());
-        mSkybox = new smc.smedit.ui.lwjgl.sky.Skybox(mScene);
+        mSkybox = new Skybox(mScene);
         mSkybox.applyDefault();
         mUniverse = new JGLCamera();
         mScene.setNode(mUniverse);
@@ -136,9 +151,9 @@ public class LWJGLRenderPanel extends RenderPanel {
         mCanvas = new JGLCanvas();
         mCanvas.setScene(mScene);
         // Lighting is read every frame; ambient occlusion is baked into the block meshes.
-        mBakedOcclusion = smc.smedit.util.lwjgl.win.GraphicsSettings.current().ambientOcclusion();
-        smc.smedit.util.lwjgl.win.GraphicsSettings.addListener(() -> javax.swing.SwingUtilities.invokeLater(() -> {
-            var ao = smc.smedit.util.lwjgl.win.GraphicsSettings.current().ambientOcclusion();
+        mBakedOcclusion = GraphicsSettings.current().ambientOcclusion();
+        GraphicsSettings.addListener(() -> SwingUtilities.invokeLater(() -> {
+            var ao = GraphicsSettings.current().ambientOcclusion();
             if (ao != mBakedOcclusion) {
                 mBakedOcclusion = ao;
                 updateTiles();
@@ -164,7 +179,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         mCanvas.addKeyListener(keys);
         mCanvas.addFocusListener(keys);
         // Single-key bindings (tool shortcuts, …) fire only while this has focus.
-        smc.smedit.ui.keymap.Keymap.get().setViewport(mCanvas);
+        Keymap.get().setViewport(mCanvas);
         // A model swap normally re-frames the camera (open / undo). But when the swap
         // is just re-targeting which entity we edit (click-to-focus), the world-space
         // scene is unchanged and re-framing would jarringly snap the view — so only
@@ -180,22 +195,22 @@ public class LWJGLRenderPanel extends RenderPanel {
         // axis/grid too, when they're anchored to the selection).
         StarMadeLogic.getInstance().getSelection().addListener(this::onSelectionChanged);
         // The Move gizmo only shows for the Move tool, so rebuild it when the tool changes.
-        smc.smedit.ui.tool.ToolController.get().addListener(
-                new smc.smedit.ui.tool.ToolController.Listener() {
+        ToolController.get().addListener(
+                new ToolController.Listener() {
                     @Override
-                    public void toolChanged(smc.smedit.ui.tool.EditorTool tool) {
+                    public void toolChanged(EditorTool tool) {
                         updateGizmo();
                     }
                 });
     }
 
     @Override
-    public smc.smedit.ui.lwjgl.sky.SkyPreset getBackgroundPreset() {
+    public SkyPreset getBackgroundPreset() {
         return mSkybox.getPreset();
     }
 
     @Override
-    public void setBackgroundPreset(smc.smedit.ui.lwjgl.sky.SkyPreset preset) {
+    public void setBackgroundPreset(SkyPreset preset) {
         mSkybox.show(preset);
     }
 
@@ -615,7 +630,7 @@ public class LWJGLRenderPanel extends RenderPanel {
      * Move, or when there's nothing to move.
      */
     public void updateGizmo() {
-        MoveGizmo g = smc.smedit.ui.tool.ToolController.get().getActive() == smc.smedit.ui.tool.EditorTool.MOVE
+        MoveGizmo g = ToolController.get().getActive() == EditorTool.MOVE
                 ? MoveGizmo.forCurrent() : null;
         if (g == null) {
             mGizmoFrame = null;
@@ -810,20 +825,20 @@ public class LWJGLRenderPanel extends RenderPanel {
     private static final short[] RAIL_TARGET = {BlockGroups.SPECIAL_SELECT_ZP};
 
     @Override
-    public void showDocking(java.util.List<SceneModel.RailSpot> spots, SceneModel.RailSpot target,
+    public void showDocking(List<SceneModel.RailSpot> spots, SceneModel.RailSpot target,
             SceneObject child, Matrix4f childPose) {
-        java.util.Map<SceneObject, java.util.List<Point3i>> byParent = new java.util.LinkedHashMap<>();
+        Map<SceneObject, List<Point3i>> byParent = new LinkedHashMap<>();
         if (spots != null) {
             for (SceneModel.RailSpot sp : spots) {
                 byParent.computeIfAbsent(sp.parent(), k -> new ArrayList<>()).add(sp.rail().pos());
             }
         }
-        java.util.List<JGLGroup> groups = new ArrayList<>();
-        for (java.util.Map.Entry<SceneObject, java.util.List<Point3i>> e : byParent.entrySet()) {
+        List<JGLGroup> groups = new ArrayList<>();
+        for (Map.Entry<SceneObject, List<Point3i>> e : byParent.entrySet()) {
             MeshInfo info = hintMesh();
             for (Point3i p : e.getValue()) {
                 boolean isTarget = target != null && target.parent() == e.getKey() && target.rail().pos().equals(p);
-                LWJGLRenderLogic.addSelectionCells(info, java.util.List.of(p), isTarget ? RAIL_TARGET : RAIL_FREE,
+                LWJGLRenderLogic.addSelectionCells(info, List.of(p), isTarget ? RAIL_TARGET : RAIL_FREE,
                         isTarget ? 0.12f : 0.06f);
             }
             groups.add(hintGroup(info, e.getKey().getTransform()));
@@ -867,7 +882,7 @@ public class LWJGLRenderPanel extends RenderPanel {
     /** Rebuilds the wireframe outline tracing the exact selected cells. */
     public void updateSelectionHighlight() {
         SelectionModel selection = StarMadeLogic.getInstance().getSelection();
-        java.util.List<Point3i> selected = selection.getSelected();
+        List<Point3i> selected = selection.getSelected();
         SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
         SceneObject active = sm != null ? sm.getActiveObject() : null;
         MeshInfo info = new MeshInfo();
@@ -887,11 +902,11 @@ public class LWJGLRenderPanel extends RenderPanel {
             // faces (culling shared interior faces), inflated a touch so the edges
             // don't z-fight the enclosed blocks. Irregular selections (flood-fill,
             // scattered multi-pick) now trace exactly, not a min/max bounding box.
-            java.util.Collection<Point3i> cells = selected;
+            Collection<Point3i> cells = selected;
             if (mMoveCellPreview != null) {
                 // Move tool drag: draw the outline at the destination the blocks would
                 // land on, so the frame previews the move before it commits on release.
-                java.util.List<Point3i> shifted = new ArrayList<>(selected.size());
+                List<Point3i> shifted = new ArrayList<>(selected.size());
                 for (Point3i p : selected) {
                     shifted.add(new Point3i(p.x + mMoveCellPreview.x,
                             p.y + mMoveCellPreview.y, p.z + mMoveCellPreview.z));
@@ -904,7 +919,7 @@ public class LWJGLRenderPanel extends RenderPanel {
             if (mBuildPreview.size() <= MAX_SHAPED_PREVIEW) {
                 LWJGLRenderLogic.addPreviewBlocks(info, mBuildPreview);
             } else {
-                java.util.Set<Point3i> cells = new java.util.HashSet<>();
+                Set<Point3i> cells = new HashSet<>();
                 mBuildPreview.iteratorNonNull().forEachRemaining(cells::add);
                 LWJGLRenderLogic.addSelectionCells(info, cells, RAIL_FREE, 0.02f);
             }
@@ -1340,6 +1355,16 @@ public class LWJGLRenderPanel extends RenderPanel {
     }
 
     @Override
+    public boolean isStatsVisible() {
+        return mCanvas.isStatsVisible();
+    }
+
+    @Override
+    public void setStatsVisible(boolean visible) {
+        mCanvas.setStatsVisible(visible);
+    }
+
+    @Override
     public UndoBuffer getUndoer() {
         return mUndoer;
     }
@@ -1429,7 +1454,7 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     /** Renders offscreen at any size through the active backend (see {@link JGLCanvas#capture}). */
     @Override
-    public java.util.concurrent.CompletableFuture<java.awt.image.BufferedImage> renderImage(
+    public CompletableFuture<BufferedImage> renderImage(
             int width, int height, boolean hideOverlays) {
         JGLGroup[] overlays = hideOverlays
                 ? new JGLGroup[]{mSelection, mRails, mAxis, mGrid, mGizmo}

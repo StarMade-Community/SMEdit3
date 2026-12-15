@@ -30,6 +30,8 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 /**
  * A three byte tuple. Note that Java defines a byte as a signed integer in the
  * range [-128, 127]. However, colors are more typically represented by values
@@ -42,7 +44,7 @@ package smc.smedit.vecmath;
  * correct value will be extracted when it is used (by masking off the upper
  * bits).
  */
-public abstract class Tuple3b implements java.io.Serializable, Cloneable {
+public abstract class Tuple3b implements Serializable, Cloneable {
 
     static final long serialVersionUID = -483782685323607044L;
 

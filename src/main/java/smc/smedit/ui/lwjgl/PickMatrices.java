@@ -2,6 +2,7 @@ package smc.smedit.ui.lwjgl;
 
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * Thread-safe handoff of the modelview/projection/viewport used to draw the
@@ -32,7 +33,7 @@ public final class PickMatrices {
          * [0,1] inside the clip range), or null when it lies in the eye plane.
          */
         public float[] project(float x, float y, float z) {
-            org.joml.Vector4f clip = new org.joml.Vector4f(x, y, z, 1).mul(mvp);
+            Vector4f clip = new Vector4f(x, y, z, 1).mul(mvp);
             if (clip.w == 0f) {
                 return null;
             }

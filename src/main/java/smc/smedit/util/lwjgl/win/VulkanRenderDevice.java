@@ -27,6 +27,7 @@ import java.util.Set;
 import org.joml.Matrix4f;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.awt.AWT;
+import org.lwjgl.awt.MacOSX;
 import org.lwjgl.system.JNI;
 import org.lwjgl.system.Platform;
 import org.lwjgl.system.macosx.ObjCRuntime;
@@ -58,7 +59,15 @@ public final class VulkanRenderDevice implements RenderDevice {
     private static final int MAX_TEXTURES = 1024;
     private static final int MIP_LEVELS = 5; // GL_TEXTURE_MAX_LEVEL 4
     private static final int VERTEX_STRIDE = MeshData.STRIDE * 4;
-    private static final int PUSH_SIZE = 128; // mat4 mvp + vec4 tint + Shading's 3 vec4s (Vulkan's guaranteed minimum)
+    /**
+     * mat4 mvp, mat4 shadow matrix, vec4 tint, then Shading's four vec4s. Past the
+     * 128 bytes Vulkan guarantees, but every desktop driver (and MoltenVK) gives 256;
+     * a device that doesn't is passed over for the OpenGL backend.
+     */
+    private static final int PUSH_SIZE = 208;
+    private static final int PUSH_SHADOW_MAT = 64;
+    private static final int PUSH_TINT = 128;
+    private static final int PUSH_SHADING = 144;
     private static final int PUSH_STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     /** GL clip space (y up, z in [-w,w]) -> Vulkan (y down, z in [0,w]). */
     private final float[] mShade = new float[Shading.FLOATS];
@@ -72,6 +81,21 @@ public final class VulkanRenderDevice implements RenderDevice {
 
     private record Tex(long image, long memory, long view, long set) {
     }
+
+    // Sun shadow map (see ShadowMap): a sampled depth image drawn by its own render pass and pipeline.
+    private int mShadowFormat;
+    private boolean mShadowLinear;
+    private long mShadowSetLayout;
+    private long mShadowSet;
+    private long mShadowSampler;
+    private long mShadowRenderPass;
+    private long mShadowVertModule;
+    private long mShadowPipeline;
+    private Tex mShadowImage;
+    private long mShadowFramebuffer;
+    private int mShadowSize;
+    private ShadowMap.Frame mShadowFrame;
+    private final Matrix4f mShadowMat = new Matrix4f();
 
     private static final long OBJC_MSG_SEND = Platform.get() == Platform.MACOSX
             ? ObjCRuntime.getLibrary().getFunctionAddress("objc_msgSend") : NULL;
@@ -156,6 +180,7 @@ public final class VulkanRenderDevice implements RenderDevice {
             createDevice();
             createRenderPassAndPipelineLayout();
             createCommandsAndSync();
+            ensureShadowMap(1); // lit draws always sample a map: a 1x1 "all lit" one until shadows are on
             mWhite = texture(ByteBuffer.allocateDirect(4).put(new byte[]{-1, -1, -1, -1}).flip(), 1, 1);
         } catch (Throwable t) {
             dispose();
@@ -291,6 +316,10 @@ public final class VulkanRenderDevice implements RenderDevice {
             VkPhysicalDeviceProperties props = VkPhysicalDeviceProperties.malloc(stack);
             vkGetPhysicalDeviceProperties(mPhysical, props);
             mMaxAnisotropy = Math.min(8f, props.limits().maxSamplerAnisotropy());
+            if (props.limits().maxPushConstantsSize() < PUSH_SIZE) {
+                throw new IllegalStateException(mDeviceName + " allows only " + props.limits().maxPushConstantsSize()
+                        + " bytes of push constants; the viewport needs " + PUSH_SIZE);
+            }
         }
     }
 
@@ -411,13 +440,19 @@ public final class VulkanRenderDevice implements RenderDevice {
             check(vkCreateDescriptorSetLayout(mDevice, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
                     .pBindings(binding), null, h), "vkCreateDescriptorSetLayout");
             mSetLayout = h.get(0);
+            // Set 1: the shadow map, bound for every draw.
+            check(vkCreateDescriptorSetLayout(mDevice, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
+                    .pBindings(binding), null, h), "vkCreateDescriptorSetLayout");
+            mShadowSetLayout = h.get(0);
             VkPushConstantRange.Buffer push = VkPushConstantRange.calloc(1, stack);
             push.get(0).stageFlags(PUSH_STAGES).offset(0).size(PUSH_SIZE);
             check(vkCreatePipelineLayout(mDevice, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
-                    .pSetLayouts(stack.longs(mSetLayout)).pPushConstantRanges(push), null, h), "vkCreatePipelineLayout");
+                    .pSetLayouts(stack.longs(mSetLayout, mShadowSetLayout)).pPushConstantRanges(push), null, h),
+                    "vkCreatePipelineLayout");
             mPipelineLayout = h.get(0);
             mVertModule = shaderModule("viewport.vert.spv");
             mFragModule = shaderModule("viewport.frag.spv");
+            mShadowVertModule = shaderModule("shadow.vert.spv");
 
             VkSamplerCreateInfo si = VkSamplerCreateInfo.calloc(stack).sType$Default()
                     .magFilter(VK_FILTER_LINEAR).minFilter(VK_FILTER_LINEAR).mipmapMode(VK_SAMPLER_MIPMAP_MODE_LINEAR)
@@ -428,11 +463,12 @@ public final class VulkanRenderDevice implements RenderDevice {
             check(vkCreateSampler(mDevice, si, null, h), "vkCreateSampler");
             mSampler = h.get(0);
             VkDescriptorPoolSize.Buffer sizes = VkDescriptorPoolSize.calloc(1, stack);
-            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(MAX_TEXTURES);
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(MAX_TEXTURES + 1);
             check(vkCreateDescriptorPool(mDevice, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default()
                     .flags(VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT)
-                    .maxSets(MAX_TEXTURES).pPoolSizes(sizes), null, h), "vkCreateDescriptorPool");
+                    .maxSets(MAX_TEXTURES + 1).pPoolSizes(sizes), null, h), "vkCreateDescriptorPool");
             mDescriptorPool = h.get(0);
+            createShadowObjects(stack);
         }
     }
 
@@ -576,6 +612,9 @@ public final class VulkanRenderDevice implements RenderDevice {
         if (width <= 0 || height <= 0) {
             return false;
         }
+        if (mShadowFrame != null) {
+            ensureShadowMap(mShadowFrame.size());
+        }
         if (mCapture != null) {
             return beginCaptureFrame(clear);
         }
@@ -610,6 +649,7 @@ public final class VulkanRenderDevice implements RenderDevice {
             check(vkResetCommandBuffer(mCmd, 0), "vkResetCommandBuffer");
             check(vkBeginCommandBuffer(mCmd, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
                     .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "vkBeginCommandBuffer");
+            recordShadowPass();
             VkClearValue.Buffer clears = VkClearValue.calloc(2, stack);
             clears.get(0).color().float32(0, clear.x).float32(1, clear.y).float32(2, clear.z).float32(3, clear.w);
             clears.get(1).depthStencil().depth(1f);
@@ -641,14 +681,18 @@ public final class VulkanRenderDevice implements RenderDevice {
         }
         try (MemoryStack stack = stackPush()) {
             vkCmdBindDescriptorSets(mCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, mPipelineLayout, 0,
-                    stack.longs(texture(MeshData.textureId(obj)).set()), null);
-            ByteBuffer push = stack.malloc(PUSH_SIZE);
+                    stack.longs(texture(MeshData.textureId(obj)).set(), mShadowSet), null);
+            ByteBuffer push = stack.calloc(PUSH_SIZE);
             new Matrix4f(GL_TO_VK).mul(mvp).get(0, push);
             float[] t = MeshData.tint(obj);
-            push.putFloat(64, t[0]).putFloat(68, t[1]).putFloat(72, t[2]).putFloat(76, t[3]);
+            push.putFloat(PUSH_TINT, t[0]).putFloat(PUSH_TINT + 4, t[1]).putFloat(PUSH_TINT + 8, t[2])
+                    .putFloat(PUSH_TINT + 12, t[3]);
             float[] l = shading.params(obj, m.lines(), modelView, mShade);
             for (int i = 0; i < Shading.FLOATS; i++) {
-                push.putFloat(80 + i * 4, l[i]);
+                push.putFloat(PUSH_SHADING + i * 4, l[i]);
+            }
+            if (l[12] > 0f) {
+                shading.shadowMatrix(modelView, true, mShadowMat).get(PUSH_SHADOW_MAT, push);
             }
             vkCmdPushConstants(mCmd, mPipelineLayout, PUSH_STAGES, 0, push);
             vkCmdBindVertexBuffers(mCmd, 0, stack.longs(m.vertices().buffer()), stack.longs(0));
@@ -685,11 +729,212 @@ public final class VulkanRenderDevice implements RenderDevice {
             // The render thread has no run loop, so the implicit Core Animation
             // transaction MoltenVK opens on the layer would never commit, and the
             // viewport shows nothing. Commit it every frame.
-            org.lwjgl.awt.MacOSX.caFlush();
+            MacOSX.caFlush();
         }
         mMeshes.endFrame();
         mCmd = null;
         mFrame = (mFrame + 1) % FRAMES_IN_FLIGHT;
+    }
+
+    @Override
+    public void setShadows(ShadowMap.Frame frame) {
+        mShadowFrame = frame;
+    }
+
+    // ------------------------------------------------------------------
+    // Shadow map
+    // ------------------------------------------------------------------
+
+    /** The shadow map's format, comparison sampler, render pass and depth-only pipeline. */
+    private void createShadowObjects(MemoryStack stack) {
+        VkFormatProperties fp = VkFormatProperties.malloc(stack);
+        int need = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        for (int f : new int[]{VK_FORMAT_D32_SFLOAT, VK_FORMAT_D16_UNORM}) {
+            vkGetPhysicalDeviceFormatProperties(mPhysical, f, fp);
+            if ((fp.optimalTilingFeatures() & need) == need) {
+                mShadowFormat = f;
+                mShadowLinear = (fp.optimalTilingFeatures() & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
+                break;
+            }
+        }
+        if (mShadowFormat == VK_FORMAT_UNDEFINED) {
+            throw new IllegalStateException("No Vulkan depth format that can be sampled (for shadows)");
+        }
+        LongBuffer h = stack.mallocLong(1);
+        int filter = mShadowLinear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        // Hardware depth compare; outside the map is white (depth 1), so it counts as lit.
+        check(vkCreateSampler(mDevice, VkSamplerCreateInfo.calloc(stack).sType$Default()
+                .magFilter(filter).minFilter(filter).mipmapMode(VK_SAMPLER_MIPMAP_MODE_NEAREST)
+                .addressModeU(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER).addressModeV(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER)
+                .addressModeW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER).borderColor(VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE)
+                .compareEnable(true).compareOp(VK_COMPARE_OP_LESS_OR_EQUAL).minLod(0).maxLod(0), null, h),
+                "vkCreateSampler");
+        mShadowSampler = h.get(0);
+
+        VkAttachmentDescription.Buffer att = VkAttachmentDescription.calloc(1, stack);
+        att.get(0).format(mShadowFormat).samples(VK_SAMPLE_COUNT_1_BIT)
+                .loadOp(VK_ATTACHMENT_LOAD_OP_CLEAR).storeOp(VK_ATTACHMENT_STORE_OP_STORE)
+                .stencilLoadOp(VK_ATTACHMENT_LOAD_OP_DONT_CARE).stencilStoreOp(VK_ATTACHMENT_STORE_OP_DONT_CARE)
+                .initialLayout(VK_IMAGE_LAYOUT_UNDEFINED).finalLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        VkAttachmentReference depthRef = VkAttachmentReference.calloc(stack)
+                .attachment(0).layout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        VkSubpassDescription.Buffer subpass = VkSubpassDescription.calloc(1, stack);
+        subpass.get(0).pipelineBindPoint(VK_PIPELINE_BIND_POINT_GRAPHICS).pDepthStencilAttachment(depthRef);
+        int tests = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        VkSubpassDependency.Buffer dep = VkSubpassDependency.calloc(2, stack);
+        // The previous frame's main pass must be done reading the map before it's redrawn...
+        dep.get(0).srcSubpass(VK_SUBPASS_EXTERNAL).dstSubpass(0)
+                .srcStageMask(VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT).dstStageMask(tests)
+                .srcAccessMask(0).dstAccessMask(VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT
+                        | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+        // ...and this frame's main pass reads it only once it's written.
+        dep.get(1).srcSubpass(0).dstSubpass(VK_SUBPASS_EXTERNAL)
+                .srcStageMask(VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT).dstStageMask(VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
+                .srcAccessMask(VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
+        check(vkCreateRenderPass(mDevice, VkRenderPassCreateInfo.calloc(stack).sType$Default()
+                .pAttachments(att).pSubpasses(subpass).pDependencies(dep), null, h), "vkCreateRenderPass");
+        mShadowRenderPass = h.get(0);
+
+        VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(1, stack);
+        stages.get(0).sType$Default().stage(VK_SHADER_STAGE_VERTEX_BIT).module(mShadowVertModule).pName(stack.UTF8("main"));
+        VkVertexInputBindingDescription.Buffer bind = VkVertexInputBindingDescription.calloc(1, stack);
+        bind.get(0).binding(0).stride(VERTEX_STRIDE).inputRate(VK_VERTEX_INPUT_RATE_VERTEX);
+        VkVertexInputAttributeDescription.Buffer attrs = VkVertexInputAttributeDescription.calloc(1, stack);
+        attrs.get(0).location(0).binding(0).format(VK_FORMAT_R32G32B32_SFLOAT).offset(0);
+        VkGraphicsPipelineCreateInfo.Buffer ci = VkGraphicsPipelineCreateInfo.calloc(1, stack);
+        ci.get(0).sType$Default().pStages(stages)
+                .pVertexInputState(VkPipelineVertexInputStateCreateInfo.calloc(stack).sType$Default()
+                        .pVertexBindingDescriptions(bind).pVertexAttributeDescriptions(attrs))
+                .pInputAssemblyState(VkPipelineInputAssemblyStateCreateInfo.calloc(stack).sType$Default()
+                        .topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST))
+                .pViewportState(VkPipelineViewportStateCreateInfo.calloc(stack).sType$Default()
+                        .viewportCount(1).scissorCount(1))
+                // Slope-scaled bias on top of the lookup's normal offset, against self-shadowing acne.
+                .pRasterizationState(VkPipelineRasterizationStateCreateInfo.calloc(stack).sType$Default()
+                        .polygonMode(VK_POLYGON_MODE_FILL).cullMode(VK_CULL_MODE_NONE)
+                        .frontFace(VK_FRONT_FACE_COUNTER_CLOCKWISE).lineWidth(1f)
+                        .depthBiasEnable(true).depthBiasConstantFactor(2f).depthBiasSlopeFactor(1.5f))
+                .pMultisampleState(VkPipelineMultisampleStateCreateInfo.calloc(stack).sType$Default()
+                        .rasterizationSamples(VK_SAMPLE_COUNT_1_BIT))
+                .pDepthStencilState(VkPipelineDepthStencilStateCreateInfo.calloc(stack).sType$Default()
+                        .depthTestEnable(true).depthWriteEnable(true).depthCompareOp(VK_COMPARE_OP_LESS_OR_EQUAL))
+                .pColorBlendState(VkPipelineColorBlendStateCreateInfo.calloc(stack).sType$Default())
+                .pDynamicState(VkPipelineDynamicStateCreateInfo.calloc(stack).sType$Default()
+                        .pDynamicStates(stack.ints(VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR)))
+                .layout(mPipelineLayout).renderPass(mShadowRenderPass).subpass(0);
+        check(vkCreateGraphicsPipelines(mDevice, VK_NULL_HANDLE, ci, null, h), "vkCreateGraphicsPipelines");
+        mShadowPipeline = h.get(0);
+
+        check(vkAllocateDescriptorSets(mDevice, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
+                .descriptorPool(mDescriptorPool).pSetLayouts(stack.longs(mShadowSetLayout)), h), "vkAllocateDescriptorSets");
+        mShadowSet = h.get(0);
+    }
+
+    /**
+     * (Re)creates the shadow image at {@code size} square, left readable (as if
+     * cleared to "far") so it can be sampled before it's first drawn. Waits for
+     * the GPU when replacing one: only on a quality change.
+     */
+    private void ensureShadowMap(int size) {
+        if (size == mShadowSize && mShadowImage != null) {
+            return;
+        }
+        vkDeviceWaitIdle(mDevice);
+        if (mShadowImage != null) {
+            vkDestroyFramebuffer(mDevice, mShadowFramebuffer, null);
+            destroy(mShadowImage);
+        }
+        mShadowSize = size;
+        mShadowImage = image(size, size, 1, mShadowFormat,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+        try (MemoryStack stack = stackPush()) {
+            LongBuffer h = stack.mallocLong(1);
+            check(vkCreateFramebuffer(mDevice, VkFramebufferCreateInfo.calloc(stack).sType$Default()
+                    .renderPass(mShadowRenderPass).pAttachments(stack.longs(mShadowImage.view()))
+                    .width(size).height(size).layers(1), null, h), "vkCreateFramebuffer");
+            mShadowFramebuffer = h.get(0);
+
+            // Clear to 1 and leave it shader-readable.
+            PointerBuffer p = stack.mallocPointer(1);
+            check(vkAllocateCommandBuffers(mDevice, VkCommandBufferAllocateInfo.calloc(stack).sType$Default()
+                    .commandPool(mCommandPool).level(VK_COMMAND_BUFFER_LEVEL_PRIMARY).commandBufferCount(1), p),
+                    "vkAllocateCommandBuffers");
+            VkCommandBuffer cb = new VkCommandBuffer(p.get(0), mDevice);
+            check(vkBeginCommandBuffer(cb, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
+                    .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "vkBeginCommandBuffer");
+            depthBarrier(cb, mShadowImage.image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+            VkImageSubresourceRange.Buffer range = VkImageSubresourceRange.calloc(1, stack);
+            range.get(0).aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT).levelCount(1).layerCount(1);
+            vkCmdClearDepthStencilImage(cb, mShadowImage.image(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VkClearDepthStencilValue.calloc(stack).depth(1f), range);
+            depthBarrier(cb, mShadowImage.image(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+            check(vkEndCommandBuffer(cb), "vkEndCommandBuffer");
+            check(vkQueueSubmit(mQueue, VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(stack.pointers(cb)),
+                    VK_NULL_HANDLE), "vkQueueSubmit");
+            check(vkQueueWaitIdle(mQueue), "vkQueueWaitIdle");
+            vkFreeCommandBuffers(mDevice, mCommandPool, cb);
+
+            VkDescriptorImageInfo.Buffer info = VkDescriptorImageInfo.calloc(1, stack);
+            info.get(0).sampler(mShadowSampler).imageView(mShadowImage.view())
+                    .imageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack);
+            write.get(0).sType$Default().dstSet(mShadowSet).dstBinding(0).descriptorCount(1)
+                    .descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).pImageInfo(info);
+            vkUpdateDescriptorSets(mDevice, write, null);
+        }
+    }
+
+    /** Records this frame's shadow pass into {@link #mCmd}, before the main render pass, if there is one. */
+    private void recordShadowPass() {
+        ShadowMap.Frame frame = mShadowFrame;
+        if (frame == null || frame.size() != mShadowSize) {
+            return;
+        }
+        try (MemoryStack stack = stackPush()) {
+            VkClearValue.Buffer clears = VkClearValue.calloc(1, stack);
+            clears.get(0).depthStencil().depth(1f);
+            VkRenderPassBeginInfo rp = VkRenderPassBeginInfo.calloc(stack).sType$Default()
+                    .renderPass(mShadowRenderPass).framebuffer(mShadowFramebuffer).pClearValues(clears);
+            rp.renderArea().extent().width(mShadowSize).height(mShadowSize);
+            vkCmdBeginRenderPass(mCmd, rp, VK_SUBPASS_CONTENTS_INLINE);
+            VkViewport.Buffer vp = VkViewport.calloc(1, stack);
+            vp.get(0).width(mShadowSize).height(mShadowSize).minDepth(0f).maxDepth(1f);
+            vkCmdSetViewport(mCmd, 0, vp);
+            VkRect2D.Buffer scissor = VkRect2D.calloc(1, stack);
+            scissor.get(0).extent().width(mShadowSize).height(mShadowSize);
+            vkCmdSetScissor(mCmd, 0, scissor);
+            vkCmdBindPipeline(mCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, mShadowPipeline);
+            ByteBuffer push = stack.calloc(64);
+            Matrix4f mvp = new Matrix4f();
+            for (ShadowMap.Caster c : frame.casters()) {
+                synchronized (c.obj()) {
+                    Mesh m = mMeshes.get(c.obj());
+                    if (m == null || m.lines()) {
+                        continue;
+                    }
+                    GL_TO_VK.mul(c.lightMvp(), mvp).get(0, push);
+                    vkCmdPushConstants(mCmd, mPipelineLayout, PUSH_STAGES, 0, push);
+                    vkCmdBindVertexBuffers(mCmd, 0, stack.longs(m.vertices().buffer()), stack.longs(0));
+                    vkCmdBindIndexBuffer(mCmd, m.indices().buffer(), 0, VK_INDEX_TYPE_UINT32);
+                    vkCmdDrawIndexed(mCmd, m.count(), 1, 0, 0, 0);
+                }
+            }
+            vkCmdEndRenderPass(mCmd);
+        }
+    }
+
+    private static void depthBarrier(VkCommandBuffer cb, long image, int from, int to,
+            int srcAccess, int dstAccess, int srcStage, int dstStage) {
+        try (MemoryStack stack = stackPush()) {
+            VkImageMemoryBarrier.Buffer b = VkImageMemoryBarrier.calloc(1, stack);
+            b.get(0).sType$Default().oldLayout(from).newLayout(to).srcAccessMask(srcAccess).dstAccessMask(dstAccess)
+                    .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .image(image).subresourceRange().aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT).levelCount(1).layerCount(1);
+            vkCmdPipelineBarrier(cb, srcStage, dstStage, 0, null, null, b);
+        }
     }
 
     private long pipeline(boolean lines, boolean blend, boolean depth) {
@@ -1045,6 +1290,7 @@ public final class VulkanRenderDevice implements RenderDevice {
             check(vkResetCommandBuffer(mCmd, 0), "vkResetCommandBuffer");
             check(vkBeginCommandBuffer(mCmd, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
                     .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "vkBeginCommandBuffer");
+            recordShadowPass();
             VkClearValue.Buffer clears = VkClearValue.calloc(2, stack);
             clears.get(0).color().float32(0, clear.x).float32(1, clear.y).float32(2, clear.z).float32(3, clear.w);
             clears.get(1).depthStencil().depth(1f);
@@ -1150,6 +1396,22 @@ public final class VulkanRenderDevice implements RenderDevice {
             if (mWhite != null) {
                 destroy(mWhite);
             }
+            if (mShadowImage != null) {
+                vkDestroyFramebuffer(mDevice, mShadowFramebuffer, null);
+                destroy(mShadowImage);
+            }
+            if (mShadowPipeline != VK_NULL_HANDLE) {
+                vkDestroyPipeline(mDevice, mShadowPipeline, null);
+            }
+            if (mShadowRenderPass != VK_NULL_HANDLE) {
+                vkDestroyRenderPass(mDevice, mShadowRenderPass, null);
+            }
+            if (mShadowSampler != VK_NULL_HANDLE) {
+                vkDestroySampler(mDevice, mShadowSampler, null);
+            }
+            if (mShadowVertModule != VK_NULL_HANDLE) {
+                vkDestroyShaderModule(mDevice, mShadowVertModule, null);
+            }
             destroySwapchainResources();
             if (mSwapchain != VK_NULL_HANDLE) {
                 vkDestroySwapchainKHR(mDevice, mSwapchain, null);
@@ -1166,6 +1428,9 @@ public final class VulkanRenderDevice implements RenderDevice {
             vkDestroyShaderModule(mDevice, mFragModule, null);
             vkDestroyPipelineLayout(mDevice, mPipelineLayout, null);
             vkDestroyDescriptorSetLayout(mDevice, mSetLayout, null);
+            if (mShadowSetLayout != VK_NULL_HANDLE) {
+                vkDestroyDescriptorSetLayout(mDevice, mShadowSetLayout, null);
+            }
             vkDestroyRenderPass(mDevice, mRenderPass, null);
             if (mCaptureRenderPass != VK_NULL_HANDLE) {
                 vkDestroyRenderPass(mDevice, mCaptureRenderPass, null);

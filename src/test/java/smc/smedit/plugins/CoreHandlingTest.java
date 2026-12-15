@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import smc.smedit.data.Blocks;
@@ -79,7 +80,7 @@ class CoreHandlingTest {
         ControllerEntry computer = new ControllerEntry();
         computer.setPosition(new Point3s((short) 20, (short) 16, (short) 16));
 
-        java.lang.reflect.Method shift = Class.forName("smc.smedit.plugins.ship.move.MovePlugin")
+        Method shift = Class.forName("smc.smedit.plugins.ship.move.MovePlugin")
                 .getDeclaredMethod("shiftLogic", List.class, Point3i.class, Point3i.class);
         shift.setAccessible(true);
         @SuppressWarnings("unchecked")

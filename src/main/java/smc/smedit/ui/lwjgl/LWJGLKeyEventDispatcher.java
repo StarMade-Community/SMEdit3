@@ -17,6 +17,8 @@
  **/
 package smc.smedit.ui.lwjgl;
 
+import java.awt.Component;
+import java.awt.KeyboardFocusManager;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyEvent;
@@ -26,9 +28,11 @@ import java.util.HashSet;
 import java.util.Set;
 
 import javax.swing.Timer;
+import javax.swing.text.JTextComponent;
 
 import smc.smedit.ui.keymap.CommandIds;
 import smc.smedit.ui.keymap.Keymap;
+import smc.smedit.ui.tool.DockPick;
 import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.logic.TransformEye;
 
@@ -65,9 +69,9 @@ public class LWJGLKeyEventDispatcher implements KeyListener, FocusListener {
 
     /** True when a text component (search box, console, editable combo) owns focus. */
     private static boolean isTypingInTextField() {
-        java.awt.Component fo = java.awt.KeyboardFocusManager
+        Component fo = KeyboardFocusManager
                 .getCurrentKeyboardFocusManager().getFocusOwner();
-        return fo instanceof javax.swing.text.JTextComponent;
+        return fo instanceof JTextComponent;
     }
 
     @Override
@@ -78,8 +82,8 @@ public class LWJGLKeyEventDispatcher implements KeyListener, FocusListener {
         }
         mShiftDown = e.isShiftDown();
         int code = e.getKeyCode();
-        if (code == KeyEvent.VK_ESCAPE && smc.smedit.ui.tool.DockPick.get().isPicking()) {
-            smc.smedit.ui.tool.DockPick.get().cancel(mPanel);
+        if (code == KeyEvent.VK_ESCAPE && DockPick.get().isPicking()) {
+            DockPick.get().cancel(mPanel);
             return;
         }
         if (Keymap.get().heldCommand(code, e.getModifiersEx()) != null) {

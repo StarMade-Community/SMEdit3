@@ -1,5 +1,7 @@
 package smc.smedit.util.lwjgl.win;
 
+import java.util.Arrays;
+
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -93,7 +95,7 @@ public final class Shading {
     /** Writes the draw's four vec4s into {@code out} (length {@link #FLOATS}). */
     public float[] params(JGLObj obj, boolean lines, Matrix4f modelView, float[] out) {
         GraphicsSettings s = mSettings;
-        java.util.Arrays.fill(out, 0f);
+        Arrays.fill(out, 0f);
         if (s == null || !obj.isLit() || lines || s.lighting() == GraphicsSettings.Lighting.OFF) {
             out[11] = 1f;
             return out;

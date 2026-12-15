@@ -6,6 +6,7 @@ import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.io.IOException;
@@ -199,7 +200,7 @@ public final class ScriptEditor extends JFrame {
         });
     }
 
-    private static JButton button(String text, java.awt.event.ActionListener l) {
+    private static JButton button(String text, ActionListener l) {
         JButton b = new JButton(text);
         b.addActionListener(l);
         return b;

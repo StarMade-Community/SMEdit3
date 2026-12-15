@@ -22,6 +22,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -120,7 +121,7 @@ public class ViewFilterFactory implements IStarMadePluginFactory {
                 if (StringUtils.isTrivial(cat)) {
                     continue;
                 }
-                for (java.util.Map.Entry<Short, String[]> e : BlockTypeColors.BLOCK_CATEGORY.entrySet()) {
+                for (Map.Entry<Short, String[]> e : BlockTypeColors.BLOCK_CATEGORY.entrySet()) {
                     for (String seg : e.getValue()) {
                         if (seg.equalsIgnoreCase(cat)) {
                             ids.add(e.getKey());

@@ -30,12 +30,14 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 /**
  * A 4-element tuple represented by signed integer x,y,z,w coordinates.
  *
  * @since vecmath 1.2
  */
-public abstract class Tuple4i implements java.io.Serializable, Cloneable {
+public abstract class Tuple4i implements Serializable, Cloneable {
 
     static final long serialVersionUID = 8064614250942616720L;
 

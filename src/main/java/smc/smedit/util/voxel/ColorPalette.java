@@ -18,6 +18,7 @@
 package smc.smedit.util.voxel;
 
 import java.awt.Color;
+import java.util.Arrays;
 import java.util.List;
 
 import smc.smedit.ui.BlockTypeColors;
@@ -90,10 +91,10 @@ public final class ColorPalette {
         }
         // Trim the arrays if duplicates/nulls were skipped.
         return new ColorPalette(
-                java.util.Arrays.copyOf(ids, count),
-                java.util.Arrays.copyOf(reds, count),
-                java.util.Arrays.copyOf(greens, count),
-                java.util.Arrays.copyOf(blues, count));
+                Arrays.copyOf(ids, count),
+                Arrays.copyOf(reds, count),
+                Arrays.copyOf(greens, count),
+                Arrays.copyOf(blues, count));
     }
 
     public boolean isEmpty() {

@@ -1,6 +1,7 @@
 package smc.smedit.logic;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -153,7 +154,7 @@ public final class SelectionModel {
     }
 
     /** Replaces the selection with the given cells (e.g. a flood-fill by type). */
-    public void select(java.util.Collection<Point3i> cells) {
+    public void select(Collection<Point3i> cells) {
         mSelected.clear();
         for (Point3i p : cells) {
             if (p != null) {
@@ -164,7 +165,7 @@ public final class SelectionModel {
     }
 
     /** Adds the given cells to the selection (Shift double-click flood). */
-    public void addAll(java.util.Collection<Point3i> cells) {
+    public void addAll(Collection<Point3i> cells) {
         boolean changed = false;
         for (Point3i p : cells) {
             if (p != null && mSelected.add(new Point3i(p))) {
@@ -177,7 +178,7 @@ public final class SelectionModel {
     }
 
     /** Removes the given cells from the selection (Ctrl double-click flood). */
-    public void removeAll(java.util.Collection<Point3i> cells) {
+    public void removeAll(Collection<Point3i> cells) {
         boolean changed = false;
         for (Point3i p : cells) {
             if (p != null && mSelected.remove(p)) {

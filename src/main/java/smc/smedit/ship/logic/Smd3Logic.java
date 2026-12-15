@@ -20,12 +20,15 @@ package smc.smedit.ship.logic;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -265,13 +268,13 @@ public final class Smd3Logic {
         final File[] files = dataDir.listFiles();
         int found = -1;
         if (files != null) {
-            java.util.Arrays.sort(files);
+            Arrays.sort(files);
             for (final File f : files) {
                 if (f.getName().startsWith("._")) {
                     continue; // macOS AppleDouble metadata
                 }
                 if (f.getName().endsWith(".smd3")) {
-                    try (InputStream in = new java.io.FileInputStream(f)) {
+                    try (InputStream in = new FileInputStream(f)) {
                         return in.read();
                     } catch (final IOException e) {
                         return -1;
@@ -352,7 +355,7 @@ public final class Smd3Logic {
     private static byte[] buildRecord(Smd3Segment seg, int version) throws IOException {
         final Block[][][] b = seg.getBlocks();
         final ByteBuffer raw = ByteBuffer.allocate(version == VERSION ? V7_SIZE : INFLATED_SIZE)
-                .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                .order(ByteOrder.LITTLE_ENDIAN);
         for (int index = 0; index < BLOCKS_PER_SEGMENT; index++) {
             final Block blk = b[index & 0x1F][(index >> 5) & 0x1F][(index >> 10) & 0x1F];
             final int v = blk == null ? 0 : encode(blk, version);
@@ -484,7 +487,7 @@ public final class Smd3Logic {
             // layout of the record's version: the game copies an older one into its old
             // int-array class and migrates it (RemoteSegment.deserialize).
             case DATA_TYPE_SINGLE:
-                java.util.Arrays.fill(values, ByteBuffer.wrap(file, pos + RECORD_HEADER_SIZE - 4, 4).getInt());
+                Arrays.fill(values, ByteBuffer.wrap(file, pos + RECORD_HEADER_SIZE - 4, 4).getInt());
                 break;
             case DATA_TYPE_BITMAP:
                 readBitmap(file, pos + RECORD_HEADER_SIZE - 4, values);
@@ -501,7 +504,7 @@ public final class Smd3Logic {
                     } catch (final RuntimeException e) {
                         throw new IOException("v7 segment LZ4 decompression failed at " + x + "," + y + "," + z, e);
                     }
-                    ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(values);
+                    ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(values);
                 } else {
                     if (version < VERSION_2) {
                         throw new IOException("Unsupported .smd3 record version " + version + " at " + x + "," + y + "," + z);

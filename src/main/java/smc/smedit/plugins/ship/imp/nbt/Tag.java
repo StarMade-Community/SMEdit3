@@ -23,6 +23,8 @@
  */
 package smc.smedit.plugins.ship.imp.nbt;
 
+import java.lang.reflect.Constructor;
+import java.nio.charset.Charset;
 import java.util.logging.Logger;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -223,12 +225,12 @@ public abstract class Tag implements Cloneable {
     /**
      * Represents the UTF-8 <code>Charset</code>.
      */
-    protected static final java.nio.charset.Charset UTF8;
+    protected static final Charset UTF8;
 
     static {
-        java.nio.charset.Charset temp = null;
+        Charset temp = null;
         try {
-            temp = java.nio.charset.Charset.forName("UTF-8");
+            temp = Charset.forName("UTF-8");
         } catch (Throwable t) {
         } finally {
             UTF8 = temp;
@@ -1060,7 +1062,7 @@ public abstract class Tag implements Cloneable {
                 throw new FormatException("List size is negative: " + size);
             }
             try {
-                java.lang.reflect.Constructor<? extends Tag> c = type.ToClass().getConstructor(java.lang.String.class, InputStream.class);
+                Constructor<? extends Tag> c = type.ToClass().getConstructor(java.lang.String.class, InputStream.class);
                 for (int j = 0; j < size; ++j) {
                     list.add(c.newInstance(null, i));
                 }

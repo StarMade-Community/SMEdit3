@@ -2,6 +2,7 @@ package smc.smedit.ship.logic;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -118,7 +119,7 @@ public final class TemplateLogic {
     public static void write(SparseMatrix<Block> grid, Logic logic, Map<Point3i, String> text,
             Point3i lower, Point3i upper, File file, int version) throws IOException {
         // Encode everything before touching the file, so a block the version can't hold leaves it as it was.
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         write(grid, logic, text, lower, upper, bytes, version);
         try (OutputStream os = new FileOutputStream(file)) {
             bytes.writeTo(os);

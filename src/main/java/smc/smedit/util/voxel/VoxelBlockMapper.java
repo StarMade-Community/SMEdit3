@@ -17,6 +17,9 @@
  **/
 package smc.smedit.util.voxel;
 
+import java.util.Collections;
+import java.util.Map;
+
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
@@ -38,7 +41,7 @@ public final class VoxelBlockMapper {
     }
 
     public static SparseMatrix<Block> toBlocks(VoxelGrid grid, boolean hollow, IPluginCallback cb) {
-        return toBlocks(grid, hollow, java.util.Collections.emptyMap(), cb);
+        return toBlocks(grid, hollow, Collections.emptyMap(), cb);
     }
 
     /**
@@ -48,7 +51,7 @@ public final class VoxelBlockMapper {
      * their neighbours, since a partial block leaves the cube behind it visible.
      */
     public static SparseMatrix<Block> toBlocks(VoxelGrid grid, boolean hollow,
-            java.util.Map<Integer, Block> shaped, IPluginCallback cb) {
+            Map<Integer, Block> shaped, IPluginCallback cb) {
         SparseMatrix<Block> out = new SparseMatrix<>();
         cb.setStatus("Mapping voxels to blocks");
         cb.startTask(grid.getSizeX());
@@ -79,7 +82,7 @@ public final class VoxelBlockMapper {
     }
 
     /** True only when all six face-neighbours exist and are full cubes. */
-    private static boolean surrounded(VoxelGrid grid, java.util.Map<Integer, Block> shaped, int x, int y, int z) {
+    private static boolean surrounded(VoxelGrid grid, Map<Integer, Block> shaped, int x, int y, int z) {
         return neighbour(grid, shaped, x - 1, y, z)
                 && neighbour(grid, shaped, x + 1, y, z)
                 && neighbour(grid, shaped, x, y - 1, z)
@@ -89,7 +92,7 @@ public final class VoxelBlockMapper {
     }
 
     /** A full cube occupies this neighbour. */
-    private static boolean neighbour(VoxelGrid grid, java.util.Map<Integer, Block> shaped, int x, int y, int z) {
+    private static boolean neighbour(VoxelGrid grid, Map<Integer, Block> shaped, int x, int y, int z) {
         return grid.inBounds(x, y, z) && grid.isSet(x, y, z) && !shaped.containsKey(grid.index(x, y, z));
     }
 }

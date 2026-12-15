@@ -10,8 +10,21 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.lang.ref.WeakReference;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -20,9 +33,14 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
@@ -30,6 +48,7 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.RowFilter;
 import javax.swing.RowSorter;
+import javax.swing.SortOrder;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -46,7 +65,12 @@ import smc.smedit.data.BlockGroups;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ui.act.plugin.BlocksPluginAction;
+import smc.smedit.ui.dock.SplitMemory;
+import smc.smedit.ui.shelf.PluginCategories;
+import smc.smedit.ui.tool.EditorTool;
 import smc.smedit.ui.tool.ToolController;
 import smc.smedit.vecmath.Point3i;
 
@@ -63,7 +87,7 @@ public class BlockInfoPanel extends JPanel {
     private final JComboBox<SelectionModel.Mode> mModeBox = new JComboBox<>(SelectionModel.Mode.values());
     private final JComboBox<String> mDetailBox = new JComboBox<>(new String[]{"Basic", "Full", "Types"});
     /** Types view: list wedges / corners / slabs / … separately instead of under their base block. */
-    private final javax.swing.JCheckBox mSubShapes = new javax.swing.JCheckBox("Show sub shapes", false);
+    private final JCheckBox mSubShapes = new JCheckBox("Show sub shapes", false);
     private final JTextField mFilter = new JTextField(12);
     private final JTable mTable = new JTable();
     private final Chip mBlocksChip = new Chip();
@@ -82,13 +106,13 @@ public class BlockInfoPanel extends JPanel {
     private boolean mRebuilding;
 
     /** The live inspector, so the viewport can show the same per-block menu (there's one per window). */
-    private static java.lang.ref.WeakReference<BlockInfoPanel> sInstance = new java.lang.ref.WeakReference<>(null);
+    private static WeakReference<BlockInfoPanel> sInstance = new WeakReference<>(null);
 
     /**
      * The right-click menu for the block at {@code p} on the active entity — the same one the
      * inspector's rows show — or null if there's no block there (or no inspector).
      */
-    public static javax.swing.JPopupMenu menuForBlock(Point3i p) {
+    public static JPopupMenu menuForBlock(Point3i p) {
         BlockInfoPanel panel = sInstance.get();
         return panel == null || p == null ? null : panel.blockMenu(p);
     }
@@ -96,7 +120,7 @@ public class BlockInfoPanel extends JPanel {
     /** @param renderer the viewport, for its undo history (it can be swapped, so it's looked up each edit) */
     public BlockInfoPanel(Supplier<RenderPanel> renderer) {
         super(new BorderLayout(0, 6));
-        sInstance = new java.lang.ref.WeakReference<>(this);
+        sInstance = new WeakReference<>(this);
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         // Don't let the header dictate a wide minimum — otherwise, when tabbed with
         // the Brush panel, the whole group can't be shrunk.
@@ -110,14 +134,14 @@ public class BlockInfoPanel extends JPanel {
         // Below the selection table: the focused block's connections and display text.
         mRenderer = renderer;
         mDetails = new BlockDetailsPanel(renderer);
-        mTable.addMouseListener(new java.awt.event.MouseAdapter() {
+        mTable.addMouseListener(new MouseAdapter() {
             @Override
-            public void mousePressed(java.awt.event.MouseEvent e) {
+            public void mousePressed(MouseEvent e) {
                 maybePopup(e);
             }
 
             @Override
-            public void mouseReleased(java.awt.event.MouseEvent e) {
+            public void mouseReleased(MouseEvent e) {
                 maybePopup(e);
             }
         });
@@ -139,7 +163,7 @@ public class BlockInfoPanel extends JPanel {
         split.setResizeWeight(0.45);
         split.setBorder(null);
         split.setContinuousLayout(true);
-        smc.smedit.ui.dock.SplitMemory.remember(split, "inspector.details");
+        SplitMemory.remember(split, "inspector.details");
         add(split, BorderLayout.CENTER);
 
         SelectionModel sel = StarMadeLogic.getInstance().getSelection();
@@ -149,7 +173,7 @@ public class BlockInfoPanel extends JPanel {
         // Edits (incl. links / text set here) and undo / redo / reload can change what's shown.
         ToolController.get().addListener(new ToolController.Listener() {
             @Override
-            public void toolChanged(smc.smedit.ui.tool.EditorTool tool) {
+            public void toolChanged(EditorTool tool) {
             }
 
             @Override
@@ -306,7 +330,7 @@ public class BlockInfoPanel extends JPanel {
             TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(dm);
             if (typesView) {
                 // Most common type first.
-                sorter.setSortKeys(List.of(new RowSorter.SortKey(2, javax.swing.SortOrder.DESCENDING)));
+                sorter.setSortKeys(List.of(new RowSorter.SortKey(2, SortOrder.DESCENDING)));
             }
             mTable.setRowSorter(sorter);
             installNameDot();
@@ -434,8 +458,8 @@ public class BlockInfoPanel extends JPanel {
             return cells;
         }
         boolean subShapes = mSubShapes.isSelected();
-        java.util.Map<Short, Boolean> matches = new java.util.HashMap<>(); // per-ID cache
-        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+        Map<Short, Boolean> matches = new HashMap<>(); // per-ID cache
+        for (Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
             Point3i p = it.next();
             Block b = grid.get(p);
             if (b != null && matches.computeIfAbsent(b.getBlockID(), id -> typeKey(id, subShapes) == key)) {
@@ -449,7 +473,7 @@ public class BlockInfoPanel extends JPanel {
     // Right-click menus
     // ------------------------------------------------------------------
 
-    private void maybePopup(java.awt.event.MouseEvent e) {
+    private void maybePopup(MouseEvent e) {
         if (!e.isPopupTrigger()) {
             return;
         }
@@ -458,7 +482,7 @@ public class BlockInfoPanel extends JPanel {
             return;
         }
         int model = mTable.convertRowIndexToModel(view);
-        javax.swing.JPopupMenu menu;
+        JPopupMenu menu;
         if (isTypesView()) {
             // Don't move the row highlight: in this view that would reselect the type
             // before the user picks, say, "Add to Selection".
@@ -479,7 +503,7 @@ public class BlockInfoPanel extends JPanel {
     }
 
     /** Menu for a single block row (Basic / Full views). */
-    private javax.swing.JPopupMenu blockMenu(Point3i p) {
+    private JPopupMenu blockMenu(Point3i p) {
         SparseMatrix<Block> grid = StarMadeLogic.getModel();
         Block b = grid == null ? null : grid.get(p);
         if (b == null) {
@@ -489,7 +513,7 @@ public class BlockInfoPanel extends JPanel {
         short id = b.getBlockID();
         short key = typeKey(id, mSubShapes.isSelected());
         int selCount = sel.size();
-        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+        JPopupMenu m = new JPopupMenu();
 
         m.add(item("Select Only This Block", () -> {
             sel.setMode(SelectionModel.Mode.BLOCKS);
@@ -507,7 +531,7 @@ public class BlockInfoPanel extends JPanel {
         m.addSeparator();
         addReplaceItem(m, "Replace Selected With ", sel::getSelected, selCount > 0);
         m.add(item("Delete Block", () -> deleteCells(List.of(p))));
-        javax.swing.JMenuItem delSel = item("Delete Selected (" + String.format("%,d", selCount) + ")",
+        JMenuItem delSel = item("Delete Selected (" + String.format("%,d", selCount) + ")",
                 () -> deleteCells(sel.getSelected()));
         delSel.setEnabled(selCount > 0);
         m.add(delSel);
@@ -520,7 +544,7 @@ public class BlockInfoPanel extends JPanel {
      * Open / close a door (its whole group, as the game does) or switch an activatable block,
      * plus the same for the selection. Doors are closed while active.
      */
-    private void addActivationItems(javax.swing.JPopupMenu m, SparseMatrix<Block> grid, Point3i p, Block b,
+    private void addActivationItems(JPopupMenu m, SparseMatrix<Block> grid, Point3i p, Block b,
             SelectionModel sel) {
         short id = b.getBlockID();
         List<Point3i> selActivatable = new ArrayList<>();
@@ -567,8 +591,8 @@ public class BlockInfoPanel extends JPanel {
     /** The door blocks touching {@code start} face-to-face, of any door type: what one activation opens in-game. */
     private static List<Point3i> doorGroup(SparseMatrix<Block> grid, Point3i start) {
         List<Point3i> out = new ArrayList<>();
-        java.util.Set<Point3i> seen = new java.util.HashSet<>();
-        java.util.ArrayDeque<Point3i> open = new java.util.ArrayDeque<>();
+        Set<Point3i> seen = new HashSet<>();
+        ArrayDeque<Point3i> open = new ArrayDeque<>();
         seen.add(start);
         open.add(start);
         int[][] dirs = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
@@ -589,7 +613,7 @@ public class BlockInfoPanel extends JPanel {
     /** Every door block on the entity. */
     private static List<Point3i> allDoors(SparseMatrix<Block> grid) {
         List<Point3i> out = new ArrayList<>();
-        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+        for (Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
             Point3i q = it.next();
             Block qb = grid.get(q);
             if (qb != null && BlockTypeColors.isDoor(qb.getBlockID())) {
@@ -600,7 +624,7 @@ public class BlockInfoPanel extends JPanel {
     }
 
     /** Switches the blocks at {@code cells} on / off (doors: on = closed), as one undo step. */
-    private void setActive(java.util.Collection<Point3i> cells, boolean active) {
+    private void setActive(Collection<Point3i> cells, boolean active) {
         editCells(grid -> {
             boolean changed = false;
             for (Point3i q : cells) {
@@ -615,10 +639,10 @@ public class BlockInfoPanel extends JPanel {
     }
 
     /** Menu for a block-type row (Types view). */
-    private javax.swing.JPopupMenu typeMenu(short key) {
+    private JPopupMenu typeMenu(short key) {
         SelectionModel sel = StarMadeLogic.getInstance().getSelection();
         String name = nameOf(key);
-        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+        JPopupMenu m = new JPopupMenu();
 
         m.add(item("Select All " + name, () -> selectType(key)));
         m.add(item("Add to Selection", () -> {
@@ -637,10 +661,10 @@ public class BlockInfoPanel extends JPanel {
         addReplaceItem(m, "Replace All With ", () -> cellsOfType(key), true);
         m.add(item("Delete All " + name + "…", () -> {
             List<Point3i> cells = cellsOfType(key);
-            int ok = javax.swing.JOptionPane.showConfirmDialog(this,
+            int ok = JOptionPane.showConfirmDialog(this,
                     "Delete all " + String.format("%,d", cells.size()) + " " + name + " blocks?",
-                    "Delete Blocks", javax.swing.JOptionPane.OK_CANCEL_OPTION);
-            if (ok == javax.swing.JOptionPane.OK_OPTION) {
+                    "Delete Blocks", JOptionPane.OK_CANCEL_OPTION);
+            if (ok == JOptionPane.OK_OPTION) {
                 deleteCells(cells);
             }
         }));
@@ -649,11 +673,11 @@ public class BlockInfoPanel extends JPanel {
     }
 
     /** "Replace … With <brush material>", disabled when there's no material or no target. */
-    private void addReplaceItem(javax.swing.JPopupMenu m, String prefix, Supplier<List<Point3i>> target,
+    private void addReplaceItem(JPopupMenu m, String prefix, Supplier<List<Point3i>> target,
             boolean enabled) {
         short material = ToolController.get().getActiveBlockType();
         String label = prefix + (material < 0 ? "Brush Material" : nameOf(material));
-        javax.swing.JMenuItem it = item(label, () -> replaceCells(target.get(), material));
+        JMenuItem it = item(label, () -> replaceCells(target.get(), material));
         it.setEnabled(enabled && material >= 0);
         if (material < 0) {
             it.setToolTipText("Pick a material in the Brush panel first");
@@ -662,19 +686,19 @@ public class BlockInfoPanel extends JPanel {
     }
 
     /** The editor's operations (the same plugins as the Operations menu), run on the current selection. */
-    private void addOperations(javax.swing.JPopupMenu m) {
-        java.util.Map<String, List<smc.smedit.mods.IBlocksPlugin>> byCategory =
-                smc.smedit.ui.shelf.PluginCategories.byCategory();
+    private void addOperations(JPopupMenu m) {
+        Map<String, List<IBlocksPlugin>> byCategory =
+                PluginCategories.byCategory();
         RenderPanel r = mRenderer.get();
         if (byCategory.isEmpty() || r == null) {
             return;
         }
         m.addSeparator();
-        javax.swing.JMenu ops = new javax.swing.JMenu("Operations");
-        for (java.util.Map.Entry<String, List<smc.smedit.mods.IBlocksPlugin>> e : byCategory.entrySet()) {
-            javax.swing.JMenu sub = new javax.swing.JMenu(e.getKey());
-            for (smc.smedit.mods.IBlocksPlugin plugin : e.getValue()) {
-                sub.add(new javax.swing.JMenuItem(new smc.smedit.ui.act.plugin.BlocksPluginAction(r, plugin)));
+        JMenu ops = new JMenu("Operations");
+        for (Map.Entry<String, List<IBlocksPlugin>> e : byCategory.entrySet()) {
+            JMenu sub = new JMenu(e.getKey());
+            for (IBlocksPlugin plugin : e.getValue()) {
+                sub.add(new JMenuItem(new BlocksPluginAction(r, plugin)));
             }
             ops.add(sub);
         }
@@ -682,7 +706,7 @@ public class BlockInfoPanel extends JPanel {
     }
 
     /** Removes the blocks at {@code cells} (never the ship core), as one undo step. */
-    private void deleteCells(java.util.Collection<Point3i> cells) {
+    private void deleteCells(Collection<Point3i> cells) {
         List<Point3i> removed = new ArrayList<>();
         editCells(grid -> {
             for (Point3i p : new ArrayList<>(cells)) {
@@ -703,7 +727,7 @@ public class BlockInfoPanel extends JPanel {
      * Repaints the blocks at {@code cells} with {@code material}, keeping each block's
      * shape / slab when the brush's "convert shapes" option is on (as Paint does).
      */
-    private void replaceCells(java.util.Collection<Point3i> cells, short material) {
+    private void replaceCells(Collection<Point3i> cells, short material) {
         boolean convert = ToolController.get().isConvertShapes();
         editCells(grid -> {
             boolean changed = false;
@@ -723,7 +747,7 @@ public class BlockInfoPanel extends JPanel {
     }
 
     /** Runs a grid edit with an undo checkpoint, then remeshes and notifies listeners if it changed anything. */
-    private void editCells(java.util.function.Predicate<SparseMatrix<Block>> edit) {
+    private void editCells(Predicate<SparseMatrix<Block>> edit) {
         SparseMatrix<Block> grid = StarMadeLogic.getModel();
         RenderPanel r = mRenderer.get();
         if (grid == null) {
@@ -745,15 +769,15 @@ public class BlockInfoPanel extends JPanel {
         return BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "Block " + id));
     }
 
-    private static javax.swing.JMenuItem item(String label, Runnable action) {
-        javax.swing.JMenuItem it = new javax.swing.JMenuItem(label);
+    private static JMenuItem item(String label, Runnable action) {
+        JMenuItem it = new JMenuItem(label);
         it.addActionListener(e -> action.run());
         return it;
     }
 
     private static void copy(String text) {
-        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
-                .setContents(new java.awt.datatransfer.StringSelection(text), null);
+        Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new StringSelection(text), null);
     }
 
     /**
@@ -766,8 +790,8 @@ public class BlockInfoPanel extends JPanel {
         if (grid == null) {
             return rows;
         }
-        java.util.Map<Short, long[]> byId = new java.util.HashMap<>(); // id -> {count, hp}
-        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+        Map<Short, long[]> byId = new HashMap<>(); // id -> {count, hp}
+        for (Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
             Point3i p = it.next();
             Block b = grid.get(p);
             if (b == null) {
@@ -778,8 +802,8 @@ public class BlockInfoPanel extends JPanel {
             acc[1] += b.getHitPoints();
         }
         if (!subShapes) {
-            java.util.Map<Short, long[]> merged = new java.util.HashMap<>();
-            for (java.util.Map.Entry<Short, long[]> e : byId.entrySet()) {
+            Map<Short, long[]> merged = new HashMap<>();
+            for (Map.Entry<Short, long[]> e : byId.entrySet()) {
                 short base = typeKey(e.getKey(), false);
                 long[] acc = merged.computeIfAbsent(base, k -> new long[2]);
                 acc[0] += e.getValue()[0];
@@ -787,7 +811,7 @@ public class BlockInfoPanel extends JPanel {
             }
             byId = merged;
         }
-        for (java.util.Map.Entry<Short, long[]> e : byId.entrySet()) {
+        for (Map.Entry<Short, long[]> e : byId.entrySet()) {
             short id = e.getKey();
             String name = BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "?"));
             mRowTypes.add(id);
@@ -800,7 +824,7 @@ public class BlockInfoPanel extends JPanel {
         if (grid == null) {
             return 0;
         }
-        java.util.Set<Short> ids = new java.util.HashSet<>();
+        Set<Short> ids = new HashSet<>();
         for (Point3i p : selected) {
             Block b = grid.get(p);
             if (b != null) {

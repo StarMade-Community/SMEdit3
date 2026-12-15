@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Properties;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -110,7 +111,7 @@ public class RenderImageAction extends AbstractAction {
     }
 
     private Options askOptions(RenderPanel client) {
-        java.util.Properties props = StarMadeLogic.getProps();
+        Properties props = StarMadeLogic.getProps();
         boolean anySize = client.canRenderAnySize();
         int[] view = viewportPixels(client);
 
@@ -235,7 +236,7 @@ public class RenderImageAction extends AbstractAction {
     }
 
     private File askFile() {
-        java.util.Properties props = StarMadeLogic.getProps();
+        Properties props = StarMadeLogic.getProps();
         File dir = new File(props.getProperty(PROP_DIR, Paths.getScreenshotsDirectory()));
         if (!dir.isDirectory()) {
             dir.mkdirs();

@@ -10,6 +10,7 @@ import java.io.StringWriter;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.FileHandler;
@@ -158,7 +159,7 @@ public final class BugReport {
         if (lines.length <= maxLines) {
             return String.join("\n", lines);
         }
-        return String.join("\n", java.util.Arrays.copyOf(lines, maxLines))
+        return String.join("\n", Arrays.copyOf(lines, maxLines))
                 + "\n... (" + (lines.length - maxLines) + " more lines in the log)";
     }
 }

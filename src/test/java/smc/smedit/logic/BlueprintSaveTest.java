@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,6 +23,7 @@ import smc.smedit.ship.data.Blueprint;
 import smc.smedit.ship.data.ControllerEntry;
 import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.ShipLogic;
+import smc.smedit.ship.logic.Smd3Logic;
 import smc.smedit.ui.logic.ShipSpec;
 
 /**
@@ -63,7 +65,7 @@ class BlueprintSaveTest {
         spec.setName(src.getName());
         spec.setFile(out);
 
-        BlueprintLogic.saveBlueprint(grid, spec, false, smc.smedit.ship.logic.Smd3Logic.VERSION, java.util.Set.of(), cb);
+        BlueprintLogic.saveBlueprint(grid, spec, false, Smd3Logic.VERSION, Set.of(), cb);
 
         byte[] original = Files.readAllBytes(new File(src, "logic.smbpl").toPath());
         byte[] saved = Files.readAllBytes(new File(out, "logic.smbpl").toPath());

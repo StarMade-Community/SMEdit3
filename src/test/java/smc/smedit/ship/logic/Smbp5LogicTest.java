@@ -7,11 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.mods.EntityType;
 import smc.smedit.ship.data.Block;
 
 class Smbp5LogicTest {
@@ -49,20 +54,20 @@ class Smbp5LogicTest {
     }
 
     @Test
-    void headerKindRoundTrips(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws IOException {
+    void headerKindRoundTrips(@TempDir File dir) throws IOException {
         SparseMatrix<Block> grid = new SparseMatrix<>();
         grid.set(0, 0, 0, blk(5));
         Smbp5Logic.EntityKind shipyard = new Smbp5Logic.EntityKind(2, 10); // SPACE_STATION, SHIPYARD_STATION
-        java.io.File header = new java.io.File(dir, "header.smbph");
-        try (java.io.OutputStream out = new java.io.FileOutputStream(header)) {
+        File header = new File(dir, "header.smbph");
+        try (OutputStream out = new FileOutputStream(header)) {
             Smbp5Logic.writeHeader(grid, shipyard, out);
         }
         assertEquals(shipyard, Smbp5Logic.readKind(header));
-        assertEquals(smc.smedit.mods.EntityType.STATION, shipyard.pluginType());
+        assertEquals(EntityType.STATION, shipyard.pluginType());
         assertEquals(new Smbp5Logic.EntityKind(2, 9),
-                Smbp5Logic.EntityKind.forPluginType(smc.smedit.mods.EntityType.STATION));
+                Smbp5Logic.EntityKind.forPluginType(EntityType.STATION));
         assertEquals(null, Smbp5Logic.EntityKind.ofType(42));
-        assertEquals(null, Smbp5Logic.readKind(new java.io.File(dir, "missing.smbph")));
+        assertEquals(null, Smbp5Logic.readKind(new File(dir, "missing.smbph")));
     }
 
     @Test

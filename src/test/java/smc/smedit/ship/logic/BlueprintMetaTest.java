@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.zip.DeflaterOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,7 +43,7 @@ class BlueprintMetaTest {
         Files.write(src.resolve("meta.smbpm"), new byte[]{0, 0, 0, 5, 1});
         // Older StarLoader deflated the file; current builds write plain text.
         ByteArrayOutputStream deflated = new ByteArrayOutputStream();
-        try (java.util.zip.DeflaterOutputStream z = new java.util.zip.DeflaterOutputStream(deflated)) {
+        try (DeflaterOutputStream z = new DeflaterOutputStream(deflated)) {
             z.write("MyMod~Plasma Block~1830\nbad line\nMyMod~Glow~1831\n".getBytes());
         }
         Files.write(src.resolve(BlueprintMeta.MOD_MAPPINGS), deflated.toByteArray());

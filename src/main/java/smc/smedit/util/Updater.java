@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -207,7 +208,7 @@ public final class Updater {
                 final String jar = ownJar();
                 ps.append("Move-Item -Force ").append(psq(f)).append(' ').append(psq(jar)).append('\n')
                   .append("Start-Process ").append(psq(javaBin())).append(" -ArgumentList ");
-                final List<String> args = new java.util.ArrayList<>(GpuOffload.jvmArgs());
+                final List<String> args = new ArrayList<>(GpuOffload.jvmArgs());
                 args.add("-jar");
                 args.add(jar);
                 for (int i = 0; i < args.size(); i++) {

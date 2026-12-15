@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.util.HashMap;
@@ -32,7 +33,7 @@ class KeymapTest {
                 if (km.command(id) == null) {
                     km.register(Command.trigger(id, id, "Menu", new AbstractAction() {
                         @Override
-                        public void actionPerformed(java.awt.event.ActionEvent e) {
+                        public void actionPerformed(ActionEvent e) {
                         }
                     }));
                 }

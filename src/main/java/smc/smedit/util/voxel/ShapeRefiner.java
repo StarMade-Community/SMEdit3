@@ -8,6 +8,7 @@
 package smc.smedit.util.voxel;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -155,7 +156,7 @@ public final class ShapeRefiner {
                 if (bucket == null) {
                     continue;
                 }
-                java.util.Arrays.fill(row, 0L);
+                Arrays.fill(row, 0L);
                 boolean reliable = true;
                 for (int j = 0; j < N && reliable; j++) {
                     double py = y + 0.5 + ShapeTemplates.sample(1, j);
@@ -166,7 +167,7 @@ public final class ShapeRefiner {
                             double hx = hitX(tris, t * 9, py, pz);
                             if (!Double.isNaN(hx)) {
                                 if (n == hits.length) {
-                                    hits = java.util.Arrays.copyOf(hits, n * 2);
+                                    hits = Arrays.copyOf(hits, n * 2);
                                 }
                                 hits[n++] = hx;
                             }
@@ -175,7 +176,7 @@ public final class ShapeRefiner {
                             reliable = false; // open mesh along this ray
                             break;
                         }
-                        java.util.Arrays.sort(hits, 0, n);
+                        Arrays.sort(hits, 0, n);
                         for (int h = 0; h < n; h += 2) {
                             fillSpan(row, hits[h], hits[h + 1], j, k);
                         }

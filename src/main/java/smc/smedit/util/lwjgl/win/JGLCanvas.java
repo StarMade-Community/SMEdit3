@@ -1,9 +1,13 @@
 package smc.smedit.util.lwjgl.win;
 
+import java.awt.AWTException;
 import java.awt.BorderLayout;
 import java.awt.Canvas;
+import java.awt.Dimension;
 import java.awt.EventQueue;
+import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Rectangle;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseAdapter;
@@ -27,9 +31,13 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 
+import org.lwjgl.awt.AWT;
+import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.awt.AWTGLCanvas;
 import org.lwjgl.opengl.awt.GLData;
+import org.lwjgl.system.JNI;
 import org.lwjgl.system.Platform;
+import org.lwjgl.system.macosx.ObjCRuntime;
 
 import smc.smedit.util.jgl.obj.JGLScene;
 
@@ -130,8 +138,20 @@ public class JGLCanvas extends JPanel {
 
     public JGLCanvas() {
         super(new BorderLayout());
-        mFps.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 10));
+        mFps.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
         add(mFps, BorderLayout.SOUTH);
+    }
+
+    /** Whether the backend / fps / frame-time line under the viewport shows. */
+    public boolean isStatsVisible() {
+        return mFps.isVisible();
+    }
+
+    public void setStatsVisible(boolean visible) {
+        if (mFps.isVisible() != visible) {
+            mFps.setVisible(visible);
+            revalidate();
+        }
     }
 
     /** Called once (on the EDT) if the requested backend couldn't start: (backend now in use, reason). */
@@ -222,7 +242,7 @@ public class JGLCanvas extends JPanel {
     private void renderLoop() {
         int failures = 0;
         boolean everDrew = false;
-        java.awt.Dimension lastSize = null;
+        Dimension lastSize = null;
         int stableFrames = 0;
         int fpsFrames = 0;
         long fpsWindowStart = System.nanoTime();
@@ -234,7 +254,7 @@ public class JGLCanvas extends JPanel {
             // Don't create a device mid-layout: right after a dock (re)parent the
             // canvas passes through transient sizes, and on macOS the native layer
             // made at such a size can end up overhanging the viewport.
-            java.awt.Dimension size = c.getSize();
+            Dimension size = c.getSize();
             stableFrames = size.equals(lastSize) ? stableFrames + 1 : 0;
             lastSize = size;
             boolean settled = s.hasDevice() || stableFrames >= SETTLE_FRAMES;
@@ -347,7 +367,7 @@ public class JGLCanvas extends JPanel {
             return;
         }
         EventQueue.invokeLater(() -> {
-            java.awt.Rectangle b = c.getBounds();
+            Rectangle b = c.getBounds();
             c.setBounds(b.x, b.y, b.width, b.height + 1);
             c.setBounds(b);
         });
@@ -360,25 +380,25 @@ public class JGLCanvas extends JPanel {
      * (as the Vulkan path does with its CAMetalLayer), so every reshape sizes it.
      */
     private static void adoptGLLayer(Canvas c) {
-        long msgSend = org.lwjgl.system.macosx.ObjCRuntime.getLibrary().getFunctionAddress("objc_msgSend");
-        try (org.lwjgl.awt.AWT awt = new org.lwjgl.awt.AWT(c)) {
+        long msgSend = ObjCRuntime.getLibrary().getFunctionAddress("objc_msgSend");
+        try (AWT awt = new AWT(c)) {
             long surfaceLayers = awt.getPlatformInfo();
             long inter = objc(surfaceLayers, "layer", msgSend);
             long sublayers = inter == 0 ? 0 : objc(inter, "sublayers", msgSend);
             long gl = sublayers == 0 ? 0 : objc(sublayers, "firstObject", msgSend);
             if (gl != 0) {
-                org.lwjgl.system.JNI.callPPPPV(surfaceLayers,
-                        org.lwjgl.system.macosx.ObjCRuntime.sel_getUid("performSelectorOnMainThread:withObject:waitUntilDone:"),
-                        org.lwjgl.system.macosx.ObjCRuntime.sel_getUid("setLayer:"), gl,
-                        org.lwjgl.system.macosx.ObjCRuntime.YES, msgSend);
+                JNI.callPPPPV(surfaceLayers,
+                        ObjCRuntime.sel_getUid("performSelectorOnMainThread:withObject:waitUntilDone:"),
+                        ObjCRuntime.sel_getUid("setLayer:"), gl,
+                        ObjCRuntime.YES, msgSend);
             }
-        } catch (java.awt.AWTException e) {
+        } catch (AWTException e) {
             log.log(Level.FINE, "Couldn't re-home the GL layer", e);
         }
     }
 
     private static long objc(long obj, String sel, long msgSend) {
-        return org.lwjgl.system.JNI.invokePPP(obj, org.lwjgl.system.macosx.ObjCRuntime.sel_getUid(sel), msgSend);
+        return JNI.invokePPP(obj, ObjCRuntime.sel_getUid(sel), msgSend);
     }
 
     private static float scale(Canvas c) {
@@ -485,7 +505,7 @@ public class JGLCanvas extends JPanel {
     }
 
     @Override
-    public void setMinimumSize(java.awt.Dimension d) {
+    public void setMinimumSize(Dimension d) {
         super.setMinimumSize(d);
         if (mSurface != null) {
             mSurface.canvas().setMinimumSize(d);
@@ -677,8 +697,8 @@ public class JGLCanvas extends JPanel {
                 adoptGLLayer(this);
             }
             nudgeBounds(this);
-            mRenderer = org.lwjgl.opengl.GL11C.glGetString(org.lwjgl.opengl.GL11C.GL_VERSION)
-                    + ", " + org.lwjgl.opengl.GL11C.glGetString(org.lwjgl.opengl.GL11C.GL_RENDERER);
+            mRenderer = GL11C.glGetString(GL11C.GL_VERSION)
+                    + ", " + GL11C.glGetString(GL11C.GL_RENDERER);
         }
 
         @Override

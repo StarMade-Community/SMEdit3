@@ -10,6 +10,8 @@ package smc.smedit.util.voxel;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collections;
+
 import org.junit.jupiter.api.Test;
 
 import smc.smedit.mods.IPluginCallback;
@@ -41,7 +43,7 @@ class MeshVoxelizerTest {
     @Test
     void hollowCubeIsWatertightAndSolidFillsInterior() {
         Hull3f cube = unitCube();
-        ColorPalette empty = ColorPalette.fromBlockIds(java.util.Collections.emptyList());
+        ColorPalette empty = ColorPalette.fromBlockIds(Collections.emptyList());
 
         VoxelGrid hollow = MeshVoxelizer.voxelize(cube, 16, false, empty, BASE, cb());
         assertTrue(hollow.occupiedCount() > 0, "surface voxelization produced no voxels");
@@ -67,7 +69,7 @@ class MeshVoxelizerTest {
             rotate(t.getB());
             rotate(t.getC());
         }
-        ColorPalette empty = ColorPalette.fromBlockIds(java.util.Collections.emptyList());
+        ColorPalette empty = ColorPalette.fromBlockIds(Collections.emptyList());
         VoxelGrid solid = MeshVoxelizer.voxelize(cube, 24, true, empty, BASE, cb());
         assertTrue(solid.isSet(solid.getSizeX() / 2, solid.getSizeY() / 2, solid.getSizeZ() / 2),
                 "rotated cube's interior center must fill — surface must be watertight on diagonal faces");

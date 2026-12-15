@@ -24,6 +24,7 @@ import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ship.logic.Smbp5Logic;
+import smc.smedit.ui.logic.ShipSpec;
 import smc.smedit.vecmath.Matrix4f;
 
 /**
@@ -180,9 +181,9 @@ public final class SceneObject {
     }
 
     /** The blueprint this object came from or was last saved as (where Save writes it), or null. */
-    private smc.smedit.ui.logic.ShipSpec saveTarget;
+    private ShipSpec saveTarget;
 
-    public smc.smedit.ui.logic.ShipSpec getSaveTarget() {
+    public ShipSpec getSaveTarget() {
         return saveTarget;
     }
 
@@ -191,13 +192,13 @@ public final class SceneObject {
      * source ({@code blueprint} / {@code default-blueprint} + its name), so a saved scene
      * remembers it.
      */
-    public void setSaveTarget(smc.smedit.ui.logic.ShipSpec spec) {
+    public void setSaveTarget(ShipSpec spec) {
         saveTarget = spec;
         boolean bp = spec != null && spec.getName() != null
-                && (spec.getType() == smc.smedit.ui.logic.ShipSpec.BLUEPRINT
-                || spec.getType() == smc.smedit.ui.logic.ShipSpec.DEFAULT_BLUEPRINT);
+                && (spec.getType() == ShipSpec.BLUEPRINT
+                || spec.getType() == ShipSpec.DEFAULT_BLUEPRINT);
         sourceType = !bp ? null
-                : spec.getType() == smc.smedit.ui.logic.ShipSpec.DEFAULT_BLUEPRINT ? SOURCE_DEFAULT_BLUEPRINT
+                : spec.getType() == ShipSpec.DEFAULT_BLUEPRINT ? SOURCE_DEFAULT_BLUEPRINT
                 : SOURCE_BLUEPRINT;
         sourceName = bp ? spec.getName() : null;
     }

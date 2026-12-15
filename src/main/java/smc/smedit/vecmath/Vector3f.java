@@ -30,6 +30,8 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A 3-element vector that is represented by single-precision floating point
@@ -37,7 +39,7 @@ package smc.smedit.vecmath;
  * normalized.
  *
  */
-public class Vector3f extends Tuple3f implements java.io.Serializable {
+public class Vector3f extends Tuple3f implements Serializable {
 
     // Combatible with 1.1
     static final long serialVersionUID = -7031930069184524614L;

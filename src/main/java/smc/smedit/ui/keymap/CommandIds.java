@@ -2,6 +2,7 @@ package smc.smedit.ui.keymap;
 
 import java.util.Locale;
 
+import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.ui.tool.EditorTool;
 
@@ -88,7 +89,7 @@ public final class CommandIds {
      */
     public static String operation(IBlocksPlugin plugin) {
         String id = "op." + plugin.getClass().getName();
-        boolean fromFactory = !smc.smedit.logic.StarMadeLogic.getInstance().getBlocksPlugins().contains(plugin);
+        boolean fromFactory = !StarMadeLogic.getInstance().getBlocksPlugins().contains(plugin);
         return fromFactory ? id + "#" + plugin.getName() : id;
     }
 }

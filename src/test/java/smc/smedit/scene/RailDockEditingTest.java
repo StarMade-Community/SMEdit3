@@ -7,23 +7,32 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import smc.smedit.data.Blocks;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
+import smc.smedit.data.UndoBuffer;
+import smc.smedit.ent.logic.TagLogic;
 import smc.smedit.logic.BlueprintLogic;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Blueprint;
 import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ship.logic.RailPose;
+import smc.smedit.ship.logic.RailTag;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ui.BlockTypeColors;
+import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.vecmath.Point3i;
 
 /** Phase 3a rail editing: undock, turret aim and rotator angle. Needs a local StarMade install. */
@@ -103,17 +112,17 @@ class RailDockEditingTest {
                 if (tag == null) {
                     continue;
                 }
-                var root = smc.smedit.ent.logic.TagLogic.readFile(new java.io.ByteArrayInputStream(tag), true);
-                assertArrayEquals(tag, smc.smedit.ship.logic.RailTag.encode(root), d.getName() + "/" + c);
+                var root = TagLogic.readFile(new ByteArrayInputStream(tag), true);
+                assertArrayEquals(tag, RailTag.encode(root), d.getName() + "/" + c);
                 RailPose.Dock dock = RailPose.dock(tag);
                 if (dock == null) {
                     continue;
                 }
                 // Rebuilt from the same blocks, at rest: the same pose as the game's tag at rest.
-                byte[] rebuilt = smc.smedit.ship.logic.RailTag.docked(tag, "P", "C", dock.rail(), dock.docker());
+                byte[] rebuilt = RailTag.docked(tag, "P", "C", dock.rail(), dock.docker());
                 assertArrayEquals(RailPose.childToParent(dock.rail(), dock.docker()),
                         RailPose.childToParent(rebuilt), 1e-6, d.getName() + "/" + c);
-                byte[] fresh = smc.smedit.ship.logic.RailTag.docked(null, "P", "C", dock.rail(), dock.docker());
+                byte[] fresh = RailTag.docked(null, "P", "C", dock.rail(), dock.docker());
                 assertArrayEquals(RailPose.childToParent(rebuilt), RailPose.childToParent(fresh), 1e-9);
                 checked++;
             }
@@ -181,16 +190,16 @@ class RailDockEditingTest {
     @Test
     void railRuleMatchesTheGame() {
         home();
-        assertTrue(RailPose.isRail(smc.smedit.data.Blocks.RAIL_BASIC.getId()));
-        assertTrue(RailPose.isRail(smc.smedit.data.Blocks.RAIL_TURRET_AXIS.getId()));
-        assertTrue(RailPose.isRail(smc.smedit.data.Blocks.RAIL_ROTATOR_CLOCK_WISE.getId()));
-        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.RAIL_DOCKER.getId()));
-        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.SHIPYARD_CORE_ANCHOR.getId()));
-        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.PICKUP_POINT.getId()));
-        assertFalse(RailPose.isRail(smc.smedit.data.Blocks.SHIP_CORE.getId()));
+        assertTrue(RailPose.isRail(Blocks.RAIL_BASIC.getId()));
+        assertTrue(RailPose.isRail(Blocks.RAIL_TURRET_AXIS.getId()));
+        assertTrue(RailPose.isRail(Blocks.RAIL_ROTATOR_CLOCK_WISE.getId()));
+        assertFalse(RailPose.isRail(Blocks.RAIL_DOCKER.getId()));
+        assertFalse(RailPose.isRail(Blocks.SHIPYARD_CORE_ANCHOR.getId()));
+        assertFalse(RailPose.isRail(Blocks.PICKUP_POINT.getId()));
+        assertFalse(RailPose.isRail(Blocks.SHIP_CORE.getId()));
         // No orientable block drawn as a 3D model counts as a track.
-        for (short id : smc.smedit.ui.BlockTypeColors.BLOCK_LOD_SHAPE.keySet()) {
-            if (id != smc.smedit.data.Blocks.RAIL_TURRET_AXIS.getId()) {
+        for (short id : BlockTypeColors.BLOCK_LOD_SHAPE.keySet()) {
+            if (id != Blocks.RAIL_TURRET_AXIS.getId()) {
                 assertFalse(RailPose.isRail(id), "LOD block " + id);
             }
         }
@@ -223,12 +232,12 @@ class RailDockEditingTest {
         Loaded l = open(src);
         SceneModel m = l.model();
         SceneObject child = l.kids().get(2);
-        var pose = new smc.smedit.vecmath.Matrix4f(child.getTransform());
+        var pose = new Matrix4f(child.getTransform());
         byte[] tag = l.root().getMeta().getRailTag("ATTACHED_2");
 
         m.setDockParent(child, null);
         assertEquals(null, l.root().getMeta().getRailTag("ATTACHED_2"));
-        smc.smedit.data.UndoBuffer grid = new smc.smedit.data.UndoBuffer();
+        UndoBuffer grid = new UndoBuffer();
         grid.checkpoint(child.getGrid()); // a later block edit (on a grid small enough to snapshot)
 
         assertFalse(m.undoDockIfLatest(grid), "the grid edit is newer");
@@ -323,7 +332,7 @@ class RailDockEditingTest {
         assumeTrue(new File(src, "ATTACHED_2/header.smbph").isFile(), "fixture not present");
         Loaded l = open(src);
         SceneObject last = l.kids().get(2);
-        var before = new smc.smedit.vecmath.Matrix4f(last.getTransform());
+        var before = new Matrix4f(last.getTransform());
 
         l.model().setDockParent(last, null);
         assertEquals(null, last.getDockParentId());
@@ -342,7 +351,7 @@ class RailDockEditingTest {
     void rotatorAngleIsWrittenToADisplayModuleBesideIt(@TempDir File tmp) throws Exception {
         File[] dirs = new File(home(), "blueprints").listFiles();
         // Smallest first: loading the whole tree of a big blueprint needs more heap than tests get.
-        java.util.Arrays.sort(dirs, java.util.Comparator.comparingLong(RailDockEditingTest::size));
+        Arrays.sort(dirs, Comparator.comparingLong(RailDockEditingTest::size));
         int enclosed = 0;
         for (File d : dirs) {
             String folder = rotatorChild(d);
@@ -353,7 +362,7 @@ class RailDockEditingTest {
             SceneObject child = l.kids().stream().filter(k -> folder.equals(k.getAttachedName())).findFirst().orElseThrow();
             try {
                 l.model().setRotatorDegrees(child, 37.5f);
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 enclosed++; // no display module and no room for one: the user is told to place it
                 continue;
             }

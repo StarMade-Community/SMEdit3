@@ -19,21 +19,30 @@ package smc.smedit.ui.lwjgl;
 
 import java.awt.Color;
 import java.awt.geom.Rectangle2D;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
+import java.nio.ShortBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import smc.smedit.data.RenderPoly;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.shape.ShapeTable;
 import smc.smedit.ui.BlockTypeColors;
 import smc.smedit.util.jgl.obj.JGLGroup;
 import smc.smedit.util.jgl.obj.tri.JGLObj;
 import smc.smedit.util.lwjgl.win.GraphicsSettings;
 import smc.smedit.util.lwjgl.win.JGLTextureCache;
 import smc.smedit.vecmath.Color3f;
+import smc.smedit.vecmath.Color4f;
 import smc.smedit.vecmath.Point2f;
 import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.Point3i;
@@ -128,7 +137,7 @@ public class LWJGLRenderLogic {
         JGLObj obj = infoToObj(info);
         obj.setTransparent(true);
         if (plain && obj.getColorBuffer() != null) {
-            java.nio.FloatBuffer cb = obj.getColorBuffer();
+            FloatBuffer cb = obj.getColorBuffer();
             float[] c = new float[cb.limit()];
             cb.get(0, c);
             for (int i = 3; i < c.length; i += 4) {
@@ -136,7 +145,7 @@ public class LWJGLRenderLogic {
             }
             obj.setColors(c);
         } else {
-            obj.setTextureColor(new smc.smedit.vecmath.Color4f(1f, 1f, 1f, OPEN_DOOR_ALPHA));
+            obj.setTextureColor(new Color4f(1f, 1f, 1f, OPEN_DOOR_ALPHA));
         }
         return obj;
     }
@@ -250,7 +259,7 @@ public class LWJGLRenderLogic {
         } else if (style == BlockTypeColors.STYLE_INNER_CORNER) {
             // Concave: its corner's two wedges joined. Each is drawn whole; where they
             // overlap, each one's faces are inside the other.
-            for (int w : smc.smedit.ship.shape.ShapeTable.innerCornerWedges(b.getOrientation())) {
+            for (int w : ShapeTable.innerCornerWedges(b.getOrientation())) {
                 addWedge(group, grid, p, b, wedgeCutFaces(w));
             }
             return;
@@ -317,7 +326,7 @@ public class LWJGLRenderLogic {
 
     /** @return the two cut faces for a wedge orientation byte. */
     public static int[] wedgeCutFaces(int orientation) {
-        return smc.smedit.ship.shape.ShapeTable.wedgeCutFaces(orientation);
+        return ShapeTable.wedgeCutFaces(orientation);
     }
 
     public static float[] faceDir(int face) {
@@ -735,7 +744,7 @@ public class LWJGLRenderLogic {
     }
 
     /** Appends one coloured line segment (two endpoints, two matching colours). */
-    public static void addLine(java.util.List<Point3f> verts, java.util.List<Color3f> colors,
+    public static void addLine(List<Point3f> verts, List<Color3f> colors,
             Point3f a, Point3f b, Color3f color) {
         verts.add(a);
         verts.add(b);
@@ -748,7 +757,7 @@ public class LWJGLRenderLogic {
      * per-vertex colours — the cheap 2D-line primitive used for the axis guide and
      * grid (no faces, no textures). Returns {@code null} if there's nothing to draw.
      */
-    public static JGLObj linesToObj(java.util.List<Point3f> verts, java.util.List<Color3f> colors) {
+    public static JGLObj linesToObj(List<Point3f> verts, List<Color3f> colors) {
         if (verts == null || verts.isEmpty()) {
             return null;
         }
@@ -781,7 +790,7 @@ public class LWJGLRenderLogic {
      * blocks are left out, so it outlines the surface.
      */
     public static void addPreviewBlocks(MeshInfo info, SparseMatrix<Block> blocks) {
-        for (java.util.Iterator<Point3i> i = blocks.iteratorNonNull(); i.hasNext();) {
+        for (Iterator<Point3i> i = blocks.iteratorNonNull(); i.hasNext();) {
             Point3i p = i.next();
             Block b = blocks.get(p);
             int from = info.colors.size();
@@ -795,13 +804,13 @@ public class LWJGLRenderLogic {
         }
     }
 
-    public static void addSelectionCells(MeshInfo group, java.util.Collection<Point3i> cells,
+    public static void addSelectionCells(MeshInfo group, Collection<Point3i> cells,
             short[] colors, float e) {
         if (cells == null || cells.isEmpty()) {
             return;
         }
-        java.util.Set<Point3i> set = (cells instanceof java.util.Set)
-                ? (java.util.Set<Point3i>) cells : new java.util.HashSet<>(cells);
+        Set<Point3i> set = (cells instanceof Set)
+                ? (Set<Point3i>) cells : new HashSet<>(cells);
         for (Point3i p : set) {
             float lox = p.x - .5f - e, loy = p.y - .5f - e, loz = p.z - .5f - e;
             float hix = p.x + .5f + e, hiy = p.y + .5f + e, hiz = p.z + .5f + e;
@@ -1032,12 +1041,12 @@ public class LWJGLRenderLogic {
             if (obj.getMode() != JGLObj.QUADS) {
                 return;
             }
-            java.nio.FloatBuffer vb = obj.getVertexBuffer();
+            FloatBuffer vb = obj.getVertexBuffer();
             if (vb == null) {
                 return;
             }
-            java.nio.IntBuffer ib = obj.getIndexIntBuffer();
-            java.nio.ShortBuffer sb = (ib == null) ? obj.getIndexShortBuffer() : null;
+            IntBuffer ib = obj.getIndexIntBuffer();
+            ShortBuffer sb = (ib == null) ? obj.getIndexShortBuffer() : null;
             int n = ib != null ? ib.limit() : (sb != null ? sb.limit() : 0);
             int quads = n / 4;
             if (quads < 2) {
@@ -1070,7 +1079,7 @@ public class LWJGLRenderLogic {
                 float dx = cx - cam.x, dy = cy - cam.y, dz = cz - cam.z;
                 dist[q] = dx * dx + dy * dy + dz * dz;
             }
-            java.util.Arrays.sort(order, (a, b) -> Float.compare(dist[b], dist[a])); // farthest first
+            Arrays.sort(order, (a, b) -> Float.compare(dist[b], dist[a])); // farthest first
             if (ib != null) {
                 for (int q = 0; q < quads; q++) {
                     int src = order[q] * 4;

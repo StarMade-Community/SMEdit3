@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
@@ -123,7 +124,7 @@ class ScriptingTest {
 
     @Test
     void menuItemsAndEditorSourceRun() throws Exception {
-        List<String> labels = new java.util.ArrayList<>();
+        List<String> labels = new ArrayList<>();
         ScriptHost host = new ScriptHost(null);
         host.setMenuSink(labels::add);
         try (ScriptEngine e = new ScriptEngine(host, out::append, err::append)) {

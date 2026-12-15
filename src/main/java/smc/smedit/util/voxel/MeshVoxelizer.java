@@ -19,6 +19,7 @@ package smc.smedit.util.voxel;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayDeque;
+import java.util.BitSet;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -193,7 +194,7 @@ public final class MeshVoxelizer {
         int sx = grid.getSizeX();
         int sy = grid.getSizeY();
         int sz = grid.getSizeZ();
-        java.util.BitSet outside = new java.util.BitSet(grid.cellCount());
+        BitSet outside = new BitSet(grid.cellCount());
         ArrayDeque<int[]> stack = new ArrayDeque<>();
         // Seed from every empty border voxel.
         for (int x = 0; x < sx; x++) {

@@ -30,13 +30,15 @@
  */
 package smc.smedit.vecmath;
 
+import java.io.Serializable;
+
 
 /**
  * A 2 element point that is represented by single precision floating point x,y
  * coordinates.
  *
  */
-public class Point2f extends Tuple2f implements java.io.Serializable {
+public class Point2f extends Tuple2f implements Serializable {
 
     // Compatible with 1.1
     static final long serialVersionUID = -4801347926528714435L;

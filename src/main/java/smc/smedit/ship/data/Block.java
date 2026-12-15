@@ -59,8 +59,8 @@ public final class Block {
      * the stored active bit after the type, so this never overrides what a file says.
      */
     public void setBlockID(short blockID) {
-        if (blockID != mBlockID && smc.smedit.ui.BlockTypeColors.canActivate(blockID)
-                && !smc.smedit.ui.BlockTypeColors.canActivate(mBlockID)) {
+        if (blockID != mBlockID && BlockTypeColors.canActivate(blockID)
+                && !BlockTypeColors.canActivate(mBlockID)) {
             mActive = true;
         }
         mBlockID = blockID;
