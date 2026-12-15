@@ -80,6 +80,25 @@ public final class BlockGroups {
     public static final Map<Short, short[]> CONTROLLING = new HashMap<>();
     /** Block ids that are directly controlled by the ship core (top-level systems). */
     public static final Set<Short> CONTROLLED_BY_CORE = new HashSet<>();
+    /**
+     * Weapon combination roles from {@code BlockConfig.xml} ({@code <MainCombinationController>} etc.):
+     * a main computer (cannon, missile, beam) takes one main computer as support and one effect
+     * computer; a support computer (salvage, astrotech) takes one main computer as support.
+     */
+    public static final Set<Short> MAIN_COMBINATION = new HashSet<>();
+    public static final Set<Short> SUPPORT_COMBINATION = new HashSet<>();
+    public static final Set<Short> EFFECT_COMBINATION = new HashSet<>();
+
+    /** SM ElementInformation.isCombiConnectSupport: main → main, or support → main. */
+    public static boolean canTakeSupport(short controller, short to) {
+        return MAIN_COMBINATION.contains(to)
+                && (MAIN_COMBINATION.contains(controller) || SUPPORT_COMBINATION.contains(controller));
+    }
+
+    /** SM ElementInformation.isCombiConnectEffect: main → effect. */
+    public static boolean canTakeEffect(short controller, short to) {
+        return MAIN_COMBINATION.contains(controller) && EFFECT_COMBINATION.contains(to);
+    }
 
     // ---- Hull / armor family index (built lazily from block names) ----------
     // Tiers and shape suffixes are structural naming conventions (they do not drift

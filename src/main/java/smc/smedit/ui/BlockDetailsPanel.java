@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -47,6 +48,8 @@ import smc.smedit.scene.SceneModel;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.logic.ConnectionLogic;
 import smc.smedit.ship.logic.RailPose;
+import smc.smedit.ship.logic.ShipLogic;
+import smc.smedit.ship.logic.WeaponLogic;
 import smc.smedit.ship.logic.ConnectionLogic.Link;
 import smc.smedit.ui.display.DisplayEditorDialog;
 import smc.smedit.ui.display.DisplayPreview;
@@ -88,6 +91,10 @@ final class BlockDetailsPanel extends JPanel {
     /** What {@link #mRail} shows, so angle edits don't rebuild it under the cursor. */
     private String mRailKey;
 
+    private final JPanel mWeapon = new JPanel();
+    /** Set while the Weapon tab's pickers are being filled, so that doesn't count as a pick. */
+    private boolean mFillingWeapon;
+
     private Point3i mFocus;
 
     BlockDetailsPanel(Supplier<RenderPanel> renderer) {
@@ -104,6 +111,11 @@ final class BlockDetailsPanel extends JPanel {
         JPanel railHost = new JPanel(new BorderLayout());
         railHost.add(mRail, BorderLayout.NORTH);
         mTabs.addTab("Rail", new JScrollPane(railHost));
+        mWeapon.setLayout(new BoxLayout(mWeapon, BoxLayout.Y_AXIS));
+        mWeapon.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        JPanel weaponHost = new JPanel(new BorderLayout());
+        weaponHost.add(mWeapon, BorderLayout.NORTH);
+        mTabs.addTab("Weapon", new JScrollPane(weaponHost));
         add(mTabs, BorderLayout.CENTER);
         setMinimumSize(new Dimension(150, 120));
         SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
@@ -338,6 +350,7 @@ final class BlockDetailsPanel extends JPanel {
             mSelectLinked.setEnabled(false);
             showDisplay(null, null, null);
             showRail(null, null);
+            showWeapon(null, grid);
             mTabs.setTitleAt(0, "Connections");
             return;
         }
@@ -358,6 +371,7 @@ final class BlockDetailsPanel extends JPanel {
 
         showDisplay(b, grid, PluginUtils.getMeta(sm, grid));
         showRail(b, PluginUtils.owner(sm, grid));
+        showWeapon(b, grid);
     }
 
     private void showDisplay(Block b, SparseMatrix<Block> grid, BlueprintMeta meta) {
@@ -516,6 +530,159 @@ final class BlockDetailsPanel extends JPanel {
         }
     }
 
+    // ------------------------------------------------------------------ weapon
+
+    /**
+     * The Weapon tab, for a weapon or support computer: its module groups (and linking the modules
+     * touching it), its support and effect computers, and what uses it as support.
+     */
+    private void showWeapon(Block b, SparseMatrix<Block> grid) {
+        boolean enabled = b != null && WeaponLogic.isWeaponComputer(b.getBlockID());
+        mTabs.setEnabledAt(3, enabled);
+        if (!enabled && mTabs.getSelectedIndex() == 3) {
+            mTabs.setSelectedIndex(0);
+        }
+        mWeapon.removeAll();
+        if (!enabled) {
+            mWeapon.add(muted("Only weapon and support computers have weapon settings."));
+            mWeapon.revalidate();
+            mWeapon.repaint();
+            return;
+        }
+        StarMade sm = StarMadeLogic.getInstance();
+        Logic logic = PluginUtils.getLogic(sm, grid, false);
+        short id = b.getBlockID();
+        boolean main = BlockGroups.MAIN_COMBINATION.contains(id);
+        Point3i core = coreOf(grid);
+
+        // ---- modules
+        mWeapon.add(section("Modules"));
+        List<Set<Point3i>> groups = WeaponLogic.moduleGroups(logic, grid, mFocus);
+        int modules = groups.stream().mapToInt(Set::size).sum();
+        String moduleName = WeaponLogic.moduleTypes(id).stream().findFirst().map(BlockDetailsPanel::name).orElse("modules");
+        mWeapon.add(line(new JLabel(modules == 0 ? "No " + moduleName + " linked"
+                : String.format("<html><b>%,d</b> %s in <b>%d</b> group%s (largest %,d)</html>", modules, moduleName,
+                        groups.size(), groups.size() == 1 ? "" : "s", groups.get(0).size()))));
+        if (groups.size() > 1) {
+            mWeapon.add(line(muted("Each touching group fires on its own, like a separate barrel.")));
+        }
+        JPanel mb = line(button("Link touching",
+                "Link every " + moduleName + " block touching this computer or its linked modules, spreading through "
+                + "touching ones (modules linked to another computer are left alone)", () -> {
+                    edit(l -> {
+                        int n = WeaponLogic.linkTouchingModules(l, grid, mFocus);
+                        if (n == 0) {
+                            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this,
+                                    "No unlinked " + moduleName + " blocks touch this computer or its modules.",
+                                    "Link modules", JOptionPane.INFORMATION_MESSAGE));
+                        }
+                    });
+                }));
+        JButton unlink = button("Unlink all", "Remove every module link of this computer", () ->
+                edit(l -> WeaponLogic.unlinkModules(l, grid, mFocus)));
+        unlink.setEnabled(modules > 0);
+        mb.add(unlink);
+        JButton select = button("Select", "Add every linked module to the selection", () -> {
+            Set<Point3i> cells = new LinkedHashSet<>();
+            groups.forEach(cells::addAll);
+            sm.getSelection().addAll(cells);
+        });
+        select.setEnabled(modules > 0);
+        mb.add(select);
+        mWeapon.add(mb);
+
+        // ---- combination
+        mWeapon.add(section("Combination"));
+        mWeapon.add(comboRow("Support", grid, logic, WeaponLogic.support(logic, grid, mFocus),
+                WeaponLogic.candidates(grid, mFocus, true),
+                "Another weapon computer whose modules add their effect to this one (main → support). "
+                + "It leaves the hotbar while it's support.",
+                t -> edit(l -> WeaponLogic.setSupport(l, grid, mFocus, t, core))));
+        if (main) {
+            mWeapon.add(comboRow("Effect", grid, logic, WeaponLogic.effect(logic, grid, mFocus),
+                    WeaponLogic.candidates(grid, mFocus, false),
+                    "An effect computer (EM, heat, kinetic) whose modules add their effect to this weapon",
+                    t -> edit(l -> WeaponLogic.setEffect(l, grid, mFocus, t, core))));
+        }
+        for (Point3i user : WeaponLogic.usedBy(logic, grid, mFocus)) {
+            JPanel row = line(new JLabel("<html>Used by <b>" + name(grid.get(user).getBlockID()) + "</b> " + pos(user) + "</html>"));
+            row.add(button("Go to", "Select that computer", () -> follow(user)));
+            mWeapon.add(row);
+        }
+        if (core != null) {
+            boolean onBar = ConnectionLogic.controlledBy(logic, core).stream().anyMatch(l -> l.controlled().equals(mFocus));
+            mWeapon.add(line(muted(onBar ? "On the core's hotbar." : "Not on the core's hotbar.")));
+        }
+        mWeapon.revalidate();
+        mWeapon.repaint();
+    }
+
+    /** A labelled picker of computers for one combination slot, with None and a Go to button. */
+    private JPanel comboRow(String label, SparseMatrix<Block> grid, Logic logic, Point3i current, List<Point3i> options,
+            String tip, java.util.function.Consumer<Point3i> pick) {
+        List<Point3i> all = new ArrayList<>(options);
+        if (current != null && !all.contains(current)) {
+            all.add(0, current);
+        }
+        JComboBox<String> box = new JComboBox<>();
+        box.setToolTipText(tip);
+        mFillingWeapon = true;
+        box.addItem("None");
+        for (Point3i p : all) {
+            List<Point3i> users = WeaponLogic.usedBy(logic, grid, p);
+            users.remove(mFocus);
+            box.addItem(name(grid.get(p).getBlockID()) + " " + pos(p) + (users.isEmpty() ? "" : " (in use)"));
+        }
+        box.setSelectedIndex(current == null ? 0 : all.indexOf(current) + 1);
+        mFillingWeapon = false;
+        box.addActionListener(e -> {
+            if (!mFillingWeapon) {
+                int i = box.getSelectedIndex();
+                Point3i t = i <= 0 ? null : all.get(i - 1);
+                if (t != null && !WeaponLogic.usedBy(logic, grid, t).stream().allMatch(mFocus::equals)) {
+                    int ok = JOptionPane.showConfirmDialog(this, name(grid.get(t).getBlockID()) + " " + pos(t)
+                            + " already serves another weapon; it will move to this one.", label,
+                            JOptionPane.OK_CANCEL_OPTION);
+                    if (ok != JOptionPane.OK_OPTION) {
+                        SwingUtilities.invokeLater(this::refresh);
+                        return;
+                    }
+                }
+                pick.accept(t);
+            }
+        });
+        JPanel row = field(label, box);
+        if (current != null) {
+            row.add(button("Go to", "Select the " + label.toLowerCase() + " computer", () -> follow(current)));
+        }
+        if (options.isEmpty() && current == null) {
+            row.add(muted("none on this entity"));
+            box.setEnabled(false);
+        }
+        return row;
+    }
+
+    /** The ship core this grid's hotbar hangs off, or null for entities without one. */
+    private static Point3i coreOf(SparseMatrix<Block> grid) {
+        if (!ShipLogic.hasCore(PluginUtils.getKind(StarMadeLogic.getInstance(), grid))) {
+            return null;
+        }
+        Point3i c = ShipLogic.core();
+        Block b = grid.get(c);
+        return b != null && b.getBlockID() == Blocks.SHIP_CORE.getId() ? c : null;
+    }
+
+    /** Runs a control-map edit as one undo step, then refreshes. */
+    private void edit(java.util.function.Consumer<Logic> change) {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        if (grid == null) {
+            return;
+        }
+        checkpoint(grid);
+        change.accept(PluginUtils.getLogic(StarMadeLogic.getInstance(), grid, true));
+        edited();
+    }
+
     private static JSpinner degrees(double value, double min, double max) {
         return new JSpinner(new SpinnerNumberModel(Math.max(min, Math.min(max, value)), min, max, 5.0));
     }
@@ -527,10 +694,15 @@ final class BlockDetailsPanel extends JPanel {
     }
 
     private static JPanel line(Component c) {
-        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        // As tall as what's in it now, however much is added later; as wide as there's room for.
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2)) {
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
         p.setAlignmentX(Component.LEFT_ALIGNMENT);
         p.add(c);
-        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, p.getPreferredSize().height));
         return p;
     }
 

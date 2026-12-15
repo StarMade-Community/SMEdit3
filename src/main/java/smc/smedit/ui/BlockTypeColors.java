@@ -799,6 +799,15 @@ public class BlockTypeColors {
                         BlockGroups.CONTROLLING.put(id, arr);
                     }
                 }
+                if ("true".equalsIgnoreCase(String.valueOf(XMLUtils.getTextTag(n, "MainCombinationController")).trim())) {
+                    BlockGroups.MAIN_COMBINATION.add(id);
+                }
+                if ("true".equalsIgnoreCase(String.valueOf(XMLUtils.getTextTag(n, "SupportCombinationController")).trim())) {
+                    BlockGroups.SUPPORT_COMBINATION.add(id);
+                }
+                if ("true".equalsIgnoreCase(String.valueOf(XMLUtils.getTextTag(n, "EffectCombinationController")).trim())) {
+                    BlockGroups.EFFECT_COMBINATION.add(id);
+                }
                 for (Node e : XMLUtils.findNodes(n, "ControlledBy/Element")) {
                     String ref = XMLUtils.getText(e);
                     if (ref != null && "SHIP_CORE".equals(ref.trim())) {
