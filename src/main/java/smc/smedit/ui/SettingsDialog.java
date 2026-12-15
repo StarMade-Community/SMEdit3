@@ -21,6 +21,7 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
@@ -30,10 +31,11 @@ import javax.swing.border.EmptyBorder;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ui.lwjgl.sky.SkyPreset;
 import smc.smedit.util.ThemeManager;
+import smc.smedit.util.lwjgl.win.GraphicsSettings;
 
 /**
- * The in-app Preferences dialog: a tabbed panel for Appearance (theme), Layout,
- * StarMade folder and Performance. Replaces the old startup options screen. All
+ * The in-app Preferences dialog: a tabbed panel for Appearance (theme), Graphics
+ * (viewport lighting presets), Layout, StarMade folder, Performance, Snapping and Keymap (key bindings). Replaces the old startup options screen. All
  * settings persist to the shared prefs ({@link StarMadeLogic#getProps()}); the
  * theme applies live, the rest note that they take effect after a restart.
  */
@@ -57,6 +59,22 @@ public class SettingsDialog extends JDialog {
     private JComboBox<String> textureCombo;
     private JCheckBox gpuCheck;
     private JComboBox<smc.smedit.util.lwjgl.win.Backend> rendererCombo;
+    private smc.smedit.ui.keymap.KeymapPanel keymapPanel;
+    private JSpinner rotateSnapSpinner;
+    private JSpinner rotateFineSpinner;
+    private JComboBox<String> moveFineCombo;
+    private static final double[] MOVE_FINE_STEPS = {0.25, 0.5};
+
+    // Graphics previews live, like the theme: Cancel goes back to the last applied settings.
+    private GraphicsSettings committedGraphics = GraphicsSettings.current();
+    private JComboBox<GraphicsSettings.Preset> presetCombo;
+    private JComboBox<GraphicsSettings.Lighting> lightingCombo;
+    private JComboBox<GraphicsSettings.AmbientOcclusion> aoCombo;
+    private JComboBox<GraphicsSettings.Shadows> shadowsCombo;
+    private JCheckBox cameraLightCheck;
+    private JSlider ambientSlider;
+    private JSlider brightnessSlider;
+    private boolean syncingGraphics;
 
     // Baseline for restart-only fields, to decide whether to show the restart note.
     private String baseHome;
@@ -71,9 +89,13 @@ public class SettingsDialog extends JDialog {
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Appearance", appearanceTab());
+        tabs.addTab("Graphics", graphicsTab());
         tabs.addTab("Layout", layoutTab());
         tabs.addTab("StarMade", starMadeTab());
         tabs.addTab("Performance", performanceTab());
+        tabs.addTab("Snapping", snappingTab());
+        keymapPanel = new smc.smedit.ui.keymap.KeymapPanel();
+        tabs.addTab("Keymap", keymapPanel);
 
         snapshotBaseline();
 
@@ -82,6 +104,12 @@ public class SettingsDialog extends JDialog {
         pack();
         setMinimumSize(new Dimension(480, 340));
         setLocationRelativeTo(owner);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                revertGraphics();
+            }
+        });
     }
 
     // ---- tabs ----
@@ -106,6 +134,102 @@ public class SettingsDialog extends JDialog {
         addRow(p, 2, "Default background:", backgroundCombo);
         addNote(p, 3, "What the viewport starts with; View > Background swaps it for the session.");
         return p;
+    }
+
+    /** StarMade's graphics presets, applied to how the viewport lights entities. */
+    private JPanel graphicsTab() {
+        JPanel p = form();
+        presetCombo = new JComboBox<>(GraphicsSettings.Preset.values());
+        presetCombo.addActionListener(e -> {
+            if (syncingGraphics) {
+                return;
+            }
+            GraphicsSettings.Preset preset = (GraphicsSettings.Preset) presetCombo.getSelectedItem();
+            showGraphics(preset.apply(readGraphics()));
+            previewGraphics();
+        });
+        addRow(p, 0, "Preset:", presetCombo);
+
+        lightingCombo = new JComboBox<>(GraphicsSettings.Lighting.values());
+        lightingCombo.setToolTipText("Off: flat textures. Basic: sun and ambient light. Full: adds the game's specular highlight.");
+        addRow(p, 1, "Lighting:", lightingCombo);
+
+        aoCombo = new JComboBox<>(GraphicsSettings.AmbientOcclusion.values());
+        aoCombo.setToolTipText("Darkens block corners and creases. Changing it rebuilds the meshes.");
+        addRow(p, 2, "Ambient occlusion:", aoCombo);
+
+        shadowsCombo = new JComboBox<>(GraphicsSettings.Shadows.values());
+        shadowsCombo.setToolTipText("Sun shadows cast by the blocks. Higher is sharper and softer-edged, and costs more GPU time.");
+        addRow(p, 3, "Shadows:", shadowsCombo);
+
+        ambientSlider = new JSlider(0, 100);
+        addRow(p, 4, "Ambient light:", percentRow(ambientSlider));
+        brightnessSlider = new JSlider(25, 200);
+        addRow(p, 5, "Brightness:", percentRow(brightnessSlider));
+
+        cameraLightCheck = new JCheckBox("Light follows the camera");
+        cameraLightCheck.setToolTipText("On: lit from over your shoulder, whichever way you look. Off: a fixed sun overhead.");
+        addRow(p, 6, "", cameraLightCheck);
+        addNote(p, 7, "Previews in the viewport as you change it. Shadows need Basic or Full lighting.");
+
+        showGraphics(committedGraphics);
+        Runnable edited = () -> {
+            if (!syncingGraphics) {
+                syncingGraphics = true;
+                presetCombo.setSelectedItem(readGraphics().preset());
+                syncingGraphics = false;
+                previewGraphics();
+            }
+        };
+        lightingCombo.addActionListener(e -> edited.run());
+        aoCombo.addActionListener(e -> edited.run());
+        shadowsCombo.addActionListener(e -> edited.run());
+        cameraLightCheck.addActionListener(e -> edited.run());
+        ambientSlider.addChangeListener(e -> edited.run());
+        brightnessSlider.addChangeListener(e -> edited.run());
+        return p;
+    }
+
+    /** A slider with its value as a percentage beside it. */
+    private static JPanel percentRow(JSlider slider) {
+        JLabel value = new JLabel();
+        value.setPreferredSize(new Dimension(44, value.getPreferredSize().height));
+        Runnable show = () -> value.setText(slider.getValue() + "%");
+        slider.addChangeListener(e -> show.run());
+        show.run();
+        JPanel row = new JPanel(new BorderLayout(6, 0));
+        row.add(slider, BorderLayout.CENTER);
+        row.add(value, BorderLayout.EAST);
+        return row;
+    }
+
+    private GraphicsSettings readGraphics() {
+        return new GraphicsSettings(
+                (GraphicsSettings.Lighting) lightingCombo.getSelectedItem(),
+                (GraphicsSettings.AmbientOcclusion) aoCombo.getSelectedItem(),
+                (GraphicsSettings.Shadows) shadowsCombo.getSelectedItem(),
+                cameraLightCheck.isSelected(), ambientSlider.getValue(), brightnessSlider.getValue());
+    }
+
+    private void showGraphics(GraphicsSettings g) {
+        syncingGraphics = true;
+        lightingCombo.setSelectedItem(g.lighting());
+        aoCombo.setSelectedItem(g.ambientOcclusion());
+        shadowsCombo.setSelectedItem(g.shadows());
+        cameraLightCheck.setSelected(g.lightFollowsCamera());
+        ambientSlider.setValue(g.ambientPercent());
+        brightnessSlider.setValue(g.brightnessPercent());
+        presetCombo.setSelectedItem(g.preset());
+        syncingGraphics = false;
+    }
+
+    private void previewGraphics() {
+        GraphicsSettings.set(readGraphics());
+    }
+
+    /** On Cancel, undo an unapplied live graphics preview. */
+    private void revertGraphics() {
+        GraphicsSettings.set(committedGraphics);
     }
 
     private JPanel layoutTab() {
@@ -168,6 +292,24 @@ public class SettingsDialog extends JDialog {
         return p;
     }
 
+    private JPanel snappingTab() {
+        JPanel p = form();
+        rotateSnapSpinner = new JSpinner(new SpinnerNumberModel(
+                smc.smedit.ui.tool.Snapping.getRotate(), 1.0, 180.0, 1.0));
+        addRow(p, 0, "Rotate step (°):", rotateSnapSpinner);
+        rotateFineSpinner = new JSpinner(new SpinnerNumberModel(
+                smc.smedit.ui.tool.Snapping.getRotateFine(), 0.5, 90.0, 0.5));
+        addRow(p, 1, "Fine rotate step (°):", rotateFineSpinner);
+        moveFineCombo = new JComboBox<>(new String[]{"¼ block", "½ block"});
+        moveFineCombo.setSelectedIndex(smc.smedit.ui.tool.Snapping.getMoveFine() >= 0.5 ? 1 : 0);
+        addRow(p, 2, "Fine move step:", moveFineCombo);
+        addNote(p, 3, "<html>While dragging with the Move tool: Shift uses the fine step,<br>"
+                + (smc.smedit.ui.keymap.KeyStrokes.isMacPlatform() ? "Ctrl or Cmd" : "Ctrl")
+                + " turns snapping off. Entities move in whole blocks otherwise;<br>"
+                + "block selections always move in whole blocks.</html>");
+        return p;
+    }
+
     // ---- buttons / commit ----
 
     private JPanel buttonBar() {
@@ -180,7 +322,7 @@ public class SettingsDialog extends JDialog {
         JButton apply = new JButton("Apply");
         ok.addActionListener(e -> { commit(); dispose(); });
         apply.addActionListener(e -> commit());
-        cancel.addActionListener(e -> { revertTheme(); dispose(); });
+        cancel.addActionListener(e -> { revertTheme(); revertGraphics(); dispose(); });
         bar.add(ok);
         bar.add(Box.createHorizontalStrut(6));
         bar.add(cancel);
@@ -200,6 +342,8 @@ public class SettingsDialog extends JDialog {
                 || rendererCombo.getSelectedItem() != baseRenderer;
 
         props.setProperty("theme", selectedThemeId());
+        committedGraphics = readGraphics();
+        GraphicsSettings.set(committedGraphics);
         Object bg = backgroundCombo.getSelectedItem();
         String bgId = bg instanceof SkyPreset sky ? sky.id() : SkyPreset.RANDOM;
         if (!bgId.equals(props.getProperty(SkyPreset.PROP, SkyPreset.RANDOM)) && bg instanceof SkyPreset sky) {
@@ -214,7 +358,12 @@ public class SettingsDialog extends JDialog {
         props.setProperty("gpu.offload", String.valueOf(gpuCheck.isSelected()));
         props.setProperty(smc.smedit.util.lwjgl.win.Backend.PROP,
                 String.valueOf(rendererCombo.getSelectedItem()).toLowerCase(java.util.Locale.ROOT));
+        smc.smedit.ui.tool.Snapping.set(((Number) rotateSnapSpinner.getValue()).doubleValue(),
+                ((Number) rotateFineSpinner.getValue()).doubleValue(),
+                MOVE_FINE_STEPS[Math.max(0, moveFineCombo.getSelectedIndex())]);
+        smc.smedit.ui.tool.Snapping.store(props);
         StarMadeLogic.saveProps();
+        keymapPanel.commit(); // applies live; saves its own keys
 
         themeCommitted = true;
         snapshotBaseline();

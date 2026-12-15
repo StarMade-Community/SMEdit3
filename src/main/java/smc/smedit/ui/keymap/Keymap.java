@@ -190,6 +190,9 @@ public final class Keymap {
     }
 
     private void saveToPrefs() {
+        if (this != INSTANCE) {
+            return; // scratch keymaps (tests) never touch the user's prefs
+        }
         try {
             store(StarMadeLogic.getProps());
             StarMadeLogic.saveProps();
@@ -243,7 +246,7 @@ public final class Keymap {
             return true;
         }
         KeyStroke trigger = holdA ? kb : ka;
-        return (trigger.getModifiers() & ~InputEvent.SHIFT_DOWN_MASK) == 0;
+        return (trigger.getModifiers() & KeyStrokes.MODIFIER_MASK & ~InputEvent.SHIFT_DOWN_MASK) == 0;
     }
 
     /** Commands (other than {@code target}) whose bindings clash with {@code stroke} on {@code target}. */

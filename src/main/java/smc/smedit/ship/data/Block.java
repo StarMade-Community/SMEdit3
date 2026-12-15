@@ -35,6 +35,7 @@ public final class Block {
     public Block() {
     }
 
+    /** A new block of type {@code id}, switched on if it's activatable (as the game places it: doors closed, lights lit). */
     public Block(short id) {
         this();
         setBlockID(id);
@@ -52,7 +53,16 @@ public final class Block {
         return mBlockID;
     }
 
+    /**
+     * Sets the type. Turning a block into an activatable one (door, light, logic, …) switches it on,
+     * the game's placement default; otherwise a door made here would be saved open. Loaders set
+     * the stored active bit after the type, so this never overrides what a file says.
+     */
     public void setBlockID(short blockID) {
+        if (blockID != mBlockID && smc.smedit.ui.BlockTypeColors.canActivate(blockID)
+                && !smc.smedit.ui.BlockTypeColors.canActivate(mBlockID)) {
+            mActive = true;
+        }
         mBlockID = blockID;
     }
 

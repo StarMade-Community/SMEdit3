@@ -88,6 +88,8 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     private SparseMatrix<Block> mFilteredGrid;
     private boolean mPlainGraphics;
+    /** The ambient occlusion the current block meshes were built with. */
+    private smc.smedit.util.lwjgl.win.GraphicsSettings.AmbientOcclusion mBakedOcclusion;
     private boolean mDontDraw;
     private UndoBuffer mUndoer;
 
@@ -133,6 +135,15 @@ public class LWJGLRenderPanel extends RenderPanel {
         mUniverse.getChildren().add(mGizmo);
         mCanvas = new JGLCanvas();
         mCanvas.setScene(mScene);
+        // Lighting is read every frame; ambient occlusion is baked into the block meshes.
+        mBakedOcclusion = smc.smedit.util.lwjgl.win.GraphicsSettings.current().ambientOcclusion();
+        smc.smedit.util.lwjgl.win.GraphicsSettings.addListener(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+            var ao = smc.smedit.util.lwjgl.win.GraphicsSettings.current().ambientOcclusion();
+            if (ao != mBakedOcclusion) {
+                mBakedOcclusion = ao;
+                updateTiles();
+            }
+        }));
         setLayout(new BorderLayout());
         add("Center", mCanvas);
         // The GL canvas is a heavyweight java.awt.Canvas, which reports its current
@@ -478,6 +489,8 @@ public class LWJGLRenderPanel extends RenderPanel {
     private Point3i mMoveCellPreview;
     /** World-space offset the Move tool is previewing for a whole entity (null = none). */
     private Vector3f mMoveWorldPreview;
+    /** World transform a gizmo-ring drag is previewing on the whole entity (null = none). */
+    private Matrix4f mMoveXformPreview;
 
     /**
      * Previews a pending block-selection move by drawing the selection outline shifted
@@ -487,12 +500,22 @@ public class LWJGLRenderPanel extends RenderPanel {
     public void setBlockMovePreview(Point3i offset) {
         mMoveCellPreview = offset;
         mMoveWorldPreview = null;
+        mMoveXformPreview = null;
         updateSelectionHighlight();
     }
 
     /** Previews a pending whole-entity move by shifting its box by {@code worldOffset}. */
     public void setEntityMovePreview(Vector3f worldOffset) {
         mMoveWorldPreview = worldOffset;
+        mMoveCellPreview = null;
+        mMoveXformPreview = null;
+        updateSelectionHighlight();
+    }
+
+    /** Previews a pending whole-entity turn by applying world transform {@code delta} to its box; null clears it. */
+    public void setEntityTransformPreview(Matrix4f delta) {
+        mMoveXformPreview = delta;
+        mMoveWorldPreview = null;
         mMoveCellPreview = null;
         updateSelectionHighlight();
     }
@@ -501,6 +524,7 @@ public class LWJGLRenderPanel extends RenderPanel {
     public void clearMovePreview() {
         mMoveCellPreview = null;
         mMoveWorldPreview = null;
+        mMoveXformPreview = null;
         updateSelectionHighlight();
     }
 
@@ -544,6 +568,9 @@ public class LWJGLRenderPanel extends RenderPanel {
     /** Fraction of the axis length used as the plane handle's inset and square size. */
     private static final float GIZMO_PLANE_INSET = 0.32f;
     private static final float GIZMO_PLANE_SIZE = 0.16f;
+    /** Rotation ring radius, as a fraction of the axis length (the arrows poke out past it). */
+    private static final float GIZMO_RING_RADIUS = 0.8f;
+    private static final int GIZMO_RING_SEGMENTS = 64;
 
     private static final Color3f[] GIZMO_AXIS_COLORS = {AXIS_X, AXIS_Y, AXIS_Z};
     /** The colour a hovered / grabbed handle is drawn in. */
@@ -641,6 +668,25 @@ public class LWJGLRenderPanel extends RenderPanel {
             LWJGLRenderLogic.addLine(verts, cols, p11, p01, col);
             LWJGLRenderLogic.addLine(verts, cols, p01, p00, col);
         }
+        // Rotation rings (whole entity only): a circle about each axis, in the plane of the other two.
+        if (g.hasRings()) {
+            MoveGizmo.Handle[] rings = {MoveGizmo.Handle.RING_X, MoveGizmo.Handle.RING_Y, MoveGizmo.Handle.RING_Z};
+            float rr = len * GIZMO_RING_RADIUS;
+            for (int n = 0; n < 3; n++) {
+                Vector3f u = g.axis((n + 1) % 3);
+                Vector3f v = g.axis((n + 2) % 3);
+                Color3f col = gizmoColor(rings[n], GIZMO_AXIS_COLORS[n]);
+                Point3f prev = null;
+                for (int k = 0; k <= GIZMO_RING_SEGMENTS; k++) {
+                    double a = 2 * Math.PI * k / GIZMO_RING_SEGMENTS;
+                    Point3f q = planePoint(c, u, v, (float) (Math.cos(a) * rr), (float) (Math.sin(a) * rr));
+                    if (prev != null) {
+                        LWJGLRenderLogic.addLine(verts, cols, prev, q, col);
+                    }
+                    prev = q;
+                }
+            }
+        }
         JGLObj obj = LWJGLRenderLogic.linesToObj(verts, cols);
         synchronized (mGizmo) {
             mGizmo.getChildren().clear();
@@ -709,6 +755,35 @@ public class LWJGLRenderPanel extends RenderPanel {
             if (d < bestD) {
                 bestD = d;
                 best = axes[i];
+            }
+        }
+        if (best != null || !g.hasRings()) {
+            return best;
+        }
+        // Rotation rings: nearest projected ring segment within the pick threshold.
+        MoveGizmo.Handle[] rings = {MoveGizmo.Handle.RING_X, MoveGizmo.Handle.RING_Y, MoveGizmo.Handle.RING_Z};
+        double bestRing = 8.0;   // px
+        float rr = mGizmoLen * GIZMO_RING_RADIUS;
+        for (int n = 0; n < 3; n++) {
+            Vector3f u = g.axis((n + 1) % 3);
+            Vector3f v = g.axis((n + 2) % 3);
+            float[] prev = null;
+            for (int k = 0; k <= GIZMO_RING_SEGMENTS; k++) {
+                double a = 2 * Math.PI * k / GIZMO_RING_SEGMENTS;
+                Point3f q = planePoint(c, u, v, (float) (Math.cos(a) * rr), (float) (Math.sin(a) * rr));
+                float[] pq = RaycastPicker.project(q.x, q.y, q.z, snap);
+                if (pq == null || pq[2] > 1f) {
+                    prev = null;
+                    continue;
+                }
+                if (prev != null) {
+                    double d = segmentDist(sx, sy, prev[0], prev[1], pq[0], pq[1]);
+                    if (d < bestRing) {
+                        bestRing = d;
+                        best = rings[n];
+                    }
+                }
+                prev = pq;
             }
         }
         return best;
@@ -856,6 +931,12 @@ public class LWJGLRenderPanel extends RenderPanel {
             t.m03 += mMoveWorldPreview.x;
             t.m13 += mMoveWorldPreview.y;
             t.m23 += mMoveWorldPreview.z;
+        }
+        if (mMoveXformPreview != null) {
+            // Gizmo-ring drag: turn the box to preview the entity's new orientation.
+            Matrix4f turned = new Matrix4f();
+            turned.mul(mMoveXformPreview, t);
+            t = turned;
         }
         synchronized (mSelection) {
             mSelection.setTransform(t);
@@ -1339,6 +1420,32 @@ public class LWJGLRenderPanel extends RenderPanel {
     /** The 3D surface host (backend selection, fallback and fatal-error hooks). */
     public JGLCanvas getCanvas() {
         return mCanvas;
+    }
+
+    @Override
+    public boolean canRenderAnySize() {
+        return true;
+    }
+
+    /** Renders offscreen at any size through the active backend (see {@link JGLCanvas#capture}). */
+    @Override
+    public java.util.concurrent.CompletableFuture<java.awt.image.BufferedImage> renderImage(
+            int width, int height, boolean hideOverlays) {
+        JGLGroup[] overlays = hideOverlays
+                ? new JGLGroup[]{mSelection, mRails, mAxis, mGrid, mGizmo}
+                : new JGLGroup[0];
+        boolean[] wasCulled = new boolean[overlays.length];
+        // Both run on the render thread, around the offscreen frame only.
+        return mCanvas.capture(width, height, () -> {
+            for (int i = 0; i < overlays.length; i++) {
+                wasCulled[i] = overlays[i].isCull();
+                overlays[i].setCull(true);
+            }
+        }, () -> {
+            for (int i = 0; i < overlays.length; i++) {
+                overlays[i].setCull(wasCulled[i]);
+            }
+        });
     }
 
     @Override

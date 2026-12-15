@@ -79,9 +79,9 @@ public class ToolRail extends JPanel {
 
     private JToggleButton makeButton(EditorTool tool) {
         JToggleButton b = new JToggleButton(icon(tool));
-        String key = tool.hasShortcut() ? "  (" + tool.getMnemonic() + ")" : "";
-        b.setToolTipText("<html><b>" + tool.getDisplayName() + "</b>" + key
-                + "<br>" + tool.getTooltip() + "</html>");
+        updateTooltip(b, tool);
+        // Re-label when the key bindings change (Preferences › Keymap).
+        smc.smedit.ui.keymap.Keymap.get().addListener(() -> updateTooltip(b, tool));
         b.setFocusable(false);
         b.setAlignmentX(Component.CENTER_ALIGNMENT);
         b.setMargin(new Insets(4, 4, 4, 4));
@@ -92,6 +92,13 @@ public class ToolRail extends JPanel {
         b.putClientProperty("JButton.buttonType", "toolBarButton");
         b.addActionListener(e -> controller.setActive(tool));
         return b;
+    }
+
+    private static void updateTooltip(JToggleButton b, EditorTool tool) {
+        String keys = smc.smedit.ui.keymap.Keymap.get().bindingText(smc.smedit.ui.keymap.CommandIds.tool(tool));
+        String key = keys.isEmpty() ? "" : "  (" + keys + ")";
+        b.setToolTipText("<html><b>" + tool.getDisplayName() + "</b>" + key
+                + "<br>" + tool.getTooltip() + "</html>");
     }
 
     private static Icon icon(EditorTool tool) {

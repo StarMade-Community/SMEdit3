@@ -217,7 +217,7 @@ public class MovePlugin implements IBlocksPlugin {
                 if (tag != null) {
                     parent.getMeta().setRailTag(obj.getAttachedName(), tag);
                     model.reposeChildren(parent);
-                    notes.add("Its dock on \"" + parent.getName() + "\" was updated too; Undo won't revert that part.");
+                    notes.add("Its dock on \"" + parent.getName() + "\" was updated too.");
                 }
             }
         }

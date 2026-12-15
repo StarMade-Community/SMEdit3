@@ -35,7 +35,7 @@ public class CameraModeAction extends GenericAction {
     public CameraModeAction(RenderFrame frame) {
         mFrame = frame;
         setName("First-Person Camera");
-        setToolTipText("Free-look camera — right-drag to look, WASD to fly (toggle with C)");
+        setToolTipText("Free-look camera — right-drag to look, fly keys to move (see Preferences › Keymap)");
         setChecked(isFirstPerson());
     }
 

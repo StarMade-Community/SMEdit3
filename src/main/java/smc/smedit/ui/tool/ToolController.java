@@ -45,6 +45,8 @@ import smc.smedit.ship.shape.SlopeShapes;
 import smc.smedit.ui.RenderPanel;
 import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
 import smc.smedit.ui.lwjgl.MoveGizmo;
+import smc.smedit.vecmath.AxisAngle4f;
+import smc.smedit.vecmath.Matrix3f;
 import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.Point3i;
@@ -123,6 +125,13 @@ public final class ToolController {
          */
         default void modelEdited() {
         }
+
+        /**
+         * A brush setting changed from outside the brush panel (a key binding turned
+         * the fixed orientation or the slab step), so the panel can re-sync.
+         */
+        default void brushSettingsChanged() {
+        }
     }
 
     private static final ToolController INSTANCE = new ToolController();
@@ -176,6 +185,9 @@ public final class ToolController {
     private Vector3f[] moveAxes;             // gizmo world axes for constrained drags
     private double moveGrabParam;            // grabbed distance along the axis (AXIS_*)
     private Point3f moveGrabPlanePt;         // grabbed point on the plane (PLANE_*)
+    private double moveRingLast;             // last cursor angle on the ring, radians (RING_*)
+    private double moveRingTotal;            // unwrapped turn since the grab, radians (RING_*)
+    private double moveRingSnapped;          // last previewed (snapped) turn, degrees (RING_*)
 
     private final List<Listener> listeners = new ArrayList<>();
 
@@ -360,6 +372,7 @@ public final class ToolController {
         // the first turn out of auto keeps the byte last used; each one after steps it
         fixedOrientation = autoOrient ? fixedOrientation % n : Math.floorMod(fixedOrientation + by, n);
         autoOrient = false;
+        fireBrushSettingsChanged();
     }
 
     /**
@@ -401,7 +414,22 @@ public final class ToolController {
     }
 
     public void setSlabStep(int quarters) {
-        slabStep = quarters == 2 || quarters == 4 ? quarters : 1;
+        int next = quarters == 2 || quarters == 4 ? quarters : 1;
+        if (next != slabStep) {
+            slabStep = next;
+            fireBrushSettingsChanged();
+        }
+    }
+
+    /** Steps the slab step on: quarter → half → whole → quarter. */
+    public void cycleSlabStep() {
+        setSlabStep(slabStep == 1 ? 2 : slabStep == 2 ? 4 : 1);
+    }
+
+    private void fireBrushSettingsChanged() {
+        for (Listener l : new ArrayList<>(listeners)) {
+            l.brushSettingsChanged();
+        }
     }
 
     public boolean isFillGaps() {
@@ -670,7 +698,18 @@ public final class ToolController {
             moveHandle = handle;
             moveCenterWorld = frame.center();
             moveAxes = new Vector3f[]{frame.axis(0), frame.axis(1), frame.axis(2)};
-            if (handle.isPlane()) {
+            if (handle.isRing()) {
+                if (mode != SelectionModel.Mode.ENTITY || moveDocked) {
+                    return;   // rings only turn a free whole entity
+                }
+                Double a = ringAngle(ray, ringAxis(handle));
+                if (a == null) {
+                    return;   // ring seen edge-on — can't read an angle
+                }
+                moveRingLast = a;
+                moveRingTotal = 0;
+                moveRingSnapped = 0;
+            } else if (handle.isPlane()) {
                 moveGrabPlanePt = planeIntersect(ray, moveCenterWorld, moveAxes[planeNormalIndex(handle)]);
                 if (moveGrabPlanePt == null) {
                     return;   // ray parallel to the handle plane — can't start
@@ -719,9 +758,23 @@ public final class ToolController {
         moving = true;
     }
 
-    /** Continues a Move drag: turns the cursor into a world delta and previews the result. */
+    /** Continues a Move drag with no snap modifiers held. */
     public void updateMove(LWJGLRenderPanel panel, double sx, double sy) {
+        updateMove(panel, sx, sy, 0);
+    }
+
+    /**
+     * Continues a Move drag: turns the cursor into a world delta and previews the
+     * result. {@code modifiers} (the mouse event's) pick the snap step — see
+     * {@link Snapping}: Shift fine, Ctrl / Cmd free.
+     */
+    public void updateMove(LWJGLRenderPanel panel, double sx, double sy, int modifiers) {
         if (!moving) {
+            return;
+        }
+        Snapping.Mode snap = Snapping.mode(modifiers);
+        if (moveHandle != null && moveHandle.isRing()) {
+            updateRing(panel, sx, sy, snap);
             return;
         }
         Vector3f raw = dragWorldDelta(panel, sx, sy);
@@ -731,7 +784,7 @@ public final class ToolController {
         if (moveDocked) {
             DockPick.get().drag(panel, raw);
         } else if (moveMode == SelectionModel.Mode.ENTITY) {
-            Vector3f off = snapEntityDelta(raw);
+            Vector3f off = snapEntityDelta(raw, Snapping.moveStep(snap));
             if (!off.equals(moveWorldOffset)) {
                 moveWorldOffset = off;
                 panel.setEntityMovePreview(off);
@@ -776,22 +829,29 @@ public final class ToolController {
         return new Vector3f((float) (a.x * d), (float) (a.y * d), (float) (a.z * d));
     }
 
-    /** Snaps a world delta to whole cells along whichever axes the constraint allows. */
-    private Vector3f snapEntityDelta(Vector3f raw) {
+    /**
+     * Snaps a world delta to multiples of {@code step} blocks (0 = free) along whichever
+     * axes the constraint allows.
+     */
+    private Vector3f snapEntityDelta(Vector3f raw, double step) {
         if (moveHandle == null) {
-            return new Vector3f(Math.round(raw.x), Math.round(raw.y), Math.round(raw.z));
+            return new Vector3f(snapF(raw.x, step), snapF(raw.y, step), snapF(raw.z, step));
         }
         if (moveHandle.isPlane()) {
             int n = planeNormalIndex(moveHandle);
             Vector3f u = moveAxes[(n + 1) % 3];
             Vector3f v = moveAxes[(n + 2) % 3];
-            float cu = Math.round(dot(raw, u));
-            float cv = Math.round(dot(raw, v));
+            float cu = snapF(dot(raw, u), step);
+            float cv = snapF(dot(raw, v), step);
             return new Vector3f(u.x * cu + v.x * cv, u.y * cu + v.y * cv, u.z * cu + v.z * cv);
         }
         Vector3f a = moveAxes[axisIndex(moveHandle)];
-        float s = Math.round(dot(raw, a));
+        float s = snapF(dot(raw, a), step);
         return new Vector3f(a.x * s, a.y * s, a.z * s);
+    }
+
+    private static float snapF(float v, double step) {
+        return (float) Snapping.snap(v, step);
     }
 
     /** Converts a world delta into an integer local-cell offset for the active object. */
@@ -867,6 +927,11 @@ public final class ToolController {
             moveDocked = false;
             DockPick.get().endDrag(panel);
             fireEdited();
+        } else if (moveHandle != null && moveHandle.isRing()) {
+            panel.clearMovePreview();
+            if (moveRingSnapped != 0) {
+                rotateEntity(panel, moveObject, ringRotation(moveRingSnapped), moveCenterWorld);
+            }
         } else if (moveMode == SelectionModel.Mode.ENTITY) {
             panel.clearMovePreview();
             translateEntity(panel, moveObject, moveWorldOffset);
@@ -901,6 +966,228 @@ public final class ToolController {
             panel.updateTiles();
         }
         fireEdited();
+    }
+
+    // ---- entity rotation ----
+
+    private int ringAxis(MoveGizmo.Handle h) {
+        switch (h) {
+            case RING_X: return 0;
+            case RING_Y: return 1;
+            default: return 2;
+        }
+    }
+
+    /**
+     * The cursor ray's angle around ring {@code axis} (radians, from the next axis toward the one
+     * after), or null when the ring is seen nearly edge-on.
+     */
+    private Double ringAngle(float[] ray, int axis) {
+        Vector3f n = moveAxes[axis];
+        double dx = ray[3] - ray[0], dy = ray[4] - ray[1], dz = ray[5] - ray[2];
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1e-9 || Math.abs((dx * n.x + dy * n.y + dz * n.z) / len) < 0.05) {
+            return null;
+        }
+        Point3f p = planeIntersect(ray, moveCenterWorld, n);
+        if (p == null) {
+            return null;
+        }
+        Vector3f d = new Vector3f(p.x - moveCenterWorld.x, p.y - moveCenterWorld.y, p.z - moveCenterWorld.z);
+        return Math.atan2(dot(d, moveAxes[(axis + 2) % 3]), dot(d, moveAxes[(axis + 1) % 3]));
+    }
+
+    private void updateRing(LWJGLRenderPanel panel, double sx, double sy, Snapping.Mode snap) {
+        float[] ray = panel.worldRay(sx, sy);
+        Double a = ray == null ? null : ringAngle(ray, ringAxis(moveHandle));
+        if (a == null) {
+            return;   // keep the last preview
+        }
+        double step = a - moveRingLast;   // unwrap, so turning past ±180° keeps counting
+        if (step > Math.PI) {
+            step -= 2 * Math.PI;
+        } else if (step < -Math.PI) {
+            step += 2 * Math.PI;
+        }
+        moveRingLast = a;
+        moveRingTotal += step;
+        // Turns in steps of the rotate snap (Shift: fine, Ctrl: free); an exact angle
+        // can also be typed into the status bar.
+        double deg = Snapping.snap(Math.toDegrees(moveRingTotal), Snapping.rotateStep(snap));
+        if (deg != moveRingSnapped) {
+            moveRingSnapped = deg;
+            panel.setEntityTransformPreview(deg == 0 ? null
+                    : rotationAbout(ringRotation(deg), moveCenterWorld));
+        }
+    }
+
+    /** The world rotation a ring drag of {@code degrees} makes about its (world-space) axis. */
+    private Matrix3f ringRotation(double degrees) {
+        Vector3f n = moveAxes[ringAxis(moveHandle)];
+        Matrix3f r = new Matrix3f();
+        r.set(new AxisAngle4f(n.x, n.y, n.z, (float) Math.toRadians(degrees)));
+        return r;
+    }
+
+    /** Why {@code obj}'s rotation can't be edited, or null when it can. */
+    public static String entityRotateBlockedReason(SceneObject obj) {
+        if (obj == null || obj.getGrid() == null || obj.getGrid().size() == 0) {
+            return "No entity to rotate";
+        }
+        if (DockPick.snaps(obj)) {
+            return "Docked on a rail — the rail sets its rotation";
+        }
+        return null;
+    }
+
+    /** The world point an entity turns about: its bounding-box centre, where the Move gizmo sits. */
+    public static Point3f entityPivot(SceneObject obj) {
+        Point3i lo = new Point3i();
+        Point3i hi = new Point3i();
+        obj.getGrid().getBounds(lo, hi);
+        Point3f c = new Point3f((lo.x + hi.x) / 2f, (lo.y + hi.y) / 2f, (lo.z + hi.z) / 2f);
+        obj.getTransform().transform(c);
+        return c;
+    }
+
+    /** The world transform that turns by {@code rot} about {@code pivot}. */
+    public static Matrix4f rotationAbout(Matrix3f rot, Point3f pivot) {
+        Matrix4f m = new Matrix4f();
+        m.setIdentity();
+        m.setRotationScale(rot);
+        Point3f rp = new Point3f(pivot);
+        rot.transform(rp);
+        m.m03 = pivot.x - rp.x;
+        m.m13 = pivot.y - rp.y;
+        m.m23 = pivot.z - rp.z;
+        return m;
+    }
+
+    /**
+     * Turns a whole entity by the world-space rotation {@code rot} about world point
+     * {@code pivot}, as one undoable step (rail-docked children ride along). Entities
+     * docked on a rail are left alone: their rail sets their rotation.
+     */
+    public void rotateEntity(LWJGLRenderPanel panel, SceneObject obj, Matrix3f rot, Point3f pivot) {
+        if (obj == null || rot == null || pivot == null || entityRotateBlockedReason(obj) != null) {
+            return;
+        }
+        Matrix4f turned = new Matrix4f();
+        turned.mul(rotationAbout(rot, pivot), obj.getTransform());
+        // Re-square the rotation so repeated turns don't drift into skew.
+        Matrix3f r = new Matrix3f();
+        turned.getRotationScale(r);
+        r.normalize();
+        turned.setRotationScale(r);
+        SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
+        scene.checkpointMove();   // before the transform changes, so Undo restores it
+        obj.getTransform().set(turned);
+        scene.reposeChildren(obj);
+        if (panel != null) {
+            panel.updateTiles();
+        }
+        fireEdited();
+    }
+
+    /**
+     * Nudges by {@code dir} blocks along {@code axis} (0 X, 1 Y, 2 Z): the block
+     * selection (in its entity's own axes) in Blocks mode, otherwise the whole active
+     * entity (world axes). One undo step; a rail-docked entity stays put.
+     */
+    public void nudge(LWJGLRenderPanel panel, int axis, int dir) {
+        SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
+        SceneObject obj = scene == null ? null : scene.getActiveObject();
+        if (panel == null || obj == null || dir == 0) {
+            return;
+        }
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        if (sel.getMode() == SelectionModel.Mode.ENTITY) {
+            if (DockPick.snaps(obj)) {
+                return;   // the rail decides where a docked entity sits
+            }
+            Vector3f off = new Vector3f(axis == 0 ? dir : 0, axis == 1 ? dir : 0, axis == 2 ? dir : 0);
+            translateEntity(panel, obj, off);
+        } else {
+            List<Point3i> cells = sel.getSelected();
+            if (!cells.isEmpty()) {
+                relocateBlocks(panel, obj.getGrid(), cells,
+                        new Point3i(axis == 0 ? dir : 0, axis == 1 ? dir : 0, axis == 2 ? dir : 0));
+            }
+        }
+    }
+
+    /** Turns the active entity {@code quarterTurns} × 90° about world axis {@code axis} (0 X, 1 Y, 2 Z). */
+    public void rotateActiveEntity(LWJGLRenderPanel panel, int axis, int quarterTurns) {
+        SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
+        SceneObject obj = scene == null ? null : scene.getActiveObject();
+        if (entityRotateBlockedReason(obj) != null) {
+            return;
+        }
+        Matrix3f r = new Matrix3f();
+        float a = (float) (quarterTurns * Math.PI / 2);
+        if (axis == 0) {
+            r.rotX(a);
+        } else if (axis == 1) {
+            r.rotY(a);
+        } else {
+            r.rotZ(a);
+        }
+        rotateEntity(panel, obj, r, entityPivot(obj));
+    }
+
+    /**
+     * An entity's rotation as X, Y, Z angles in degrees, applied X first, then Y, then Z
+     * about the world axes (Blender's XYZ Euler).
+     */
+    public static double[] eulerDegrees(Matrix4f t) {
+        Matrix3f m = new Matrix3f();
+        t.getRotationScale(m);
+        m.normalize();
+        double x, y, z;
+        double s = Math.max(-1, Math.min(1, -m.m20));
+        y = Math.asin(s);
+        if (Math.abs(m.m20) < 0.99999) {
+            x = Math.atan2(m.m21, m.m22);
+            z = Math.atan2(m.m10, m.m00);
+        } else {   // gimbal lock: fold the Z turn into X
+            x = Math.atan2(-m.m12, m.m11);
+            z = 0;
+        }
+        return new double[]{clean(Math.toDegrees(x)), clean(Math.toDegrees(y)), clean(Math.toDegrees(z))};
+    }
+
+    /** Rounds float noise off an angle (and reads -0 as 0, -180 as 180). */
+    private static double clean(double deg) {
+        double r = Math.round(deg * 1e4) / 1e4;
+        return r == 0 ? 0 : r == -180 ? 180 : r;
+    }
+
+    /** The rotation {@link #eulerDegrees} reads back as {@code deg}. */
+    public static Matrix3f fromEuler(double[] deg) {
+        Matrix3f x = new Matrix3f();
+        Matrix3f y = new Matrix3f();
+        Matrix3f z = new Matrix3f();
+        x.rotX((float) Math.toRadians(deg[0]));
+        y.rotY((float) Math.toRadians(deg[1]));
+        z.rotZ((float) Math.toRadians(deg[2]));
+        Matrix3f r = new Matrix3f();
+        r.mul(z, y);
+        r.mul(x);
+        return r;
+    }
+
+    /** Sets an entity's absolute rotation (see {@link #eulerDegrees}), turning about its centre. */
+    public void setEntityEuler(LWJGLRenderPanel panel, SceneObject obj, double[] deg) {
+        if (entityRotateBlockedReason(obj) != null) {
+            return;
+        }
+        Matrix3f cur = new Matrix3f();
+        obj.getTransform().getRotationScale(cur);
+        cur.normalize();
+        cur.transpose();   // inverse of a rotation
+        Matrix3f delta = new Matrix3f();
+        delta.mul(fromEuler(deg), cur);
+        rotateEntity(panel, obj, delta, entityPivot(obj));
     }
 
     /**

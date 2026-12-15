@@ -42,6 +42,23 @@ public enum KeymapPreset {
             m.put(tool(EditorTool.BOX), "X");
             m.put(tool(EditorTool.PICKER), "I");
             m.put(tool(EditorTool.MIRROR), "R");
+            // The arrows are free here (the camera flies on WASD): Alt+arrows turn the entity 90°.
+            m.put(ENTITY_ROTATE_Y_POS, "alt LEFT");
+            m.put(ENTITY_ROTATE_Y_NEG, "alt RIGHT");
+            m.put(ENTITY_ROTATE_X_POS, "alt UP");
+            m.put(ENTITY_ROTATE_X_NEG, "alt DOWN");
+            m.put(ENTITY_ROTATE_Z_POS, "alt COMMA");
+            m.put(ENTITY_ROTATE_Z_NEG, "alt PERIOD");
+            // Plain arrows nudge one block (Up/Down = ±Z, fore/aft), Page Up/Down = ±Y.
+            m.put(NUDGE_X_NEG, "LEFT");
+            m.put(NUDGE_X_POS, "RIGHT");
+            m.put(NUDGE_Z_POS, "UP");
+            m.put(NUDGE_Z_NEG, "DOWN");
+            m.put(NUDGE_Y_POS, "PAGE_UP");
+            m.put(NUDGE_Y_NEG, "PAGE_DOWN");
+            m.put(BRUSH_ROTATE, "T");
+            m.put(BRUSH_ROTATE_BACK, "shift T");
+            m.put(BRUSH_SLAB_STEP, "J");
             m.put(CAMERA_FORWARD, "W");
             m.put(CAMERA_BACK, "S");
             m.put(CAMERA_LEFT, "A");
@@ -78,6 +95,10 @@ public enum KeymapPreset {
             m.put(tool(EditorTool.SPHERE), "O");
             m.put(tool(EditorTool.PICKER), "E");               // Eyedropper
             m.put(tool(EditorTool.MIRROR), "ctrl M");          // Mirror
+            m.put(BRUSH_ROTATE, "R");                          // Rotate
+            m.put(BRUSH_ROTATE_BACK, "shift R");
+            m.put(BRUSH_SLAB_STEP, "shift S");                 // Snap menu
+            entityRotateAndNudge(m);
             arrowCamera(m);
         }
     },
@@ -101,6 +122,10 @@ public enum KeymapPreset {
             m.put(tool(EditorTool.BOX), "X");
             m.put(tool(EditorTool.SPHERE), "O");
             m.put(tool(EditorTool.PICKER), "I");
+            m.put(BRUSH_ROTATE, "R");
+            m.put(BRUSH_ROTATE_BACK, "shift R");
+            m.put(BRUSH_SLAB_STEP, "J");                      // J: Maya's step-snap key
+            entityRotateAndNudge(m);
             arrowCamera(m);
         }
     };
@@ -123,6 +148,25 @@ public enum KeymapPreset {
         m.put(FILE_SAVE_AS_SCENE, "menu shift S");
         m.put(EDIT_UNDO, "menu Z");
         m.put(EDIT_PREFERENCES, "menu COMMA");
+    }
+
+    /**
+     * For presets that fly on the arrows: Alt+arrows turn the entity 90°, and
+     * Ctrl/Cmd+arrows nudge one block (Page Up / Down for ±Y).
+     */
+    static void entityRotateAndNudge(Map<String, String> m) {
+        m.put(ENTITY_ROTATE_Y_POS, "alt LEFT");
+        m.put(ENTITY_ROTATE_Y_NEG, "alt RIGHT");
+        m.put(ENTITY_ROTATE_X_POS, "alt UP");
+        m.put(ENTITY_ROTATE_X_NEG, "alt DOWN");
+        m.put(ENTITY_ROTATE_Z_POS, "alt COMMA");
+        m.put(ENTITY_ROTATE_Z_NEG, "alt PERIOD");
+        m.put(NUDGE_X_NEG, "menu LEFT");
+        m.put(NUDGE_X_POS, "menu RIGHT");
+        m.put(NUDGE_Z_POS, "menu UP");
+        m.put(NUDGE_Z_NEG, "menu DOWN");
+        m.put(NUDGE_Y_POS, "menu PAGE_UP");
+        m.put(NUDGE_Y_NEG, "menu PAGE_DOWN");
     }
 
     static void arrowCamera(Map<String, String> m) {

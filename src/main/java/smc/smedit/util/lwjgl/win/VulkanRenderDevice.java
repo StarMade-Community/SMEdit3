@@ -11,6 +11,7 @@ import static org.lwjgl.vulkan.VK10.*;
 
 import java.awt.AWTException;
 import java.awt.Canvas;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -57,8 +58,10 @@ public final class VulkanRenderDevice implements RenderDevice {
     private static final int MAX_TEXTURES = 1024;
     private static final int MIP_LEVELS = 5; // GL_TEXTURE_MAX_LEVEL 4
     private static final int VERTEX_STRIDE = MeshData.STRIDE * 4;
-    private static final int PUSH_SIZE = 80; // mat4 mvp + vec4 tint
+    private static final int PUSH_SIZE = 128; // mat4 mvp + vec4 tint + Shading's 3 vec4s (Vulkan's guaranteed minimum)
+    private static final int PUSH_STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     /** GL clip space (y up, z in [-w,w]) -> Vulkan (y down, z in [0,w]). */
+    private final float[] mShade = new float[Shading.FLOATS];
     private static final Matrix4f GL_TO_VK = new Matrix4f().translation(0, 0, 0.5f).scale(1, -1, 0.5f);
 
     private record Buf(long buffer, long memory) {
@@ -126,6 +129,17 @@ public final class VulkanRenderDevice implements RenderDevice {
     private int mImage;
     private VkCommandBuffer mCmd;
     private long mBoundPipeline;
+
+    /** An offscreen colour + depth target and its host-readable copy, while an image capture runs. */
+    private record Capture(int w, int h, Tex color, Tex depth, long framebuffer, Buf readback) {
+    }
+
+    /** Non-null between {@link #beginCapture} and {@link #endCapture}: frames draw offscreen. */
+    private Capture mCapture;
+    /** Whether a frame has been drawn into {@link #mCapture} and copied out. */
+    private boolean mCaptureDrawn;
+    /** {@link #mRenderPass} with the colour left ready to copy out. Made on the first capture. */
+    private long mCaptureRenderPass;
 
     /**
      * Brings up Vulkan on {@code canvas}, which must be displayable (have a native
@@ -398,7 +412,7 @@ public final class VulkanRenderDevice implements RenderDevice {
                     .pBindings(binding), null, h), "vkCreateDescriptorSetLayout");
             mSetLayout = h.get(0);
             VkPushConstantRange.Buffer push = VkPushConstantRange.calloc(1, stack);
-            push.get(0).stageFlags(VK_SHADER_STAGE_VERTEX_BIT).offset(0).size(PUSH_SIZE);
+            push.get(0).stageFlags(PUSH_STAGES).offset(0).size(PUSH_SIZE);
             check(vkCreatePipelineLayout(mDevice, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
                     .pSetLayouts(stack.longs(mSetLayout)).pPushConstantRanges(push), null, h), "vkCreatePipelineLayout");
             mPipelineLayout = h.get(0);
@@ -562,6 +576,9 @@ public final class VulkanRenderDevice implements RenderDevice {
         if (width <= 0 || height <= 0) {
             return false;
         }
+        if (mCapture != null) {
+            return beginCaptureFrame(clear);
+        }
         if (width != mWantW || height != mWantH) {
             mWantW = width;
             mWantH = height;
@@ -612,7 +629,7 @@ public final class VulkanRenderDevice implements RenderDevice {
     }
 
     @Override
-    public void draw(JGLObj obj, Matrix4f mvp) {
+    public void draw(JGLObj obj, Matrix4f mvp, Matrix4f modelView, Shading shading) {
         Mesh m = mMeshes.get(obj);
         if (m == null) {
             return;
@@ -629,7 +646,11 @@ public final class VulkanRenderDevice implements RenderDevice {
             new Matrix4f(GL_TO_VK).mul(mvp).get(0, push);
             float[] t = MeshData.tint(obj);
             push.putFloat(64, t[0]).putFloat(68, t[1]).putFloat(72, t[2]).putFloat(76, t[3]);
-            vkCmdPushConstants(mCmd, mPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, push);
+            float[] l = shading.params(obj, m.lines(), modelView, mShade);
+            for (int i = 0; i < Shading.FLOATS; i++) {
+                push.putFloat(80 + i * 4, l[i]);
+            }
+            vkCmdPushConstants(mCmd, mPipelineLayout, PUSH_STAGES, 0, push);
             vkCmdBindVertexBuffers(mCmd, 0, stack.longs(m.vertices().buffer()), stack.longs(0));
         }
         vkCmdBindIndexBuffer(mCmd, m.indices().buffer(), 0, VK_INDEX_TYPE_UINT32);
@@ -638,6 +659,10 @@ public final class VulkanRenderDevice implements RenderDevice {
 
     @Override
     public void endFrame() {
+        if (mCapture != null) {
+            endCaptureFrame();
+            return;
+        }
         vkCmdEndRenderPass(mCmd);
         check(vkEndCommandBuffer(mCmd), "vkEndCommandBuffer");
         try (MemoryStack stack = stackPush()) {
@@ -925,6 +950,180 @@ public final class VulkanRenderDevice implements RenderDevice {
     }
 
     // ------------------------------------------------------------------
+    // Offscreen capture (Render Image)
+    // ------------------------------------------------------------------
+
+    /**
+     * Sends the next frame to an offscreen {@code width}×{@code height} image
+     * instead of the swapchain. Draw one frame, then call {@link #endCapture()}
+     * (always, even if drawing failed) to read it back and free the target.
+     */
+    public void beginCapture(int width, int height) {
+        if (mCapture != null) {
+            throw new IllegalStateException("An image capture is already in progress");
+        }
+        try (MemoryStack stack = stackPush()) {
+            VkPhysicalDeviceProperties props = VkPhysicalDeviceProperties.malloc(stack);
+            vkGetPhysicalDeviceProperties(mPhysical, props);
+            int max = props.limits().maxImageDimension2D();
+            if (width <= 0 || height <= 0 || width > max || height > max) {
+                throw new IllegalArgumentException("A " + width + " × " + height
+                        + " image is larger than this GPU allows (" + max + " × " + max + ").");
+            }
+            if (mCaptureRenderPass == VK_NULL_HANDLE) {
+                mCaptureRenderPass = createCaptureRenderPass(stack);
+            }
+            Tex color = image(width, height, 1, mColorFormat,
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+            Tex depth = image(width, height, 1, mDepthFormat,
+                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateFramebuffer(mDevice, VkFramebufferCreateInfo.calloc(stack).sType$Default()
+                    .renderPass(mCaptureRenderPass).pAttachments(stack.longs(color.view(), depth.view()))
+                    .width(width).height(height).layers(1), null, p), "vkCreateFramebuffer");
+            Buf readback = buffer((long) width * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            mCapture = new Capture(width, height, color, depth, p.get(0), readback);
+            mCaptureDrawn = false;
+        }
+    }
+
+    /**
+     * Ends a capture started by {@link #beginCapture}: returns the drawn frame
+     * (opaque RGB, top row first), or null if none was drawn, and frees the target.
+     */
+    public BufferedImage endCapture() {
+        Capture c = mCapture;
+        if (c == null) {
+            return null;
+        }
+        mCapture = null;
+        // A frame that failed mid-recording leaves its command buffer open (the
+        // next beginFrame resets it); its fence was never reset, so nothing waits on it.
+        mCmd = null;
+        vkDeviceWaitIdle(mDevice);
+        try {
+            if (!mCaptureDrawn) {
+                return null;
+            }
+            try (MemoryStack stack = stackPush()) {
+                PointerBuffer ptr = stack.mallocPointer(1);
+                check(vkMapMemory(mDevice, c.readback().memory(), 0, VK_WHOLE_SIZE, 0, ptr), "vkMapMemory");
+                ByteBuffer px = MemoryUtil.memByteBuffer(ptr.get(0), c.w() * c.h() * 4);
+                boolean bgra = mColorFormat == VK_FORMAT_B8G8R8A8_UNORM || mColorFormat == VK_FORMAT_B8G8R8A8_SRGB;
+                int[] rgb = new int[c.w() * c.h()];
+                for (int i = 0; i < rgb.length; i++) {
+                    int a = px.get(i * 4) & 0xFF;
+                    int g = px.get(i * 4 + 1) & 0xFF;
+                    int b = px.get(i * 4 + 2) & 0xFF;
+                    rgb[i] = bgra ? (b << 16) | (g << 8) | a : (a << 16) | (g << 8) | b;
+                }
+                vkUnmapMemory(mDevice, c.readback().memory());
+                BufferedImage img = new BufferedImage(c.w(), c.h(), BufferedImage.TYPE_INT_RGB);
+                img.setRGB(0, 0, c.w(), c.h(), rgb, 0, c.w());
+                return img;
+            }
+        } finally {
+            vkDestroyFramebuffer(mDevice, c.framebuffer(), null);
+            destroy(c.color());
+            destroy(c.depth());
+            destroy(c.readback());
+        }
+    }
+
+    private boolean beginCaptureFrame(Color4f clear) {
+        Capture c = mCapture;
+        try (MemoryStack stack = stackPush()) {
+            check(vkWaitForFences(mDevice, mFences[mFrame], true, Long.MAX_VALUE), "vkWaitForFences");
+            for (Runnable r : mDeferred[mFrame]) {
+                r.run();
+            }
+            mDeferred[mFrame].clear();
+            // The fence is reset just before submitting (endCaptureFrame), so a frame
+            // that fails while recording can't leave it unsignalled.
+            mCmd = mCommands[mFrame];
+            check(vkResetCommandBuffer(mCmd, 0), "vkResetCommandBuffer");
+            check(vkBeginCommandBuffer(mCmd, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
+                    .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "vkBeginCommandBuffer");
+            VkClearValue.Buffer clears = VkClearValue.calloc(2, stack);
+            clears.get(0).color().float32(0, clear.x).float32(1, clear.y).float32(2, clear.z).float32(3, clear.w);
+            clears.get(1).depthStencil().depth(1f);
+            VkRenderPassBeginInfo rp = VkRenderPassBeginInfo.calloc(stack).sType$Default()
+                    .renderPass(mCaptureRenderPass).framebuffer(c.framebuffer()).pClearValues(clears);
+            rp.renderArea().extent().width(c.w()).height(c.h());
+            vkCmdBeginRenderPass(mCmd, rp, VK_SUBPASS_CONTENTS_INLINE);
+            VkViewport.Buffer vp = VkViewport.calloc(1, stack);
+            vp.get(0).width(c.w()).height(c.h()).minDepth(0f).maxDepth(1f);
+            vkCmdSetViewport(mCmd, 0, vp);
+            VkRect2D.Buffer scissor = VkRect2D.calloc(1, stack);
+            scissor.get(0).extent().width(c.w()).height(c.h());
+            vkCmdSetScissor(mCmd, 0, scissor);
+            mBoundPipeline = VK_NULL_HANDLE;
+            return true;
+        }
+    }
+
+    private void endCaptureFrame() {
+        Capture c = mCapture;
+        vkCmdEndRenderPass(mCmd); // leaves the colour image in TRANSFER_SRC_OPTIMAL
+        try (MemoryStack stack = stackPush()) {
+            VkBufferImageCopy.Buffer copy = VkBufferImageCopy.calloc(1, stack);
+            copy.get(0).imageSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            copy.get(0).imageExtent().width(c.w()).height(c.h()).depth(1);
+            vkCmdCopyImageToBuffer(mCmd, c.color().image(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    c.readback().buffer(), copy);
+            VkBufferMemoryBarrier.Buffer toHost = VkBufferMemoryBarrier.calloc(1, stack);
+            toHost.get(0).sType$Default().srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_HOST_READ_BIT)
+                    .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .buffer(c.readback().buffer()).offset(0).size(VK_WHOLE_SIZE);
+            vkCmdPipelineBarrier(mCmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, null, toHost, null);
+            check(vkEndCommandBuffer(mCmd), "vkEndCommandBuffer");
+            check(vkResetFences(mDevice, mFences[mFrame]), "vkResetFences");
+            check(vkQueueSubmit(mQueue, VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(stack.pointers(mCmd)),
+                    mFences[mFrame]), "vkQueueSubmit");
+            check(vkWaitForFences(mDevice, mFences[mFrame], true, Long.MAX_VALUE), "vkWaitForFences");
+        }
+        mCaptureDrawn = true;
+        mMeshes.endFrame();
+        mCmd = null;
+        mFrame = (mFrame + 1) % FRAMES_IN_FLIGHT;
+    }
+
+    /**
+     * Same attachments as {@link #mRenderPass} (so the pipelines stay compatible),
+     * but the colour ends in TRANSFER_SRC_OPTIMAL, ready to copy into a buffer.
+     */
+    private long createCaptureRenderPass(MemoryStack stack) {
+        VkAttachmentDescription.Buffer att = VkAttachmentDescription.calloc(2, stack);
+        att.get(0).format(mColorFormat).samples(VK_SAMPLE_COUNT_1_BIT)
+                .loadOp(VK_ATTACHMENT_LOAD_OP_CLEAR).storeOp(VK_ATTACHMENT_STORE_OP_STORE)
+                .stencilLoadOp(VK_ATTACHMENT_LOAD_OP_DONT_CARE).stencilStoreOp(VK_ATTACHMENT_STORE_OP_DONT_CARE)
+                .initialLayout(VK_IMAGE_LAYOUT_UNDEFINED).finalLayout(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        att.get(1).format(mDepthFormat).samples(VK_SAMPLE_COUNT_1_BIT)
+                .loadOp(VK_ATTACHMENT_LOAD_OP_CLEAR).storeOp(VK_ATTACHMENT_STORE_OP_DONT_CARE)
+                .stencilLoadOp(VK_ATTACHMENT_LOAD_OP_DONT_CARE).stencilStoreOp(VK_ATTACHMENT_STORE_OP_DONT_CARE)
+                .initialLayout(VK_IMAGE_LAYOUT_UNDEFINED).finalLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        VkAttachmentReference.Buffer colorRef = VkAttachmentReference.calloc(1, stack);
+        colorRef.get(0).attachment(0).layout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkAttachmentReference depthRef = VkAttachmentReference.calloc(stack)
+                .attachment(1).layout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        VkSubpassDescription.Buffer subpass = VkSubpassDescription.calloc(1, stack);
+        subpass.get(0).pipelineBindPoint(VK_PIPELINE_BIND_POINT_GRAPHICS).colorAttachmentCount(1)
+                .pColorAttachments(colorRef).pDepthStencilAttachment(depthRef);
+        int stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        VkSubpassDependency.Buffer dep = VkSubpassDependency.calloc(2, stack);
+        dep.get(0).srcSubpass(VK_SUBPASS_EXTERNAL).dstSubpass(0).srcStageMask(stages).dstStageMask(stages)
+                .dstAccessMask(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+        dep.get(1).srcSubpass(0).dstSubpass(VK_SUBPASS_EXTERNAL)
+                .srcStageMask(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT).dstStageMask(VK_PIPELINE_STAGE_TRANSFER_BIT)
+                .srcAccessMask(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT).dstAccessMask(VK_ACCESS_TRANSFER_READ_BIT);
+        LongBuffer h = stack.mallocLong(1);
+        check(vkCreateRenderPass(mDevice, VkRenderPassCreateInfo.calloc(stack).sType$Default()
+                .pAttachments(att).pSubpasses(subpass).pDependencies(dep), null, h), "vkCreateRenderPass");
+        return h.get(0);
+    }
+
+    // ------------------------------------------------------------------
     // Teardown / errors
     // ------------------------------------------------------------------
 
@@ -968,6 +1167,9 @@ public final class VulkanRenderDevice implements RenderDevice {
             vkDestroyPipelineLayout(mDevice, mPipelineLayout, null);
             vkDestroyDescriptorSetLayout(mDevice, mSetLayout, null);
             vkDestroyRenderPass(mDevice, mRenderPass, null);
+            if (mCaptureRenderPass != VK_NULL_HANDLE) {
+                vkDestroyRenderPass(mDevice, mCaptureRenderPass, null);
+            }
             vkDestroyDevice(mDevice, null);
             mDevice = null;
         }

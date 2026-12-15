@@ -13,8 +13,11 @@ import java.awt.event.MouseMotionListener;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
 import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -67,6 +70,13 @@ public class JGLCanvas extends JPanel {
 
     /** fps + frame time, refreshed once a second. A strip under the canvas: Swing can't paint over a heavyweight surface. */
     private final JLabel mFps = new JLabel(" ", SwingConstants.RIGHT);
+
+    /** A pending {@link #capture} request, served by the render thread before its next frame. */
+    private final AtomicReference<CaptureRequest> mCapture = new AtomicReference<>();
+
+    private record CaptureRequest(int width, int height, Runnable before, Runnable after,
+            CompletableFuture<BufferedImage> result) {
+    }
 
     private BiConsumer<Backend, String> mFallbackListener = (b, reason) -> { };
     private Consumer<Throwable> mFatalHandler = t -> { };
@@ -157,6 +167,46 @@ public class JGLCanvas extends JPanel {
         }
     }
 
+    /**
+     * Renders the scene offscreen at {@code width}×{@code height} device pixels
+     * (independent of the viewport's size) and completes with the picture, top
+     * row first. Runs on the render thread before its next frame; {@code before}
+     * and {@code after} run there too, around the offscreen draw (e.g. to hide
+     * editor overlays). Completes exceptionally if the backend can't do it; never
+     * completes while no hardware backend is drawing (a hidden viewport, or the
+     * software view), so callers should time out.
+     */
+    public CompletableFuture<BufferedImage> capture(int width, int height, Runnable before, Runnable after) {
+        CompletableFuture<BufferedImage> f = new CompletableFuture<>();
+        CaptureRequest old = mCapture.getAndSet(new CaptureRequest(width, height, before, after, f));
+        if (old != null) {
+            old.result().cancel(false);
+        }
+        return f;
+    }
+
+    /** Serves a pending capture (render thread, holding the lock). */
+    private void serveCapture(Surface s) {
+        CaptureRequest req = mCapture.getAndSet(null);
+        if (req == null) {
+            return;
+        }
+        if (req.result().isDone()) {
+            return;
+        }
+        try {
+            req.before().run();
+            try {
+                req.result().complete(s.capture(mScene, req.width(), req.height()));
+            } finally {
+                req.after().run();
+            }
+        } catch (Throwable t) {
+            log.log(Level.WARNING, "Render to image failed", t);
+            req.result().completeExceptionally(t);
+        }
+    }
+
     public boolean isCloseRequested() {
         return mCloseRequested;
     }
@@ -194,6 +244,11 @@ public class JGLCanvas extends JPanel {
                         if (c.isDisplayable()) {
                             for (Runnable r : mScene.getBetweenRenderers()) {
                                 r.run();
+                            }
+                            // Before the on-screen frame, so the pick matrices it
+                            // records are the viewport's again straight after.
+                            if (s.hasDevice()) {
+                                serveCapture(s);
                             }
                             s.render(mScene, c.getWidth(), c.getHeight(), scale(c));
                         }
@@ -454,6 +509,9 @@ public class JGLCanvas extends JPanel {
         /** Draws one frame (on the render thread, holding the lock). Throws if the backend can't. */
         void render(JGLScene scene, int width, int height, float scale);
 
+        /** Draws one frame offscreen at width×height and reads it back (render thread, lock held, device live). */
+        BufferedImage capture(JGLScene scene, int width, int height);
+
         void dispose();
     }
 
@@ -494,6 +552,21 @@ public class JGLCanvas extends JPanel {
             }
             DrawLogic.draw(mDevice, width, height, Math.round(width * scale), Math.round(height * scale),
                     System.currentTimeMillis(), scene);
+        }
+
+        @Override
+        public BufferedImage capture(JGLScene scene, int width, int height) {
+            mDevice.beginCapture(width, height);
+            BufferedImage img;
+            try {
+                DrawLogic.draw(mDevice, width, height, width, height, System.currentTimeMillis(), scene);
+            } finally {
+                img = mDevice.endCapture();
+            }
+            if (img == null) {
+                throw new IllegalStateException("Vulkan drew no frame to capture");
+            }
+            return img;
         }
 
         @Override
@@ -540,6 +613,8 @@ public class JGLCanvas extends JPanel {
         private int mH;
         private float mScale;
         private String mRenderer = "?";
+        /** True while drawing into a capture framebuffer: the device's endFrame must not swap. */
+        private boolean mOffscreen;
 
         GLSurface() {
             super(glData());
@@ -593,13 +668,41 @@ public class JGLCanvas extends JPanel {
         @Override
         public void initGL() {
             mSurfaceCreated = true;
-            mDevice = new GLRenderDevice(this::swapBuffers);
+            mDevice = new GLRenderDevice(() -> {
+                if (!mOffscreen) {
+                    swapBuffers();
+                }
+            });
             if (Platform.get() == Platform.MACOSX) {
                 adoptGLLayer(this);
             }
             nudgeBounds(this);
             mRenderer = org.lwjgl.opengl.GL11C.glGetString(org.lwjgl.opengl.GL11C.GL_VERSION)
                     + ", " + org.lwjgl.opengl.GL11C.glGetString(org.lwjgl.opengl.GL11C.GL_RENDERER);
+        }
+
+        @Override
+        public BufferedImage capture(JGLScene scene, int width, int height) {
+            BufferedImage[] out = new BufferedImage[1];
+            RuntimeException[] err = new RuntimeException[1];
+            runInContext(() -> {
+                try {
+                    out[0] = GLCapture.render(width, height, () -> {
+                        mOffscreen = true;
+                        try {
+                            DrawLogic.draw(mDevice, width, height, width, height, System.currentTimeMillis(), scene);
+                        } finally {
+                            mOffscreen = false;
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    err[0] = e;
+                }
+            });
+            if (err[0] != null) {
+                throw err[0];
+            }
+            return out[0];
         }
 
         @Override

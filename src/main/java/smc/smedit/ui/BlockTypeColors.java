@@ -483,6 +483,26 @@ public class BlockTypeColors {
     /** Blocks that are neither buyable ({@code <InShop>}) nor craftable ({@code <ProducedInFactory>}). */
     public static final java.util.Set<Short> BLOCK_UNOBTAINABLE = new java.util.HashSet<>();
 
+    /** Blocks flagged {@code <Door>true} in BlockConfig.xml (blast doors, glass doors, force fields, …). */
+    public static final java.util.Set<Short> BLOCK_DOOR = new java.util.HashSet<>();
+    /** Blocks flagged {@code <CanActivate>true}: a player can switch them on/off (doors, lights, logic, …). */
+    public static final java.util.Set<Short> BLOCK_CAN_ACTIVATE = new java.util.HashSet<>();
+
+    /** @return whether a block is a door (open = not active; the game skips open doors' collision and mesh). */
+    public static boolean isDoor(short blockID) {
+        return BLOCK_DOOR.contains(blockID);
+    }
+
+    /** @return whether a block can be activated / deactivated by a player. */
+    public static boolean canActivate(short blockID) {
+        return BLOCK_CAN_ACTIVATE.contains(blockID) || BLOCK_DOOR.contains(blockID);
+    }
+
+    /** @return whether {@code b} is a door that is currently open (a door's active bit means closed). */
+    public static boolean isOpenDoor(smc.smedit.ship.data.Block b) {
+        return b != null && !b.isActive() && BLOCK_DOOR.contains(b.getBlockID());
+    }
+
     /** @return whether a block is deprecated (no longer obtainable in-game). */
     public static boolean isDeprecated(short blockID) {
         return BLOCK_DEPRECATED.contains(blockID);
@@ -767,6 +787,12 @@ public class BlockTypeColors {
                 }
                 if (deprecated) {
                     BLOCK_DEPRECATED.add(id);
+                }
+                if ("true".equalsIgnoreCase(String.valueOf(XMLUtils.getTextTag(n, "Door")).trim())) {
+                    BLOCK_DOOR.add(id);
+                }
+                if ("true".equalsIgnoreCase(String.valueOf(XMLUtils.getTextTag(n, "CanActivate")).trim())) {
+                    BLOCK_CAN_ACTIVATE.add(id);
                 }
                 String injection = XMLUtils.getTextTag(n, "ResourceInjection");
                 if (injection != null && !injection.isBlank() && !"0".equals(injection.trim())) {

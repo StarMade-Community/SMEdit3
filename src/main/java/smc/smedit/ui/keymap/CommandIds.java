@@ -24,11 +24,34 @@ public final class CommandIds {
     public static final String FILE_SAVE_AS_DEFAULT_BLUEPRINT = "file.save-as-default-blueprint";
     public static final String FILE_SAVE_AS_SHIP_FILE = "file.save-as-ship-file";
     public static final String FILE_MIGRATE = "file.migrate-blueprints";
+    public static final String FILE_RENDER_IMAGE = "file.render-image";
     public static final String FILE_QUIT = "file.quit";
 
     public static final String EDIT_UNDO = "edit.undo";
     public static final String EDIT_REDO = "edit.redo";
     public static final String EDIT_PREFERENCES = "edit.preferences";
+
+    /** Turn the active entity 90° about a world axis, + or − (X, Y, Z order). */
+    public static final String ENTITY_ROTATE_X_POS = "entity.rotate-x-pos";
+    public static final String ENTITY_ROTATE_X_NEG = "entity.rotate-x-neg";
+    public static final String ENTITY_ROTATE_Y_POS = "entity.rotate-y-pos";
+    public static final String ENTITY_ROTATE_Y_NEG = "entity.rotate-y-neg";
+    public static final String ENTITY_ROTATE_Z_POS = "entity.rotate-z-pos";
+    public static final String ENTITY_ROTATE_Z_NEG = "entity.rotate-z-neg";
+
+    /** Nudge the block selection (Blocks mode) or the active entity one block along an axis. */
+    public static final String NUDGE_X_POS = "edit.nudge-x-pos";
+    public static final String NUDGE_X_NEG = "edit.nudge-x-neg";
+    public static final String NUDGE_Y_POS = "edit.nudge-y-pos";
+    public static final String NUDGE_Y_NEG = "edit.nudge-y-neg";
+    public static final String NUDGE_Z_POS = "edit.nudge-z-pos";
+    public static final String NUDGE_Z_NEG = "edit.nudge-z-neg";
+
+    /** Step the brush's fixed block orientation on / back (turns Auto off). */
+    public static final String BRUSH_ROTATE = "brush.rotate-orientation";
+    public static final String BRUSH_ROTATE_BACK = "brush.rotate-orientation-back";
+    /** Cycle slab mode's step: quarter → half → whole. */
+    public static final String BRUSH_SLAB_STEP = "brush.cycle-slab-step";
 
     public static final String VIEW_AXIS = "view.axis";
     public static final String VIEW_GRID = "view.grid";

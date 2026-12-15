@@ -31,6 +31,7 @@ import smc.smedit.ship.data.Block;
 import smc.smedit.ui.BlockTypeColors;
 import smc.smedit.util.jgl.obj.JGLGroup;
 import smc.smedit.util.jgl.obj.tri.JGLObj;
+import smc.smedit.util.lwjgl.win.GraphicsSettings;
 import smc.smedit.util.lwjgl.win.JGLTextureCache;
 import smc.smedit.vecmath.Color3f;
 import smc.smedit.vecmath.Point2f;
@@ -41,6 +42,8 @@ import smc.smedit.vecmath.logic.MathUtils;
 public class LWJGLRenderLogic {
 
     private static int mTextureID = -1;
+    /** Opacity of an open door: the game doesn't draw it at all, but a ghost keeps it findable (to close). */
+    private static final float OPEN_DOOR_ALPHA = 0.22f;
 
     public static void addBlocks(JGLGroup group, SparseMatrix<Block> grid, boolean plain) {
         if (mTextureID < 0) {
@@ -54,6 +57,16 @@ public class LWJGLRenderLogic {
         // through into the ship.
         MeshInfo opaque = newMeshInfo(plain);
         MeshInfo transparent = newMeshInfo(plain);
+        MeshInfo openDoors = newMeshInfo(plain);
+        // Ambient occlusion is baked per vertex, so changing it rebuilds the meshes.
+        GraphicsSettings.AmbientOcclusion ao = GraphicsSettings.current().ambientOcclusion();
+        if (ao != GraphicsSettings.AmbientOcclusion.OFF) {
+            opaque.ao = ao;
+            opaque.shade = new ArrayList<>();
+            transparent.ao = ao;
+            transparent.shade = new ArrayList<>();
+        }
+        int firstObj = group.getChildren().size();
         // LOD-model blocks (consoles/lights/pipes/…) are drawn as their real mesh
         // instead of a cube. Each distinct model texture becomes its own mesh/obj
         // (StarMade model textures are per-model PNGs, not the block atlas), split
@@ -67,6 +80,10 @@ public class LWJGLRenderLogic {
                 continue;
             }
             short id = b.getBlockID();
+            if (BlockTypeColors.isOpenDoor(b)) {
+                addBlock(openDoors, grid, p);
+                continue;
+            }
             boolean trans = BlockTypeColors.isTransparent(id);
             // Textured render only: in plain (colour) mode fall back to the cube.
             if (!plain && BlockTypeColors.hasLodModel(id)) {
@@ -95,6 +112,33 @@ public class LWJGLRenderLogic {
         for (Map.Entry<Integer, MeshInfo> e : modelTransparent.entrySet()) {
             group.add(modelInfoToObj(e.getValue(), e.getKey(), true));
         }
+        if (!openDoors.verts.isEmpty()) {
+            group.add(ghostObj(openDoors, plain));
+        }
+        // The entity's own blocks take the viewport lighting; overlays stay flat.
+        for (int k = firstObj; k < group.getChildren().size(); k++) {
+            if (group.getChildren().get(k) instanceof JGLObj obj) {
+                obj.setLit(true);
+            }
+        }
+    }
+
+    /** Open doors as a faint, blended mesh: textured meshes fade via the tint, plain ones via vertex alpha. */
+    private static JGLObj ghostObj(MeshInfo info, boolean plain) {
+        JGLObj obj = infoToObj(info);
+        obj.setTransparent(true);
+        if (plain && obj.getColorBuffer() != null) {
+            java.nio.FloatBuffer cb = obj.getColorBuffer();
+            float[] c = new float[cb.limit()];
+            cb.get(0, c);
+            for (int i = 3; i < c.length; i += 4) {
+                c[i] = OPEN_DOOR_ALPHA;
+            }
+            obj.setColors(c);
+        } else {
+            obj.setTextureColor(new smc.smedit.vecmath.Color4f(1f, 1f, 1f, OPEN_DOOR_ALPHA));
+        }
+        return obj;
     }
 
     /** A texture-mapped triangle mesh accumulator for LOD models (no per-vertex colour). */
@@ -169,10 +213,13 @@ public class LWJGLRenderLogic {
         obj.setVertices(info.verts);
         obj.setIndices(info.indexes);
         if (info.colors != null) {
-            obj.setColors(info.colors);
+            obj.setColors(info.shade == null ? info.colors : shaded(info.colors, info.shade));
         } else {
             obj.setTextures(info.uv);
             obj.setTextureID(mTextureID);
+            if (info.shade != null && !info.shade.isEmpty()) {
+                obj.setColors(shaded(null, info.shade));
+            }
         }
         return obj;
     }
@@ -228,26 +275,32 @@ public class LWJGLRenderLogic {
         if (!hidesFace(grid, b, p.x + 1, p.y, p.z)) {
             addSelectFace(group, upper.x, lower.y, lower.z, upper.x, upper.y, upper.z,
                     RenderPoly.XP, colors[0 % colors.length], orient);
+            bakeOcclusion(group, grid, p, 1, 0, 0);
         }
         if (!hidesFace(grid, b, p.x - 1, p.y, p.z)) {
             addSelectFace(group, lower.x, lower.y, lower.z, lower.x, upper.y, upper.z,
                     RenderPoly.XM, colors[1 % colors.length], orient);
+            bakeOcclusion(group, grid, p, -1, 0, 0);
         }
         if (!hidesFace(grid, b, p.x, p.y + 1, p.z)) {
             addSelectFace(group, lower.x, upper.y, lower.z, upper.x, upper.y, upper.z,
                     RenderPoly.YP, colors[2 % colors.length], orient);
+            bakeOcclusion(group, grid, p, 0, 1, 0);
         }
         if (!hidesFace(grid, b, p.x, p.y - 1, p.z)) {
             addSelectFace(group, lower.x, lower.y, lower.z, upper.x, lower.y, upper.z,
                     RenderPoly.YM, colors[3 % colors.length], orient);
+            bakeOcclusion(group, grid, p, 0, -1, 0);
         }
         if (!hidesFace(grid, b, p.x, p.y, p.z + 1)) {
             addSelectFace(group, lower.x, lower.y, upper.z, upper.x, upper.y, upper.z,
                     RenderPoly.ZP, colors[4 % colors.length], orient);
+            bakeOcclusion(group, grid, p, 0, 0, 1);
         }
         if (!hidesFace(grid, b, p.x, p.y, p.z - 1)) {
             addSelectFace(group, lower.x, lower.y, lower.z, upper.x, upper.y, lower.z,
                     RenderPoly.ZM, colors[5 % colors.length], orient);
+            bakeOcclusion(group, grid, p, 0, 0, -1);
         }
         for (JGLObj obj : objs) {
             obj.setData("point", p);
@@ -519,6 +572,75 @@ public class LWJGLRenderLogic {
      * thin. Treating them as fillers culled faces that were actually visible
      * through the gap, leaving see-through holes into the ship.
      */
+    /**
+     * Shades the quad just added for a cube face with outward normal (nx,ny,nz) by
+     * ambient occlusion: each corner looks at the two blocks beside it and the one
+     * diagonal to it in the layer the face looks into, the classic voxel scheme
+     * the game's baked occlusion also darkens creases with. The quad's split is
+     * turned to run through its most unevenly shaded corners, so the gradient
+     * doesn't fold along the wrong diagonal.
+     */
+    private static void bakeOcclusion(MeshInfo info, SparseMatrix<Block> grid, Point3i p, int nx, int ny, int nz) {
+        if (info.shade == null || info.verts.size() < 4) {
+            return;
+        }
+        int n = info.verts.size();
+        float[] s = new float[4];
+        for (int k = 0; k < 4; k++) {
+            Point3f v = info.verts.get(n - 4 + k);
+            // Per tangent axis, which side of the cell this corner is on.
+            int dx = nx != 0 ? 0 : (v.x > p.x ? 1 : -1);
+            int dy = ny != 0 ? 0 : (v.y > p.y ? 1 : -1);
+            int dz = nz != 0 ? 0 : (v.z > p.z ? 1 : -1);
+            int lx = p.x + nx, ly = p.y + ny, lz = p.z + nz;
+            boolean side1, side2;
+            if (nx != 0) {
+                side1 = occludes(grid, lx, ly + dy, lz);
+                side2 = occludes(grid, lx, ly, lz + dz);
+            } else if (ny != 0) {
+                side1 = occludes(grid, lx + dx, ly, lz);
+                side2 = occludes(grid, lx, ly, lz + dz);
+            } else {
+                side1 = occludes(grid, lx + dx, ly, lz);
+                side2 = occludes(grid, lx, ly + dy, lz);
+            }
+            boolean corner = occludes(grid, lx + dx, ly + dy, lz + dz);
+            int open = side1 && side2 ? 0 : 3 - ((side1 ? 1 : 0) + (side2 ? 1 : 0) + (corner ? 1 : 0));
+            s[k] = info.ao.shade(open);
+            info.shade.set(n - 4 + k, s[k]);
+        }
+        // The quad's indices are {v3, v2, v1, v0}, split along v3-v1; use v0-v2 instead when it's steeper.
+        if (Math.abs(s[0] - s[2]) > Math.abs(s[1] - s[3])) {
+            int m = info.indexes.size();
+            info.indexes.set(m - 4, n - 2);
+            info.indexes.set(m - 3, n - 3);
+            info.indexes.set(m - 2, n - 4);
+            info.indexes.set(m - 1, n - 1);
+        }
+    }
+
+    /** Whether the block at (x,y,z) shades its neighbours' corners: anything solid and bulky. */
+    private static boolean occludes(SparseMatrix<Block> grid, int x, int y, int z) {
+        Block b = grid.get(x, y, z);
+        if (b == null) {
+            return false;
+        }
+        short id = b.getBlockID();
+        return !BlockTypeColors.isOpenDoor(b) && !BlockTypeColors.isTransparent(id) && !BlockTypeColors.hasLodModel(id)
+                && BlockTypeColors.getBlockStyle(id) != BlockTypeColors.STYLE_SPRITE;
+    }
+
+    /** Vertex colours scaled by the baked shade; with no colours, grey levels to modulate a texture. */
+    private static List<Color3f> shaded(List<Color3f> colors, List<Float> shade) {
+        List<Color3f> out = new ArrayList<>(shade.size());
+        for (int i = 0; i < shade.size(); i++) {
+            float f = shade.get(i);
+            Color3f c = colors != null ? colors.get(i) : null;
+            out.add(c == null ? new Color3f(f, f, f) : new Color3f(c.x * f, c.y * f, c.z * f));
+        }
+        return out;
+    }
+
     private static boolean fillsCell(short id) {
         if (BlockTypeColors.hasLodModel(id)) {
             return false;
@@ -550,6 +672,11 @@ public class LWJGLRenderLogic {
             return false;
         }
         short nid = n.getBlockID();
+        if (BlockTypeColors.isOpenDoor(n)) {
+            // An open door is a see-through ghost: it hides nothing, except the shared face between
+            // two open door blocks of the same type (no overdraw inside the doorway).
+            return BlockTypeColors.isOpenDoor(self) && self.getBlockID() == nid && fillsCell(nid);
+        }
         if (!fillsCell(nid)) {
             return false;
         }
@@ -815,6 +942,11 @@ public class LWJGLRenderLogic {
         info.indexes.add(info.verts.size() - 2);
         info.indexes.add(info.verts.size() - 3);
         info.indexes.add(info.verts.size() - 4);
+        if (info.shade != null) {
+            for (int k = 0; k < 4; k++) {
+                info.shade.add(1f);
+            }
+        }
         if (info.colors != null) {
             Color c = BlockTypeColors.getFillColor(type);
             Color3f color = new Color3f(c.getRed() / 255f, c.getGreen() / 255f, c.getBlue() / 255f);
@@ -967,4 +1099,7 @@ class MeshInfo {
     List<Integer> indexes;
     List<Color3f> colors;
     List<Point2f> uv;
+    /** Per-vertex ambient-occlusion shade (1 = open), when baking it; see bakeOcclusion. */
+    List<Float> shade;
+    GraphicsSettings.AmbientOcclusion ao;
 }

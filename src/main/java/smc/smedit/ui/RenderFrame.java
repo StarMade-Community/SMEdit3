@@ -62,6 +62,7 @@ import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
 import smc.smedit.ui.act.Shot;
+import smc.smedit.ui.act.file.RenderImageAction;
 import smc.smedit.ui.lwjgl.sky.SkyPreset;
 import smc.smedit.ui.act.plugin.BlocksPluginAction;
 import smc.smedit.ui.act.edit.RedoAction;
@@ -329,6 +330,7 @@ public class RenderFrame extends JFrame {
         // Key bindings: load the chosen preset + overrides before menus register
         // their commands, then route key presses in this window to them.
         Keymap.get().loadFromPrefs();
+        smc.smedit.ui.tool.Snapping.loadFromPrefs();
         BuiltinCommands.registerToolsAndCamera();
         setupMenus();
         setupToolbars();
@@ -806,6 +808,51 @@ public class RenderFrame extends JFrame {
         // The memory-usage bar now lives at the bottom-right of the status bar.
     }
 
+    /** Edit › Rotate Entity: turn the active entity 90° about a world axis (one undo step each). */
+    private JMenu rotateEntityMenu() {
+        JMenu m = new JMenu("Rotate Entity");
+        String[][] items = {
+            {CommandIds.ENTITY_ROTATE_X_POS, "Rotate +90° about X", "0", "1"},
+            {CommandIds.ENTITY_ROTATE_X_NEG, "Rotate −90° about X", "0", "-1"},
+            {CommandIds.ENTITY_ROTATE_Y_POS, "Rotate +90° about Y", "1", "1"},
+            {CommandIds.ENTITY_ROTATE_Y_NEG, "Rotate −90° about Y", "1", "-1"},
+            {CommandIds.ENTITY_ROTATE_Z_POS, "Rotate +90° about Z", "2", "1"},
+            {CommandIds.ENTITY_ROTATE_Z_NEG, "Rotate −90° about Z", "2", "-1"},
+        };
+        for (String[] it : items) {
+            int axis = Integer.parseInt(it[2]);
+            int turns = Integer.parseInt(it[3]);
+            m.add(menuCommand(it[0], it[1], "Entity", simpleAction(it[1], () -> {
+                if (getClient() instanceof smc.smedit.ui.lwjgl.LWJGLRenderPanel panel) {
+                    smc.smedit.ui.tool.ToolController.get().rotateActiveEntity(panel, axis, turns);
+                }
+            })));
+        }
+        return m;
+    }
+
+    /** Edit › Nudge: move the block selection, or the active entity, one block along an axis. */
+    private JMenu nudgeMenu() {
+        JMenu m = new JMenu("Nudge");
+        m.setToolTipText("Moves the block selection (Blocks mode) or the whole entity one block");
+        Object[][] items = {
+            {CommandIds.NUDGE_X_POS, "Nudge +X", 0, 1}, {CommandIds.NUDGE_X_NEG, "Nudge −X", 0, -1},
+            {CommandIds.NUDGE_Y_POS, "Nudge +Y", 1, 1}, {CommandIds.NUDGE_Y_NEG, "Nudge −Y", 1, -1},
+            {CommandIds.NUDGE_Z_POS, "Nudge +Z", 2, 1}, {CommandIds.NUDGE_Z_NEG, "Nudge −Z", 2, -1},
+        };
+        for (Object[] it : items) {
+            String label = (String) it[1];
+            int axis = (Integer) it[2];
+            int dir = (Integer) it[3];
+            m.add(menuCommand((String) it[0], label, "Edit", simpleAction(label, () -> {
+                if (getClient() instanceof smc.smedit.ui.lwjgl.LWJGLRenderPanel panel) {
+                    smc.smedit.ui.tool.ToolController.get().nudge(panel, axis, dir);
+                }
+            })));
+        }
+        return m;
+    }
+
     /** Registers {@code action} as a keymap command shown in a menu, and returns it for the menu item. */
     private static Action menuCommand(String id, String name, String category, Action action) {
         Keymap.get().register(Command.menu(id, name, category, action));
@@ -1174,6 +1221,8 @@ public class RenderFrame extends JFrame {
                 new SaveAsBlueprintAction(this, true)));
         saveAs.add(menuCommand(CommandIds.FILE_SAVE_AS_SHIP_FILE, "Save As Ship File", "File", new SaveAsFileAction(this)));
         menuFile.add(menuCommand(CommandIds.FILE_MIGRATE, "Migrate Blueprints", "File", new MigrateBlueprintsAction(this)));
+        menuFile.add(new JSeparator());
+        menuFile.add(menuCommand(CommandIds.FILE_RENDER_IMAGE, "Render Image", "File", new RenderImageAction(this)));
         if (!macAppMenu) {
             // On macOS the app menu owns Quit / Preferences (and their Cmd+Q / Cmd+,).
             menuFile.add(new JSeparator());
@@ -1182,6 +1231,9 @@ public class RenderFrame extends JFrame {
         menuBar.add(menuEdit);
         menuEdit.add(menuCommand(CommandIds.EDIT_UNDO, "Undo", "Edit", new UndoAction(this)));
         menuEdit.add(menuCommand(CommandIds.EDIT_REDO, "Redo", "Edit", new RedoAction(this)));
+        menuEdit.add(new JSeparator());
+        menuEdit.add(rotateEntityMenu());
+        menuEdit.add(nudgeMenu());
         if (!macAppMenu) {
             menuEdit.add(new JSeparator());
             menuEdit.add(menuCommand(CommandIds.EDIT_PREFERENCES, "Preferences", "Edit",

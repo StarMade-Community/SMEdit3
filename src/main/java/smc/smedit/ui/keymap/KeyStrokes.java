@@ -31,6 +31,11 @@ public final class KeyStrokes {
     private KeyStrokes() {
     }
 
+    /** Whether this is macOS (Cmd is the menu key). */
+    public static boolean isMacPlatform() {
+        return isMac();
+    }
+
     static boolean isMac() {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
     }
@@ -183,6 +188,18 @@ public final class KeyStrokes {
             return "Num " + (code - KeyEvent.VK_NUMPAD0);
         }
         switch (code) {
+            case KeyEvent.VK_UP:
+                return "\u2191";
+            case KeyEvent.VK_DOWN:
+                return "\u2193";
+            case KeyEvent.VK_LEFT:
+                return "\u2190";
+            case KeyEvent.VK_RIGHT:
+                return "\u2192";
+            case KeyEvent.VK_PAGE_UP:
+                return "PgUp";
+            case KeyEvent.VK_PAGE_DOWN:
+                return "PgDn";
             case KeyEvent.VK_BACK_QUOTE:
                 return "`";
             case KeyEvent.VK_COMMA:

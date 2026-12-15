@@ -61,6 +61,9 @@ public class LWJGLMouseAdapter extends MouseAdapter {
     private Point3f mMousePivotAround;
     private int mMouseMode;
     private boolean mMarqueeMoved;
+    /** Where a right-press landed, and whether it has since dragged (an orbit) rather than clicked. */
+    private Point mRightDownAt;
+    private boolean mRightDragged;
 
     public LWJGLMouseAdapter(LWJGLRenderPanel panel) {
         mPanel = panel;
@@ -112,8 +115,11 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         mPanel.requestViewportFocus();
         mMouseDownAt = p;
         if (button == MouseEvent.BUTTON3) {
-            // Right-drag orbits around the ship centre.
+            // Right-drag orbits around the ship centre; a right-click without a drag opens the
+            // block menu on release.
             mMouseMode = MOUSE_MODE_PIVOT;
+            mRightDownAt = p;
+            mRightDragged = false;
         } else if (button == MouseEvent.BUTTON2) {
             // Middle-drag pans the view.
             mMouseMode = MOUSE_MODE_PAN;
@@ -168,6 +174,36 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         }
     }
 
+    /**
+     * The inspector's block menu for the block under (x, y): the entity it's on becomes the edit
+     * target first, so the menu acts on that block. Nothing opens over empty space.
+     */
+    private void showBlockMenu(Point p) {
+        PickResult pr = mPanel.pickScene(p.x, p.y);
+        if (pr == null || pr.cell == null) {
+            return;
+        }
+        mPanel.focusPickedObject(pr);
+        javax.swing.JPopupMenu menu = smc.smedit.ui.BlockInfoPanel.menuForBlock(pr.cell);
+        if (menu == null) {
+            return;
+        }
+        // The viewport is a native canvas, which would cover a lightweight popup.
+        heavyweight(menu);
+        java.awt.Component c = mPanel.getCanvas();
+        // Mouse coords here are bottom-left origin; Swing's are top-left.
+        menu.show(c, p.x, c.getHeight() - 1 - p.y);
+    }
+
+    private static void heavyweight(javax.swing.JPopupMenu menu) {
+        menu.setLightWeightPopupEnabled(false);
+        for (java.awt.Component c : menu.getComponents()) {
+            if (c instanceof javax.swing.JMenu sub) {
+                heavyweight(sub.getPopupMenu());
+            }
+        }
+    }
+
     /** Whether a left-press should arm a drag-box selection rather than the tool action. */
     private static boolean isMarqueeStart(int modifiers, int clickCount) {
         return clickCount < 2
@@ -180,6 +216,10 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         int dx = p.x - mMouseDownAt.x;
         int dy = p.y - mMouseDownAt.y;
         if (mMouseMode == MOUSE_MODE_PIVOT) {
+            if (mRightDownAt != null && (Math.abs(p.x - mRightDownAt.x) > MARQUEE_THRESHOLD
+                    || Math.abs(p.y - mRightDownAt.y) > MARQUEE_THRESHOLD)) {
+                mRightDragged = true;
+            }
             mMouseDownAt = p;
             if ((dx != 0) || (dy != 0)) {
                 TransformEye cam = mPanel.mUniverse.getCamera();
@@ -218,7 +258,7 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         } else if (mMouseMode == MOUSE_MODE_MOVE) {
             // Slide the selection / entity: project the absolute cursor onto the drag
             // plane (anchor stays at the press point, so we don't consume mMouseDownAt).
-            ToolController.get().updateMove(mPanel, p.x, p.y);
+            ToolController.get().updateMove(mPanel, p.x, p.y, modifiers);
         } else if (mMouseMode == MOUSE_MODE_MARQUEE) {
             // Anchor stays put (mMouseDownAt); grow the box to the cursor once it's
             // travelled far enough to be a drag rather than a click.
@@ -234,6 +274,10 @@ public class LWJGLMouseAdapter extends MouseAdapter {
     private void doMouseUp(Point p, int modifiers) {
         if (mMouseMode == MOUSE_MODE_PIVOT) {
             doMouseMove(p, modifiers);
+            if (mRightDownAt != null && !mRightDragged) {
+                showBlockMenu(p);
+            }
+            mRightDownAt = null;
         } else if (mMouseMode == MOUSE_MODE_TOOL) {
             ToolController.get().onRelease(mPanel);
         } else if (mMouseMode == MOUSE_MODE_MOVE) {

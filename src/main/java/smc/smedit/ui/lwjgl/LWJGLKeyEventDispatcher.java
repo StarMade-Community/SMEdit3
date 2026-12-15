@@ -27,6 +27,8 @@ import java.util.Set;
 
 import javax.swing.Timer;
 
+import smc.smedit.ui.keymap.CommandIds;
+import smc.smedit.ui.keymap.Keymap;
 import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.logic.TransformEye;
 
@@ -36,23 +38,15 @@ import smc.smedit.vecmath.logic.TransformEye;
  * <p>Keys are <em>held</em>: a key press adds it to {@link #mPressed} and a
  * timer applies movement every tick until it is released, so holding a key
  * moves continuously (the LWJGL-&gt;AWT bridge only sends one press/one release,
- * never auto-repeats). W/S/A/D move relative to the view; E/Q move along world
- * vertical (so "up" is always up, whatever angle you've orbited to). Hold Shift
- * to move faster.
+ * never auto-repeats). Forward/back/left/right move relative to the view; up/down
+ * move along world vertical (so "up" is always up, whatever angle you've orbited
+ * to). Hold Shift to move faster. Which keys those are comes from the
+ * {@link Keymap} (W/S/A/D/E/Q by default).
+ *
+ * <p>One-shot viewport keys (tool shortcuts, camera-mode toggle, undo/redo) are
+ * run by the keymap's own dispatcher before this listener sees them.
  */
 public class LWJGLKeyEventDispatcher implements KeyListener, FocusListener {
-
-    private static final int MOVE_FORWARD = 'W';
-    private static final int MOVE_BACK = 'S';
-    private static final int MOVE_LEFT = 'A';
-    private static final int MOVE_RIGHT = 'D';
-    private static final int MOVE_UP = 'E';
-    private static final int MOVE_DOWN = 'Q';
-    /** Toggles between orbit and first-person camera control. */
-    private static final int TOGGLE_CAMERA = 'C';
-
-    private static final Set<Integer> MOVE_KEYS = Set.of(
-            MOVE_FORWARD, MOVE_BACK, MOVE_LEFT, MOVE_RIGHT, MOVE_UP, MOVE_DOWN);
 
     /** World units per tick (~60 ticks/sec); Shift multiplies this. */
     private static final float STEP = 0.4f;
@@ -88,29 +82,7 @@ public class LWJGLKeyEventDispatcher implements KeyListener, FocusListener {
             smc.smedit.ui.tool.DockPick.get().cancel(mPanel);
             return;
         }
-        // Undo/redo: Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes. The GL Display
-        // captures keyboard input while the viewport is focused, so AWT menu
-        // accelerators never fire here — handle them on the viewport key path.
-        if (e.isControlDown()) {
-            if (code == KeyEvent.VK_Z) {
-                if (e.isShiftDown()) {
-                    mPanel.redo();
-                } else {
-                    mPanel.undo();
-                }
-                return;
-            }
-            if (code == KeyEvent.VK_Y) {
-                mPanel.redo();
-                return;
-            }
-        }
-        // C toggles orbit <-> first-person (ignore Ctrl+C etc. so copy still works).
-        if (code == TOGGLE_CAMERA && !e.isControlDown() && !e.isAltDown() && !e.isMetaDown()) {
-            mPanel.toggleCameraMode();
-            return;
-        }
-        if (MOVE_KEYS.contains(code)) {
+        if (Keymap.get().heldCommand(code, e.getModifiersEx()) != null) {
             mPressed.add(code);
             if (!mMoveTimer.isRunning()) {
                 mMoveTimer.start();
@@ -152,27 +124,32 @@ public class LWJGLKeyEventDispatcher implements KeyListener, FocusListener {
         }
         float step = STEP * (mShiftDown ? FAST_MULTIPLIER : 1f);
         TransformEye cam = mPanel.mUniverse.getCamera();
+        Keymap km = Keymap.get();
+        Set<Integer> held;
+        synchronized (mPressed) {
+            held = new HashSet<>(mPressed);
+        }
 
         // View-relative forward/back and strafe.
-        if (mPressed.contains(MOVE_FORWARD)) {
+        if (km.isHeld(CommandIds.CAMERA_FORWARD, held)) {
             cam.moveForward(step);
         }
-        if (mPressed.contains(MOVE_BACK)) {
+        if (km.isHeld(CommandIds.CAMERA_BACK, held)) {
             cam.moveForward(-step);
         }
-        if (mPressed.contains(MOVE_RIGHT)) {
+        if (km.isHeld(CommandIds.CAMERA_RIGHT, held)) {
             cam.moveRight(step);
         }
-        if (mPressed.contains(MOVE_LEFT)) {
+        if (km.isHeld(CommandIds.CAMERA_LEFT, held)) {
             cam.moveRight(-step);
         }
         // World-vertical up/down (independent of where the camera is pointing).
-        if (mPressed.contains(MOVE_UP) || mPressed.contains(MOVE_DOWN)) {
+        if (km.isHeld(CommandIds.CAMERA_UP, held) || km.isHeld(CommandIds.CAMERA_DOWN, held)) {
             Point3f loc = cam.getLocation();
-            if (mPressed.contains(MOVE_UP)) {
+            if (km.isHeld(CommandIds.CAMERA_UP, held)) {
                 loc.y += step;
             }
-            if (mPressed.contains(MOVE_DOWN)) {
+            if (km.isHeld(CommandIds.CAMERA_DOWN, held)) {
                 loc.y -= step;
             }
             cam.setLocation(loc);

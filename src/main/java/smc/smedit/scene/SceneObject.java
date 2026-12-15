@@ -178,4 +178,31 @@ public final class SceneObject {
     public void setSourceName(String sourceName) {
         this.sourceName = sourceName;
     }
+
+    /** The blueprint this object came from or was last saved as (where Save writes it), or null. */
+    private smc.smedit.ui.logic.ShipSpec saveTarget;
+
+    public smc.smedit.ui.logic.ShipSpec getSaveTarget() {
+        return saveTarget;
+    }
+
+    /**
+     * Sets where Save writes this object. A blueprint target is also kept as the object's
+     * source ({@code blueprint} / {@code default-blueprint} + its name), so a saved scene
+     * remembers it.
+     */
+    public void setSaveTarget(smc.smedit.ui.logic.ShipSpec spec) {
+        saveTarget = spec;
+        boolean bp = spec != null && spec.getName() != null
+                && (spec.getType() == smc.smedit.ui.logic.ShipSpec.BLUEPRINT
+                || spec.getType() == smc.smedit.ui.logic.ShipSpec.DEFAULT_BLUEPRINT);
+        sourceType = !bp ? null
+                : spec.getType() == smc.smedit.ui.logic.ShipSpec.DEFAULT_BLUEPRINT ? SOURCE_DEFAULT_BLUEPRINT
+                : SOURCE_BLUEPRINT;
+        sourceName = bp ? spec.getName() : null;
+    }
+
+    /** {@link #getSourceType} values for a blueprint target. */
+    public static final String SOURCE_BLUEPRINT = "blueprint";
+    public static final String SOURCE_DEFAULT_BLUEPRINT = "default-blueprint";
 }

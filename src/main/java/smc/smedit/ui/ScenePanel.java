@@ -510,7 +510,7 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
                         return;
                     }
                     // Keep its type (station, planet...), as opening it would.
-                    model().importObject(spec.getName(), grid, spec.getKind());
+                    model().importObject(spec.getName(), grid, spec.getKind(), spec);
                 });
             }
         });
@@ -544,9 +544,9 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
                         error("Could not load " + spec.getName(), new java.io.IOException("see the log"));
                         return;
                     }
-                    SceneObject o = model().importObject(spec.getName(), grid, spec.getKind());
+                    SceneObject o = model().importForDocking(spec.getName(), grid, spec.getKind(), spec);
                     smc.smedit.ui.tool.DockPick.get().start(o, mFrame.getClient(), parent,
-                            () -> model().removeWithDocked(o));
+                            () -> model().discardImport(o));
                 });
             }
         });

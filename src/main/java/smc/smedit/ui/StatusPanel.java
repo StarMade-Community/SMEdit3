@@ -55,7 +55,9 @@ import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
 import smc.smedit.ui.tool.DockPick;
+import smc.smedit.ui.keymap.Keymap;
 import smc.smedit.ui.tool.EditorTool;
+import smc.smedit.ui.tool.ToolHints;
 import smc.smedit.ui.tool.ToolController;
 import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.vecmath.Point3i;
@@ -79,6 +81,10 @@ public class StatusPanel extends JPanel {
     // Live-cursor stats (left cluster).
     /** Position of the selection: x / y / z, each click-to-edit. */
     private final AxisField[] axes = {new AxisField(0), new AxisField(1), new AxisField(2)};
+    /** Rotation of the entity: about x / y / z in degrees (XYZ Euler), each click-to-edit. */
+    private final AxisField[] rots = {new AxisField(3), new AxisField(4), new AxisField(5)};
+    /** The readout's current rotation, degrees (whole entity only). */
+    private final double[] rotDeg = new double[3];
     /** What the coordinate readout currently describes (and what an edit moves). */
     private CoordTarget coordTarget = CoordTarget.NONE;
     /** The readout's current position (entity origin, or block-selection centre). */
@@ -87,6 +93,8 @@ public class StatusPanel extends JPanel {
     private Supplier<RenderPanel> renderPanel = () -> null;
     private final JLabel hoverLabel = statLabel();
     private final JLabel toolLabel = statLabel();
+    /** Mouse / key hints for the active tool (see {@link ToolHints}). */
+    private final JLabel hintLabel = new JLabel();
     private final JLabel blockLabel = statLabel();
     // Aggregate model stats (right cluster).
     private final JLabel blocksLabel = statLabel();
@@ -122,16 +130,45 @@ public class StatusPanel extends JPanel {
         }
         leftStats.add(coords);
         leftStats.add(sep());
+        JPanel angles = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        angles.setOpaque(false);
+        String[] rotNames = {"rx ", "  ry ", "  rz "};
+        for (int i = 0; i < 3; i++) {
+            JLabel name = statLabel();
+            name.setText(rotNames[i]);
+            angles.add(name);
+            angles.add(rots[i]);
+        }
+        leftStats.add(angles);
+        leftStats.add(sep());
         leftStats.add(hoverLabel);
         leftStats.add(sep());
         leftStats.add(toolLabel);
         leftStats.add(sep());
         leftStats.add(blockLabel);
 
+        // Fixed width for the hovered-block readout, so moving over blocks with
+        // longer or shorter names doesn't shift everything to its right.
+        hoverLabel.setPreferredSize(new Dimension(170,
+                Math.max(hoverLabel.getPreferredSize().height, STAT_ICON + 2)));
+
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         left.add(leftStats);
         left.add(loadingPanel);
         add(left, BorderLayout.WEST);
+
+        // Control hints for the active tool, filling the space between the stat
+        // clusters. Plain text on purpose: an HTML label re-wraps (and grows the
+        // bar taller) whenever the space it gets changes; plain text just ends in
+        // "…" when the window is narrow, and the tooltip has the whole line.
+        hintLabel.setMinimumSize(new Dimension(0, 0));
+        hintLabel.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 8));
+        hintLabel.setFont(hintLabel.getFont().deriveFont(11f));
+        Color hintFg = UIManager.getColor("Label.disabledForeground");
+        if (hintFg != null) {
+            hintLabel.setForeground(hintFg);
+        }
+        add(hintLabel, BorderLayout.CENTER);
 
         JPanel rightStats = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         rightStats.setOpaque(false);
@@ -201,6 +238,8 @@ public class StatusPanel extends JPanel {
         updateCursor(null);
         refreshModelStats();
 
+        // Hints name the bound keys, so refresh them when the keymap changes.
+        Keymap.get().addListener(() -> onEdt(() -> updateTool(ToolController.get().getActive())));
         ToolController.get().addListener(new ToolController.Listener() {
             @Override
             public void toolChanged(EditorTool tool) {
@@ -232,6 +271,9 @@ public class StatusPanel extends JPanel {
 
     private void updateTool(EditorTool tool) {
         toolLabel.setText(tool.getDisplayName() + " tool");
+        String hints = ToolHints.text(tool);
+        hintLabel.setText(hints);
+        hintLabel.setToolTipText(hints);
     }
 
     /** Block stat: the swatch + name of the <em>effective</em> active block. */
@@ -328,6 +370,7 @@ public class StatusPanel extends JPanel {
             coordPos[0] = t.m03;
             coordPos[1] = t.m13;
             coordPos[2] = t.m23;
+            System.arraycopy(ToolController.eulerDegrees(t), 0, rotDeg, 0, 3);
             coordTarget = CoordTarget.ENTITY;
         } else if (obj != null && !sel.isEmpty()) {
             double[] c = blockCentre(sel.getSelected());
@@ -338,6 +381,27 @@ public class StatusPanel extends JPanel {
         for (AxisField f : axes) {
             f.refresh(why);
         }
+        String rotWhy = coordTarget != CoordTarget.ENTITY ? why
+                : ToolController.entityRotateBlockedReason(obj) != null ? ToolController.entityRotateBlockedReason(obj)
+                : !(renderPanel.get() instanceof LWJGLRenderPanel) ? "Rotating needs the hardware viewport" : null;
+        for (AxisField f : rots) {
+            f.refresh(rotWhy);
+        }
+    }
+
+    /** Turns the entity so rotation axis {@code axis} reads {@code degrees}. */
+    private void applyRot(int axis, double degrees) {
+        if (!(renderPanel.get() instanceof LWJGLRenderPanel panel) || coordTarget != CoordTarget.ENTITY) {
+            return;
+        }
+        SceneObject obj = StarMadeLogic.getInstance().getSceneModel().getActiveObject();
+        if (obj == null || Math.abs(degrees - rotDeg[axis]) < 1e-6) {
+            return;
+        }
+        double[] e = rotDeg.clone();
+        e[axis] = degrees;
+        ToolController.get().setEntityEuler(panel, obj, e);
+        refreshCoords();
     }
 
     /** The centre of a cell set: the middle of its bounding box. */
@@ -556,10 +620,19 @@ public class StatusPanel extends JPanel {
             });
         }
 
-        /** Applies this axis and opens the axis {@code step} along (wrapping). */
+        private boolean isRot() {
+            return axis >= 3;
+        }
+
+        /** The value this field shows: a position coordinate or a rotation angle. */
+        private double current() {
+            return isRot() ? rotDeg[axis - 3] : coordPos[axis];
+        }
+
+        /** Applies this axis and opens the axis {@code step} along (wrapping within its row). */
         private void hop(int step) {
             finishEdit(true);
-            AxisField next = axes[(axis + step) % 3];
+            AxisField next = (isRot() ? rots : axes)[(axis % 3 + step) % 3];
             if (next.editable) {
                 next.startEdit();
             }
@@ -570,11 +643,20 @@ public class StatusPanel extends JPanel {
             if (editing) {
                 return;   // don't yank the text out from under the user
             }
-            boolean has = coordTarget != CoordTarget.NONE;
+            boolean has = isRot() ? coordTarget == CoordTarget.ENTITY : coordTarget != CoordTarget.NONE;
             String a = accentHex();
-            value.setText("<html><font color='" + a + "'>" + (has ? fmt(coordPos[axis]) : "—") + "</font></html>");
+            value.setText("<html><font color='" + a + "'>" + (has ? fmt(current()) + (isRot() ? "°" : "") : "—")
+                    + "</font></html>");
             editable = has && blockedReason == null;
             value.setCursor(editable ? Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR) : Cursor.getDefaultCursor());
+            if (isRot()) {
+                String what = "Entity rotation about " + "XYZ".charAt(axis - 3)
+                        + " in degrees (applied X, then Y, then Z)";
+                value.setToolTipText(!has ? "Rotation — select a whole entity"
+                        : blockedReason != null ? what + " — " + blockedReason
+                        : what + " — click to type a new angle (e.g. 90, +=15, 360/8)");
+                return;
+            }
             String what = coordTarget == CoordTarget.ENTITY ? "Entity position"
                     : coordTarget == CoordTarget.BLOCKS ? "Selection position (local cell"
                     + (StarMadeLogic.getInstance().getSelection().size() > 1 ? ", centre)" : ")") : null;
@@ -587,7 +669,7 @@ public class StatusPanel extends JPanel {
                 return;
             }
             editing = true;
-            field.setText(fmt(coordPos[axis]));
+            field.setText(fmt(current()));
             cards.show(this, EDIT);
             revalidate();
             field.requestFocusInWindow();
@@ -603,9 +685,13 @@ public class StatusPanel extends JPanel {
             cards.show(this, VIEW);
             revalidate();
             if (apply) {
-                Double v = parseCoord(text, coordPos[axis]);
+                Double v = parseCoord(text, current());
                 if (v != null && !v.isNaN() && !v.isInfinite()) {
-                    applyCoord(axis, v);
+                    if (isRot()) {
+                        applyRot(axis - 3, v);
+                    } else {
+                        applyCoord(axis, v);
+                    }
                 } else if (!text.trim().isEmpty()) {
                     java.awt.Toolkit.getDefaultToolkit().beep();
                 }

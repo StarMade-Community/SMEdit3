@@ -23,12 +23,19 @@ import smc.smedit.vecmath.Vector3f;
  */
 public final class MoveGizmo {
 
-    /** Which handle a click grabbed. {@code PLANE_X} is the plane whose normal is X (the Y/Z plane). */
+    /**
+     * Which handle a click grabbed. {@code PLANE_X} is the plane whose normal is X (the Y/Z plane);
+     * {@code RING_X} turns the entity about X.
+     */
     public enum Handle {
-        X, Y, Z, PLANE_X, PLANE_Y, PLANE_Z;
+        X, Y, Z, PLANE_X, PLANE_Y, PLANE_Z, RING_X, RING_Y, RING_Z;
 
         public boolean isPlane() {
             return this == PLANE_X || this == PLANE_Y || this == PLANE_Z;
+        }
+
+        public boolean isRing() {
+            return this == RING_X || this == RING_Y || this == RING_Z;
         }
     }
 
@@ -61,6 +68,11 @@ public final class MoveGizmo {
 
     public SceneObject object() {
         return object;
+    }
+
+    /** Whether the rotation rings show: only for a whole entity that isn't held by a rail. */
+    public boolean hasRings() {
+        return entityMode && smc.smedit.ui.tool.ToolController.entityRotateBlockedReason(object) == null;
     }
 
     /**

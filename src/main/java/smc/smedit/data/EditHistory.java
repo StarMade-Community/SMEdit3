@@ -21,6 +21,11 @@ public final class EditHistory {
         return ++sSeq;
     }
 
+    /** The latest edit's place in the timeline (0 before any). */
+    public static synchronized long last() {
+        return sSeq;
+    }
+
     /** Registers how a history drops its redo stack when the timeline forks. */
     public static synchronized void onFork(Runnable clearRedo) {
         sRedoClearers.add(clearRedo);

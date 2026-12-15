@@ -93,7 +93,14 @@ public class SaveAsBlueprintAction extends GenericAction {
             @Override
             public void run(IPluginCallback cb) {
                 BlueprintLogic.saveBlueprint(StarMadeLogic.getModel(), spec, mDef, format.version(), format.strip(), cb);
-                StarMadeLogic.getInstance().setCurrentModel(spec);
+                // From now on Save writes this object here.
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (obj != null) {
+                        sm.getSceneModel().setSaveTarget(obj, spec);
+                    } else {
+                        sm.setCurrentModel(spec);
+                    }
+                });
             }
         };
         RunnableLogic.run(mFrame, name, t);

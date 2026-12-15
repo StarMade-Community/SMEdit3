@@ -29,6 +29,31 @@ public abstract class RenderPanel extends JPanel {
 
     public abstract void updateTransform();
 
+    /**
+     * Renders the current view to a picture {@code width}×{@code height} pixels,
+     * optionally without the editor's overlays (selection, axis, grid, gizmo).
+     * May complete on another thread. This default (the software view) paints the
+     * panel at its own size and ignores the requested one; see {@link #canRenderAnySize()}.
+     * Call on the EDT.
+     */
+    public java.util.concurrent.CompletableFuture<java.awt.image.BufferedImage> renderImage(
+            int width, int height, boolean hideOverlays) {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(Math.max(1, getWidth()),
+                Math.max(1, getHeight()), java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        try {
+            paint(g);
+        } finally {
+            g.dispose();
+        }
+        return java.util.concurrent.CompletableFuture.completedFuture(img);
+    }
+
+    /** Whether {@link #renderImage} honours the requested size (else it uses the panel's). */
+    public boolean canRenderAnySize() {
+        return false;
+    }
+
     public abstract void updateTiles();
 
     /**

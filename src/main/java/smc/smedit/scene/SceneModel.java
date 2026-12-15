@@ -184,7 +184,47 @@ public final class SceneModel {
         } finally {
             mInternalSwap = false;
         }
+        syncCurrentSpec(o);
         fireChanged();
+    }
+
+    /**
+     * Makes the app's current spec (what Save As offers, the format readout, the Operations
+     * menu's entity type) the active object's own: its save target, or for an object that
+     * has none, an unsaved stand-in with its name and type.
+     */
+    private void syncCurrentSpec(SceneObject o) {
+        ShipSpec spec = o.getSaveTarget();
+        if (spec == null) {
+            spec = new ShipSpec();
+            spec.setType(ShipSpec.BLUEPRINT);
+            spec.setName(o.getName());
+            spec.setKind(o.getKind());
+        }
+        mLastSpec = spec;
+        if (spec != mStarMade.getCurrentModel()) {
+            mStarMade.setCurrentModel(spec);
+        }
+    }
+
+    /**
+     * Records that {@code o} now saves to {@code spec} (after a Save As). When it's the
+     * active object, the app's current spec follows.
+     */
+    public void setSaveTarget(SceneObject o, ShipSpec spec) {
+        if (o == null) {
+            return;
+        }
+        o.setSaveTarget(spec);
+        if (isActive(o)) {
+            syncCurrentSpec(o);
+        }
+    }
+
+    /** Whether {@code spec} names a blueprint folder that Save can write in place. */
+    public static boolean isSavableTarget(ShipSpec spec) {
+        return spec != null && spec.getFile() != null
+                && (spec.getType() == ShipSpec.BLUEPRINT || spec.getType() == ShipSpec.DEFAULT_BLUEPRINT);
     }
 
     /** External code replaced the model grid: keep the active object pointing at it. */
@@ -196,6 +236,7 @@ public final class SceneModel {
         if (newLoad) {
             // Opening a fresh blueprint starts a document not yet bound to a scene file.
             mSceneFile = null;
+            clearDockHistory(); // it replaces the active object's grid and children outside the history
         }
         SceneObject active = getActiveObject();
         if (grid == null) {
@@ -203,6 +244,7 @@ public final class SceneModel {
             return;
         }
         if (active == null) {
+            clearDockHistory(); // an object appears outside the history
             SceneObject o = mirrorObject(grid);
             mScene.getObjects().add(o);
             mActiveId = o.getId();
@@ -215,6 +257,9 @@ public final class SceneModel {
             }
             if (newLoad && spec.getName() != null && !spec.getName().isEmpty()) {
                 active.setName(spec.getName()); // opening a blueprint into the active slot renames it
+            }
+            if (newLoad) {
+                active.setSaveTarget(spec);
             }
         }
         fireChanged();
@@ -234,40 +279,37 @@ public final class SceneModel {
         if (grid == null) {
             return null;
         }
-        // Reuse a lone empty placeholder (the startup blank document) rather than
+        // Opening is one undoable step: Undo takes the entity back out (and restores a
+        // placeholder it replaced).
+        checkpointScene();
+        // Replace a lone empty placeholder (the startup blank document) rather than
         // leaving it as a stray beside the new object; otherwise add a fresh object,
-        // staggered so it doesn't overlap the existing ones.
-        SceneObject o = loneEmptyPlaceholder();
-        if (o == null) {
-            o = new SceneObject();
-            o.getTransform().setIdentity();
+        // staggered so it doesn't overlap the existing ones. The placeholder is swapped
+        // out, not refilled, so the history's object list can bring it back.
+        SceneObject placeholder = loneEmptyPlaceholder();
+        SceneObject o = new SceneObject();
+        o.getTransform().setIdentity();
+        if (placeholder == null) {
             o.getTransform().m03 = IMPORT_SPACING * mScene.getObjects().size();
             mScene.getObjects().add(o);
         } else {
-            o.getTransform().setIdentity();
+            mScene.getObjects().set(0, o);
+            for (SceneGroup g : mScene.getGroups()) {
+                java.util.Collections.replaceAll(g.getMemberIds(), placeholder.getId(), o.getId());
+            }
         }
         o.setName(name == null || name.isEmpty() ? "Object " + mScene.getObjects().size() : name);
         o.setGrid(grid);
         adoptLoaded(o);
         o.setKind(spec != null ? spec.getKind() : null);
+        o.setSaveTarget(spec);
         if (spec != null) {
             mStarMade.setCurrentModel(spec);
             mLastSpec = spec;
         }
-        // Make it the editable document via an internal swap (so this doesn't re-enter
-        // onExternalModelChanged). setActive short-circuits if it's already active, so
-        // handle the reused-placeholder case (already active) explicitly.
-        if (o.getId().equals(mActiveId)) {
-            mInternalSwap = true;
-            try {
-                StarMadeLogic.setModel(grid);
-            } finally {
-                mInternalSwap = false;
-            }
-            fireChanged();
-        } else {
-            setActive(o);
-        }
+        // Make it the editable document (setActive swaps the model internally, so this
+        // doesn't re-enter onExternalModelChanged).
+        setActive(o);
         return o;
     }
 
@@ -290,31 +332,87 @@ public final class SceneModel {
      * meta and rail-docked children loaded with {@code grid}, as opening it would.
      */
     public SceneObject importObject(String name, SparseMatrix<Block> grid, Smbp5Logic.EntityKind kind) {
+        return importObject(name, grid, kind, null);
+    }
+
+    /** {@link #importObject(String, SparseMatrix, Smbp5Logic.EntityKind)}, saving back to {@code spec}. */
+    public SceneObject importObject(String name, SparseMatrix<Block> grid, Smbp5Logic.EntityKind kind,
+            ShipSpec spec) {
         SceneObject o = new SceneObject();
+        o.setSaveTarget(spec);
         o.setName(name == null || name.isEmpty() ? "Object " + (mScene.getObjects().size() + 1) : name);
         o.setGrid(grid);
         o.setKind(kind);
         Matrix4f t = o.getTransform();
         t.setIdentity();
         t.m03 = IMPORT_SPACING * mScene.getObjects().size();
+        checkpointScene();
         mScene.getObjects().add(o);
         adoptLoaded(o); // after placing it: its docked children are placed relative to it
         fireChanged();
         return o;
     }
 
-    /** Removes {@code o} and everything rail-docked below it. */
+    /** Removes {@code o} and everything rail-docked below it, as one undoable edit. */
     public void removeWithDocked(SceneObject o) {
-        for (SceneObject c : mScene.childrenOf(o.getId())) {
-            removeWithDocked(c);
+        if (o == null) {
+            return;
         }
-        removeObject(o);
+        checkpointScene();
+        removeTree(o);
+    }
+
+    /**
+     * {@link #importObject} for an object about to be docked by a rail pick: if the dock
+     * follows with no edit in between, import and dock are one undo step.
+     */
+    public SceneObject importForDocking(String name, SparseMatrix<Block> grid, Smbp5Logic.EntityKind kind,
+            ShipSpec spec) {
+        SceneObject o = importObject(name, grid, kind, spec);
+        mJoinDock = o;
+        mJoinDockSeq = EditHistory.last();
+        return o;
+    }
+
+    /** The object {@link #importForDocking} brought in, and the import's history place. */
+    private SceneObject mJoinDock;
+    private long mJoinDockSeq = -1;
+
+    /**
+     * Takes back an {@link #importObject} that was abandoned before anything else happened (a
+     * cancelled dock-onto): removes it and its docked children and drops the import's undo step,
+     * so Undo doesn't bring it back.
+     */
+    public void discardImport(SceneObject o) {
+        if (o == null) {
+            return;
+        }
+        if (o == mJoinDock) {
+            mJoinDock = null;
+        }
+        DockSnapshot top = mDockUndo.peek();
+        if (top != null && !top.order().contains(o) && mScene.getObjects().contains(o)) {
+            mDockUndo.pop(); // the state from before the import
+        }
+        removeTree(o);
+    }
+
+    private void removeTree(SceneObject o) {
+        for (SceneObject c : mScene.childrenOf(o.getId())) {
+            removeTree(c);
+        }
+        detach(o);
     }
 
     public void removeObject(SceneObject o) {
         if (o == null) {
             return;
         }
+        checkpointScene();
+        detach(o);
+    }
+
+    private void detach(SceneObject o) {
         mScene.getObjects().remove(o);
         for (SceneGroup g : mScene.getGroups()) {
             g.getMemberIds().remove(o.getId());
@@ -334,14 +432,16 @@ public final class SceneModel {
     }
 
     public void renameObject(SceneObject o, String name) {
-        if (o != null && name != null && !name.isEmpty()) {
+        if (o != null && name != null && !name.isEmpty() && !name.equals(o.getName())) {
+            checkpointScene();
             o.setName(name);
             fireChanged();
         }
     }
 
     public void setVisible(SceneObject o, boolean visible) {
-        if (o != null) {
+        if (o != null && o.isVisible() != visible) {
+            checkpointScene();
             o.setVisible(visible);
             fireChanged();
         }
@@ -370,15 +470,25 @@ public final class SceneModel {
         }
     }
 
-    // ---- dock edit history ----
+    // ---- scene edit history ----
+    // Dock edits, entity moves and scene structure (add / remove / rename / visibility / groups).
+    // The grid's own block edits live in the viewport's UndoBuffer; EditHistory orders the two.
 
-    /** One object's dock state; {@code meta} a {@link BlueprintMeta#copy}, null when it had none. */
-    private record ObjectState(String id, String dockParentId, String attachedName, boolean visible,
-            Matrix4f transform, BlueprintMeta meta) {
+    /** One object's scene state; {@code meta} a {@link BlueprintMeta#copy}, null when it had none. */
+    private record ObjectState(SceneObject object, String name, String dockParentId, String attachedName,
+            boolean visible, Matrix4f transform, BlueprintMeta meta) {
     }
 
-    /** The scene's dock state, plus the blocks an edit touches (null = empty cell), by object id. */
-    private record DockSnapshot(List<ObjectState> objects, Map<String, Map<Point3i, Block>> cells, long seq) {
+    /** One group: its name and members at the time. */
+    private record GroupState(SceneGroup group, String name, List<String> members) {
+    }
+
+    /**
+     * The scene's objects (in order: a removed object is held here so Undo can put it back) and
+     * groups, plus the blocks an edit touches (null = empty cell), by object id.
+     */
+    private record DockSnapshot(List<SceneObject> order, List<ObjectState> objects, List<GroupState> groups,
+            Map<String, Map<Point3i, Block>> cells, long seq) {
     }
 
     private static final int MAX_DOCK_HISTORY = 64;
@@ -406,8 +516,13 @@ public final class SceneModel {
         }
     }
 
-    /** Records every object's pose before an entity move, so the move is one undoable edit. */
+    /** Records every object's pose before an entity move or rotation, so it is one undoable edit. */
     public void checkpointMove() {
+        checkpointDock(Map.of());
+    }
+
+    /** Records the scene before a structural edit (add, remove, rename, visibility, groups). */
+    private void checkpointScene() {
         checkpointDock(Map.of());
     }
 
@@ -415,8 +530,12 @@ public final class SceneModel {
     private DockSnapshot capture(Map<String, Map<Point3i, Block>> cells, long seq) {
         List<ObjectState> objects = new ArrayList<>();
         for (SceneObject o : mScene.getObjects()) {
-            objects.add(new ObjectState(o.getId(), o.getDockParentId(), o.getAttachedName(), o.isVisible(),
+            objects.add(new ObjectState(o, o.getName(), o.getDockParentId(), o.getAttachedName(), o.isVisible(),
                     new Matrix4f(o.getTransform()), o.getMeta() == null ? null : o.getMeta().copy()));
+        }
+        List<GroupState> groups = new ArrayList<>();
+        for (SceneGroup g : mScene.getGroups()) {
+            groups.add(new GroupState(g, g.getName(), new ArrayList<>(g.getMemberIds())));
         }
         Map<String, Map<Point3i, Block>> now = new java.util.HashMap<>();
         cells.forEach((id, ps) -> {
@@ -428,15 +547,23 @@ public final class SceneModel {
             }
             now.put(id, m);
         });
-        return new DockSnapshot(objects, now, seq);
+        return new DockSnapshot(new ArrayList<>(mScene.getObjects()), objects, groups, now, seq);
     }
 
     private void apply(DockSnapshot s) {
+        // Objects added since go; objects removed since come back, in their old order.
+        mScene.getObjects().clear();
+        mScene.getObjects().addAll(s.order());
+        mScene.getGroups().clear();
+        for (GroupState gs : s.groups()) {
+            gs.group().setName(gs.name());
+            gs.group().getMemberIds().clear();
+            gs.group().getMemberIds().addAll(gs.members());
+            mScene.getGroups().add(gs.group());
+        }
         for (ObjectState st : s.objects()) {
-            SceneObject o = mScene.objectById(st.id());
-            if (o == null) {
-                continue; // removed since
-            }
+            SceneObject o = st.object();
+            o.setName(st.name());
             o.setDockParentId(st.dockParentId());
             o.setAttachedName(st.attachedName());
             o.setVisible(st.visible());
@@ -456,6 +583,12 @@ public final class SceneModel {
             }
         });
         mDockRevision++;
+        if (getActiveObject() == null && !mScene.getObjects().isEmpty()) {
+            // The active object was an import this took back: another becomes the document.
+            mActiveId = null;
+            setActive(mScene.getObjects().get(0)); // fires
+            return;
+        }
         fireChanged();
     }
 
@@ -621,7 +754,13 @@ public final class SceneModel {
         if (docker == null) {
             throw new java.io.IOException("\"" + child.getName() + "\" has no rail docker block to dock with");
         }
-        checkpointDock(Map.of());
+        // Docking what importForDocking just brought in joins the import's undo step.
+        boolean joined = child == mJoinDock && mJoinDockSeq == EditHistory.last()
+                && !mDockUndo.isEmpty() && mDockUndo.peek().seq() == mJoinDockSeq;
+        mJoinDock = null;
+        if (!joined) {
+            checkpointDock(Map.of());
+        }
         SceneObject old = mScene.objectById(child.getDockParentId());
         byte[] previous = null;
         String folder = null;
@@ -874,13 +1013,15 @@ public final class SceneModel {
     public SceneGroup newGroup(String name) {
         SceneGroup g = new SceneGroup();
         g.setName(name == null || name.isEmpty() ? "Group " + (mScene.getGroups().size() + 1) : name);
+        checkpointScene();
         mScene.getGroups().add(g);
         fireChanged();
         return g;
     }
 
     public void renameGroup(SceneGroup g, String name) {
-        if (g != null && name != null && !name.isEmpty()) {
+        if (g != null && name != null && !name.isEmpty() && !name.equals(g.getName())) {
+            checkpointScene();
             g.setName(name);
             fireChanged();
         }
@@ -888,7 +1029,8 @@ public final class SceneModel {
 
     /** Removes the group; its members become ungrouped (objects are kept). */
     public void removeGroup(SceneGroup g) {
-        if (g != null) {
+        if (g != null && mScene.getGroups().contains(g)) {
+            checkpointScene();
             mScene.getGroups().remove(g);
             fireChanged();
         }
@@ -896,9 +1038,10 @@ public final class SceneModel {
 
     /** Puts {@code o} in exactly {@code group} (or none), removing it from any other group. */
     public void setObjectGroup(SceneObject o, SceneGroup group) {
-        if (o == null) {
+        if (o == null || groupOf(o) == group) {
             return;
         }
+        checkpointScene();
         for (SceneGroup g : mScene.getGroups()) {
             g.getMemberIds().remove(o.getId());
         }
@@ -914,6 +1057,15 @@ public final class SceneModel {
     public void loadScene(Scene scene) {
         clearDockHistory();
         mScene = scene != null ? scene : new Scene();
+        // Each object saves back to the blueprint it remembers coming from.
+        for (SceneObject o : mScene.getObjects()) {
+            boolean def = SceneObject.SOURCE_DEFAULT_BLUEPRINT.equals(o.getSourceType());
+            if (o.getSourceName() != null && (def || SceneObject.SOURCE_BLUEPRINT.equals(o.getSourceType()))) {
+                ShipSpec spec = smc.smedit.ui.logic.ShipTreeLogic.getBlueprintSpec(o.getSourceName(), def);
+                spec.setKind(o.getKind());
+                o.setSaveTarget(spec);
+            }
+        }
         mActiveId = null;
         SceneObject first = null;
         if (!mScene.getObjects().isEmpty()) {
@@ -938,6 +1090,7 @@ public final class SceneModel {
         o.setGrid(grid);
         adoptLoaded(o);
         o.setKind(spec != null ? spec.getKind() : null);
+        o.setSaveTarget(spec);
         return o;
     }
 

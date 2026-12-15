@@ -98,12 +98,20 @@ public final class SelectionModel {
 
     /**
      * Applies a pick at grid position {@code p} using the current mode. In ENTITY
-     * mode any click selects the whole entity. In BLOCKS mode a plain click replaces
+     * mode a click on the entity selects all of it, and a click on empty space
+     * deselects. In BLOCKS mode a plain click replaces
      * the selection with the single block; {@code additive} (Shift/Ctrl-click)
      * toggles that block in/out of the running selection instead.
      */
     public void applyPick(Point3i p, SparseMatrix<Block> grid, boolean additive) {
         if (mMode == Mode.ENTITY) {
+            if (p == null) {
+                // Clicked empty space: nothing selected (File › Save then saves the scene).
+                if (!additive) {
+                    clear();
+                }
+                return;
+            }
             selectAll(grid);
             fireChanged();
             return;

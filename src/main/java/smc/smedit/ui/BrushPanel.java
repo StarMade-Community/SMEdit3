@@ -97,6 +97,8 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
     private final JComboBox<Form> blockShapeBox = new JComboBox<>();
     private final JToggleButton autoOrientToggle = new JToggleButton("Auto");
     private final JLabel orientLabel = new JLabel();
+    /** Slab step picker; re-synced when a key binding cycles the step. */
+    private JComboBox<String> stepBox;
     private boolean syncingForm;                                 // guard while rebuilding blockShapeBox
     private final List<Short> ids = new ArrayList<>();
 
@@ -449,10 +451,10 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
         modes.add(modeToggle("Fill gaps", "Line: join diagonal steps face to face, under the slope",
                 tc.isFillGaps(), tc::setFillGaps));
         controls.add(fullWidth(modes));
-        JComboBox<String> stepBox = new JComboBox<>(new String[]{"Quarter steps", "Half steps", "Whole steps"});
+        stepBox = new JComboBox<>(new String[]{"Quarter steps", "Half steps", "Whole steps"});
         stepBox.setToolTipText("How finely slab mode follows the line");
         stepBox.setFocusable(false);
-        stepBox.setSelectedIndex(tc.getSlabStep() == 4 ? 2 : tc.getSlabStep() == 2 ? 1 : 0);
+        stepBox.setSelectedIndex(slabStepIndex());
         stepBox.addActionListener(e -> tc.setSlabStep(new int[]{1, 2, 4}[stepBox.getSelectedIndex()]));
         controls.add(fullWidth(stepBox));
 
@@ -523,6 +525,28 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
     @Override
     public void toolChanged(EditorTool tool) {
         // no-op: the brush panel doesn't care which tool is active.
+    }
+
+    /** A key binding turned the orientation or the slab step: show the new values. */
+    @Override
+    public void brushSettingsChanged() {
+        Runnable sync = () -> {
+            autoOrientToggle.setSelected(ToolController.get().isAutoOrient());
+            updateOrientLabel();
+            if (stepBox != null && stepBox.getSelectedIndex() != slabStepIndex()) {
+                stepBox.setSelectedIndex(slabStepIndex());
+            }
+        };
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            sync.run();
+        } else {
+            javax.swing.SwingUtilities.invokeLater(sync);
+        }
+    }
+
+    private int slabStepIndex() {
+        int q = ToolController.get().getSlabStep();
+        return q == 4 ? 2 : q == 2 ? 1 : 0;
     }
 
     @Override

@@ -26,6 +26,21 @@ public final class SaveFormatDialog {
     private SaveFormatDialog() {
     }
 
+    /**
+     * Saving in place: keeps {@code version} (or the installed game's, when unknown) without
+     * asking, unless some blocks can't be saved in it, which goes through {@link #ask}.
+     * Null if the user cancelled.
+     */
+    public static Choice quiet(Component parent, String what, List<SparseMatrix<Block>> grids, int version) {
+        int v = version >= 0 ? version : SaveFormat.installedVersion(StarMadeLogic.getInstance().getBaseDir());
+        for (SparseMatrix<Block> g : grids) {
+            if (!SaveFormat.unsupported(g, v, SaveFormat.installedBlocks()).isEmpty()) {
+                return ask(parent, what, grids, version);
+            }
+        }
+        return new Choice(v, Set.of());
+    }
+
     /** Null if the user cancelled. {@code loadedVersion} is what the entity was read as (-1 if unknown). */
     public static Choice ask(Component parent, String what, List<SparseMatrix<Block>> grids, int loadedVersion) {
         int installed = SaveFormat.installedVersion(StarMadeLogic.getInstance().getBaseDir());

@@ -47,6 +47,7 @@ public class JGLObj extends JGLNode {
     private boolean mAnyAlpha;
     private boolean mTransparent;
     private boolean mOnTop;
+    private boolean mLit;
     protected int mVertices;
     protected int mIndices;
     protected int mColors;
@@ -480,6 +481,18 @@ public class JGLObj extends JGLNode {
 
     public void setOnTop(boolean onTop) {
         mOnTop = onTop;
+    }
+
+    /**
+     * Whether this mesh takes the viewport's lighting ({@code GraphicsSettings}).
+     * Set on entity blocks; overlays, lines, gizmos and the sky stay unlit.
+     */
+    public boolean isLit() {
+        return mLit;
+    }
+
+    public void setLit(boolean lit) {
+        mLit = lit;
     }
 
     /** Indices per primitive for the current mode: 3 (triangles), 2 (lines), else 4 (quads). */

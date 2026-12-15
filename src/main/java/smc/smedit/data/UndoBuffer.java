@@ -25,6 +25,8 @@ import java.util.List;
 import smc.smedit.logic.GridLogic;
 import smc.smedit.logic.PluginUtils;
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.scene.SceneModel;
+import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.ControllerEntry;
 import smc.smedit.ship.data.GroupEntry;
@@ -56,9 +58,11 @@ public class UndoBuffer {
     /**
      * {@code controllers} null when the grid had no wiring; {@code meta} null when it had no meta.
      * {@code kind} is the entity type, which Change Entity Type edits along with the core.
+     * {@code dockTag} is the rail tag on the dock parent that holds this entity (null when it isn't
+     * rail-docked): edits that shift the docker, like the Move operation, change it too.
      */
     private record Snapshot(byte[] grid, List<ControllerEntry> controllers, BlueprintMeta meta,
-            Smbp5Logic.EntityKind kind) {
+            Smbp5Logic.EntityKind kind, byte[] dockTag) {
     }
 
     private final Deque<Snapshot> mUndo = new ArrayDeque<>();
@@ -66,6 +70,11 @@ public class UndoBuffer {
     /** Each snapshot's {@link EditHistory} place, parallel to {@link #mUndo} / {@link #mRedo}. */
     private final Deque<Long> mUndoSeq = new ArrayDeque<>();
     private final Deque<Long> mRedoSeq = new ArrayDeque<>();
+    /**
+     * The scene object this history belongs to. Snapshots restore into whatever grid is active, so
+     * once another object becomes the document the history is dropped rather than applied to it.
+     */
+    private String mOwnerId;
 
     public UndoBuffer() {
         // ponytail: never unregistered; there's one buffer per viewport for the app's life.
@@ -77,16 +86,19 @@ public class UndoBuffer {
 
     /** The timeline place of the edit {@link #undo} would take back, or -1 when there's none. */
     public long undoSeq() {
+        syncOwner();
         return mUndoSeq.isEmpty() ? -1 : mUndoSeq.peek();
     }
 
     /** The timeline place of the edit {@link #redo} would re-apply, or {@code Long.MAX_VALUE} when none. */
     public long redoSeq() {
+        syncOwner();
         return mRedoSeq.isEmpty() ? Long.MAX_VALUE : mRedoSeq.peek();
     }
 
     /** Records the pre-edit grid; call right before mutating the model. */
     public void checkpoint(SparseMatrix<Block> grid) {
+        syncOwner();
         if (grid == null || grid.size() > MAX_SNAPSHOT_BLOCKS) {
             return;
         }
@@ -105,6 +117,7 @@ public class UndoBuffer {
      * Returns the grid to install, or {@code null} if there's nothing to undo.
      */
     public SparseMatrix<Block> undo(SparseMatrix<Block> current) {
+        syncOwner();
         if (mUndo.isEmpty()) {
             return null;
         }
@@ -121,6 +134,7 @@ public class UndoBuffer {
      * Returns the grid to install, or {@code null} if there's nothing to redo.
      */
     public SparseMatrix<Block> redo(SparseMatrix<Block> current) {
+        syncOwner();
         if (mRedo.isEmpty()) {
             return null;
         }
@@ -133,10 +147,12 @@ public class UndoBuffer {
     }
 
     public boolean canUndo() {
+        syncOwner();
         return !mUndo.isEmpty();
     }
 
     public boolean canRedo() {
+        syncOwner();
         return !mRedo.isEmpty();
     }
 
@@ -147,12 +163,41 @@ public class UndoBuffer {
         mRedoSeq.clear();
     }
 
+    /** Drops the history when the active scene object is no longer the one it was recorded on. */
+    private void syncOwner() {
+        StarMade sm = StarMadeLogic.getInstance();
+        SceneModel scene = sm == null ? null : sm.getSceneModel();
+        SceneObject active = scene == null ? null : scene.getActiveObject();
+        String id = active == null ? null : active.getId();
+        if (!java.util.Objects.equals(id, mOwnerId)) {
+            clear();
+            mOwnerId = id;
+        }
+    }
+
     private static Snapshot snapshot(SparseMatrix<Block> grid) {
         StarMade sm = StarMadeLogic.getInstance();
         Logic logic = PluginUtils.getLogic(sm, grid, false);
         BlueprintMeta meta = PluginUtils.getMeta(sm, grid);
+        byte[] tag = null;
+        SceneObject parent = dockParent(sm, grid);
+        if (parent != null) {
+            byte[] t = parent.getMeta().getRailTag(PluginUtils.owner(sm, grid).getAttachedName());
+            tag = t == null ? null : t.clone();
+        }
         return new Snapshot(GridLogic.toBytes(grid), logic == null ? null : copy(logic.getControllers()),
-                meta == null ? null : meta.copy(), PluginUtils.getKind(sm, grid));
+                meta == null ? null : meta.copy(), PluginUtils.getKind(sm, grid), tag);
+    }
+
+    /** The parent whose rail holds {@code grid}'s object, when it's rail-docked; else null. */
+    private static SceneObject dockParent(StarMade sm, SparseMatrix<Block> grid) {
+        SceneObject obj = PluginUtils.owner(sm, grid);
+        SceneModel scene = sm.getSceneModel();
+        if (obj == null || scene == null || obj.getDockParentId() == null || obj.getAttachedName() == null) {
+            return null;
+        }
+        SceneObject parent = scene.getScene().objectById(obj.getDockParentId());
+        return parent == null || parent.getMeta() == null ? null : parent;
     }
 
     /** Restores the snapshot's wiring and meta into what the live grid saves with; returns its blocks. */
@@ -169,6 +214,16 @@ public class UndoBuffer {
             }
             if (s.kind() != null && !s.kind().equals(PluginUtils.getKind(sm, live))) {
                 PluginUtils.setKind(sm, live, s.kind());
+            }
+            // Put the dock back where the parent held it, then re-place this entity and
+            // everything docked below it from the restored tags.
+            SceneObject owner = PluginUtils.owner(sm, live);
+            SceneObject parent = dockParent(sm, live);
+            if (parent != null && s.dockTag() != null) {
+                parent.getMeta().setRailTag(owner.getAttachedName(), s.dockTag().clone());
+                sm.getSceneModel().reposeChildren(parent);
+            } else if (owner != null && sm.getSceneModel() != null) {
+                sm.getSceneModel().reposeChildren(owner);
             }
         }
         return GridLogic.fromBytes(s.grid());

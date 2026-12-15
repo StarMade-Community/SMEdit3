@@ -94,7 +94,8 @@ public final class MeshData {
         int verts = vb.limit() / 3;
         boolean textured = o.isTextured();
         FloatBuffer tb = textured ? o.getTexturesBuffer() : null;
-        FloatBuffer cb = textured ? null : o.getColorBuffer();
+        // A textured mesh may carry colours too: block meshes bake ambient occlusion into them.
+        FloatBuffer cb = o.getColorBuffer();
         FloatBuffer out = ByteBuffer.allocateDirect(verts * STRIDE * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         for (int v = 0; v < verts; v++) {
             out.put(vb.get(v * 3)).put(vb.get(v * 3 + 1)).put(vb.get(v * 3 + 2));

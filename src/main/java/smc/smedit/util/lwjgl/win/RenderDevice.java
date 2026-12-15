@@ -23,8 +23,15 @@ public interface RenderDevice {
     /**
      * Draws a mesh. Its primitive, texture, tint, blending and depth test come from
      * the object's flags (see {@link MeshData}); {@code mvp} is projection * modelview.
+     * {@code shading} supplies the frame's lighting, applied if the mesh is lit.
      */
-    void draw(JGLObj obj, Matrix4f mvp);
+    void draw(JGLObj obj, Matrix4f mvp, Matrix4f modelView, Shading shading);
+
+    /**
+     * The shadow map the next {@link #beginFrame} draws before its main pass, and
+     * that lit draws sample; null for none. Set before every frame.
+     */
+    void setShadows(ShadowMap.Frame frame);
 
     /** Submits and presents the frame. */
     void endFrame();

@@ -81,9 +81,22 @@ public class BlockInfoPanel extends JPanel {
     private final Supplier<RenderPanel> mRenderer;
     private boolean mRebuilding;
 
+    /** The live inspector, so the viewport can show the same per-block menu (there's one per window). */
+    private static java.lang.ref.WeakReference<BlockInfoPanel> sInstance = new java.lang.ref.WeakReference<>(null);
+
+    /**
+     * The right-click menu for the block at {@code p} on the active entity — the same one the
+     * inspector's rows show — or null if there's no block there (or no inspector).
+     */
+    public static javax.swing.JPopupMenu menuForBlock(Point3i p) {
+        BlockInfoPanel panel = sInstance.get();
+        return panel == null || p == null ? null : panel.blockMenu(p);
+    }
+
     /** @param renderer the viewport, for its undo history (it can be swapped, so it's looked up each edit) */
     public BlockInfoPanel(Supplier<RenderPanel> renderer) {
         super(new BorderLayout(0, 6));
+        sInstance = new java.lang.ref.WeakReference<>(this);
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         // Don't let the header dictate a wide minimum — otherwise, when tabbed with
         // the Brush panel, the whole group can't be shrunk.
@@ -498,8 +511,107 @@ public class BlockInfoPanel extends JPanel {
                 () -> deleteCells(sel.getSelected()));
         delSel.setEnabled(selCount > 0);
         m.add(delSel);
+        addActivationItems(m, grid, p, b, sel);
         addOperations(m);
         return m;
+    }
+
+    /**
+     * Open / close a door (its whole group, as the game does) or switch an activatable block,
+     * plus the same for the selection. Doors are closed while active.
+     */
+    private void addActivationItems(javax.swing.JPopupMenu m, SparseMatrix<Block> grid, Point3i p, Block b,
+            SelectionModel sel) {
+        short id = b.getBlockID();
+        List<Point3i> selActivatable = new ArrayList<>();
+        int selDoors = 0;
+        if (sel.size() > 1) {
+            for (Point3i q : sel.getSelected()) {
+                Block sb = grid.get(q);
+                if (sb != null && BlockTypeColors.canActivate(sb.getBlockID())) {
+                    selActivatable.add(q);
+                    if (BlockTypeColors.isDoor(sb.getBlockID())) {
+                        selDoors++;
+                    }
+                }
+            }
+        }
+        boolean here = BlockTypeColors.canActivate(id);
+        if (!here && selActivatable.isEmpty()) {
+            return;
+        }
+        m.addSeparator();
+        if (BlockTypeColors.isDoor(id)) {
+            List<Point3i> group = doorGroup(grid, p);
+            boolean open = !b.isActive();
+            String size = group.size() > 1 ? " (" + String.format("%,d", group.size()) + " blocks)" : "";
+            m.add(item((open ? "Close Door" : "Open Door") + size, () -> setActive(group, open)));
+            m.add(item("Open All Doors", () -> setActive(allDoors(grid), false)));
+            m.add(item("Close All Doors", () -> setActive(allDoors(grid), true)));
+        } else if (here) {
+            m.add(item(b.isActive() ? "Deactivate" : "Activate", () -> setActive(List.of(p), !b.isActive())));
+        }
+        if (!selActivatable.isEmpty()) {
+            String n = " (" + String.format("%,d", selActivatable.size()) + ")";
+            boolean allDoors = selDoors == selActivatable.size();
+            m.add(item((allDoors ? "Open Selected Doors" : "Deactivate Selected") + n,
+                    () -> setActive(selActivatable, false)));
+            m.add(item((allDoors ? "Close Selected Doors" : "Activate Selected") + n,
+                    () -> setActive(selActivatable, true)));
+        }
+    }
+
+    /** Most blocks a door group fills before stopping (the game's own bulk-fill cap). */
+    private static final int MAX_DOOR_GROUP = 100_000;
+
+    /** The door blocks touching {@code start} face-to-face, of any door type: what one activation opens in-game. */
+    private static List<Point3i> doorGroup(SparseMatrix<Block> grid, Point3i start) {
+        List<Point3i> out = new ArrayList<>();
+        java.util.Set<Point3i> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<Point3i> open = new java.util.ArrayDeque<>();
+        seen.add(start);
+        open.add(start);
+        int[][] dirs = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        while (!open.isEmpty() && out.size() < MAX_DOOR_GROUP) {
+            Point3i c = open.poll();
+            out.add(c);
+            for (int[] d : dirs) {
+                Point3i n = new Point3i(c.x + d[0], c.y + d[1], c.z + d[2]);
+                Block nb = grid.get(n);
+                if (nb != null && BlockTypeColors.isDoor(nb.getBlockID()) && seen.add(n)) {
+                    open.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Every door block on the entity. */
+    private static List<Point3i> allDoors(SparseMatrix<Block> grid) {
+        List<Point3i> out = new ArrayList<>();
+        for (java.util.Iterator<Point3i> it = grid.iteratorNonNull(); it.hasNext();) {
+            Point3i q = it.next();
+            Block qb = grid.get(q);
+            if (qb != null && BlockTypeColors.isDoor(qb.getBlockID())) {
+                out.add(q);
+            }
+        }
+        return out;
+    }
+
+    /** Switches the blocks at {@code cells} on / off (doors: on = closed), as one undo step. */
+    private void setActive(java.util.Collection<Point3i> cells, boolean active) {
+        editCells(grid -> {
+            boolean changed = false;
+            for (Point3i q : cells) {
+                Block qb = grid.get(q);
+                if (qb != null && qb.isActive() != active) {
+                    qb.setActive(active);
+                    changed = true;
+                }
+            }
+            return changed;
+        });
     }
 
     /** Menu for a block-type row (Types view). */

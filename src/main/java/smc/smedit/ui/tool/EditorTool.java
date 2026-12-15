@@ -36,60 +36,41 @@ import org.kordamp.ikonli.feather.Feather;
  */
 public enum EditorTool {
 
-    SELECT("Select", 'V', Feather.MOUSE_POINTER,
+    SELECT("Select", Feather.MOUSE_POINTER,
             "Select blocks — the selected region restricts where other tools apply"),
-    MOVE("Move", 'M', Feather.MOVE,
+    MOVE("Move", Feather.MOVE,
             "Move the whole entity, or the current block selection"),
-    BUILD("Build", 'B', Feather.BOX,
+    BUILD("Build", Feather.BOX,
             "Place the active block"),
-    PAINT("Paint", 'P', Feather.DROPLET,
+    PAINT("Paint", Feather.DROPLET,
             "Recolour blocks with the active material"),
-    ERASE("Erase", 'E', Feather.TRASH_2,
+    ERASE("Erase", Feather.TRASH_2,
             "Remove blocks"),
-    FILL("Fill", 'G', Feather.GRID,
+    FILL("Fill", Feather.GRID,
             "Flood-fill a region with the active block"),
-    LINE("Line", 'L', Feather.MINUS,
+    LINE("Line", Feather.MINUS,
             "Drag a straight line of blocks (slab and slope modes smooth it)"),
-    BOX("Box", 'X', Feather.SQUARE,
+    BOX("Box", Feather.SQUARE,
             "Drag out a box between two corners"),
-    SPHERE("Sphere", 'S', Feather.CIRCLE,
+    SPHERE("Sphere", Feather.CIRCLE,
             "Drag out a sphere / ellipsoid (slope mode rounds it)"),
-    PICKER("Picker", 'I', Feather.CROSSHAIR,
+    PICKER("Picker", Feather.CROSSHAIR,
             "Eyedropper — sample a block type into the brush (also Alt-click)"),
-    MIRROR("Mirror", 'R', Feather.COPY,
+    MIRROR("Mirror", Feather.COPY,
             "Mirror / reflect the current selection");
 
     private final String displayName;
-    private final char mnemonic;
     private final Ikon icon;
     private final String tooltip;
 
-    EditorTool(String displayName, char mnemonic, Ikon icon, String tooltip) {
+    EditorTool(String displayName, Ikon icon, String tooltip) {
         this.displayName = displayName;
-        this.mnemonic = mnemonic;
         this.icon = icon;
         this.tooltip = tooltip;
     }
 
     public String getDisplayName() {
         return displayName;
-    }
-
-    /** Keys reserved for the fly-camera (W/A/S/D/E/Q); a tool sharing one gets no shortcut. */
-    private static final String CAMERA_KEYS = "WASDEQ";
-
-    /** The tool's single-key shortcut letter (see {@link #hasShortcut()}). */
-    public char getMnemonic() {
-        return mnemonic;
-    }
-
-    /**
-     * Whether {@link #getMnemonic()} is an active keyboard shortcut. It isn't when
-     * the letter clashes with a fly-camera key (Erase=E, Sphere=S) — those tools
-     * stay mouse-only on the rail so the camera keeps the key.
-     */
-    public boolean hasShortcut() {
-        return CAMERA_KEYS.indexOf(Character.toUpperCase(mnemonic)) < 0;
     }
 
     public Ikon getIcon() {

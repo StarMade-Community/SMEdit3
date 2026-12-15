@@ -31,9 +31,24 @@ public final class BuiltinCommands {
                         }
                     }));
         }
+        keymap.register(Command.trigger(CommandIds.BRUSH_ROTATE, "Rotate Brush Orientation", "Brush",
+                action("Rotate Brush Orientation", () -> ToolController.get().rotateFixedOrientation(1))));
+        keymap.register(Command.trigger(CommandIds.BRUSH_ROTATE_BACK, "Rotate Brush Orientation Back", "Brush",
+                action("Rotate Brush Orientation Back", () -> ToolController.get().rotateFixedOrientation(-1))));
+        keymap.register(Command.trigger(CommandIds.BRUSH_SLAB_STEP, "Cycle Slab Step", "Brush",
+                action("Cycle Slab Step", () -> ToolController.get().cycleSlabStep())));
         String[] names = {"Fly Forward", "Fly Back", "Fly Left", "Fly Right", "Fly Up", "Fly Down"};
         for (int i = 0; i < CommandIds.CAMERA_MOVES.length; i++) {
             keymap.register(Command.hold(CommandIds.CAMERA_MOVES[i], names[i], "Camera"));
         }
+    }
+
+    private static AbstractAction action(String name, Runnable run) {
+        return new AbstractAction(name) {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                run.run();
+            }
+        };
     }
 }

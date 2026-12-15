@@ -54,6 +54,9 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 - Vulkan renderer (MoltenVK on macOS) with OpenGL and software fallbacks
 - Perspective, orthographic and first-person cameras, plus axis-aligned 2D views
 - Dockable panels with layout presets, restored on startup
+- Customizable key bindings for menu commands, tools, operations and the fly camera (Preferences › Keymap), with SMEdit, Blender-like and Maya-like presets and conflict warnings
+- Control hints for the active tool in the status bar
+- Snap steps for the Move tool (Shift for fine steps, Ctrl to drag freely, step sizes in Preferences › Snapping), plus keys to nudge one block, turn an entity 90°, rotate the brush's block orientation and cycle the slab step
 
 **Import and export**
 - Mesh import with voxelization and shape refinement (slopes and corners, not stair-steps)

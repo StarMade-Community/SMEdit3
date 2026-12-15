@@ -119,7 +119,15 @@ public class SaveAsFileAction extends GenericAction {
                 } catch (IOException e) {
                     throw new IllegalStateException("Cannot save to '" + spec.getFile() + "'", e);
                 }
-                StarMadeLogic.getInstance().setCurrentModel(spec);
+                smc.smedit.scene.SceneObject obj = smc.smedit.logic.PluginUtils.owner(
+                        StarMadeLogic.getInstance(), grid);
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (obj != null) {
+                        StarMadeLogic.getInstance().getSceneModel().setSaveTarget(obj, spec);
+                    } else {
+                        StarMadeLogic.getInstance().setCurrentModel(spec);
+                    }
+                });
             }
         };
         RunnableLogic.run(mFrame, name, t);
