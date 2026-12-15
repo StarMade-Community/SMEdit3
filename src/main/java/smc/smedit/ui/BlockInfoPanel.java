@@ -337,6 +337,7 @@ public class BlockInfoPanel extends JPanel {
             case BlockTypeColors.STYLE_TETRA: return "Tetra";
             case BlockTypeColors.STYLE_HEPTA: return "Hepta";
             case BlockTypeColors.STYLE_NORMAL24: return "Normal24";
+            case BlockTypeColors.STYLE_INNER_CORNER: return "Inner Corner";
             default: return String.valueOf(style);
         }
     }

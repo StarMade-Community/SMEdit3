@@ -22,8 +22,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
 
@@ -37,6 +39,9 @@ import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.scene.SceneModel;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.logic.ShapeBuild;
+import smc.smedit.ship.shape.ShapeTable;
+import smc.smedit.ship.shape.SlopeShapes;
 import smc.smedit.ui.RenderPanel;
 import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
 import smc.smedit.ui.lwjgl.MoveGizmo;
@@ -132,6 +137,16 @@ public final class ToolController {
     private FillMode fillMode = FillMode.SOLID;
     private int blockStyle = BlockTypeColors.STYLE_NORMAL; // sub-shape for shape-family blocks
     private int slabLevel;                                 // 0 = full; 1=¾ 2=½ 3=¼ (mutually exclusive with a shape)
+    private boolean autoOrient = true;                   // build: slab side / shape orientation from the clicked face
+    private int fixedOrientation;                        // build: the orientation byte when not auto (slab: 0-5)
+    private boolean slabMode = true;                     // Line: smooth its surface with slabs (StarMade's slab mode)
+    private boolean slopeMode = true;                    // Line/Box/Sphere: round the surface off with shapes
+    private int slabStep = 1;                            // slab mode's step in quarters: 1, 2 or 4
+    private boolean fillGaps = true;                     // Line: join diagonal steps face to face
+    private Point3i shapeStart;                          // Line/Box/Sphere drag: its two ends, and the face it began on
+    private Point3i shapeEnd;
+    private int shapeFace = -1;
+    private SparseMatrix<Block> shapePlan;               // the blocks the drag shows, built on release
     private boolean convertShapes = true;                 // paint keeps the target's shape/slab in the new material
     private final List<Short> materials = new ArrayList<>(); // brush material set; first = primary
     private final java.util.Random random = new java.util.Random();
@@ -288,6 +303,90 @@ public final class ToolController {
     }
 
     /** Whether Paint keeps the target block's shape/slab in the new material where possible. */
+    /** Whether Build orients slabs and shapes from the face clicked on (and the camera), rather than a fixed byte. */
+    public boolean isAutoOrient() {
+        return autoOrient;
+    }
+
+    public void setAutoOrient(boolean on) {
+        autoOrient = on;
+    }
+
+    /** The orientation byte Build places with when not auto. */
+    public int getFixedOrientation() {
+        return fixedOrientation;
+    }
+
+    public void setFixedOrientation(int orientation) {
+        fixedOrientation = Math.max(0, orientation);
+    }
+
+    /** How many orientations the active form has: 6 for a slab, the shape's count, or 1. */
+    public int orientationCount() {
+        if (slabLevel > 0) {
+            return 6;
+        }
+        return ShapeTable.isShaped(blockStyle) ? ShapeTable.orientations(blockStyle) : 1;
+    }
+
+    /** Steps the fixed orientation on by one (wrapping) and turns auto off: the game's build-arrow wheel. */
+    public void rotateFixedOrientation(int by) {
+        int n = orientationCount();
+        // the first turn out of auto keeps the byte last used; each one after steps it
+        fixedOrientation = autoOrient ? fixedOrientation % n : Math.floorMod(fixedOrientation + by, n);
+        autoOrient = false;
+    }
+
+    /**
+     * The orientation byte for a block of form {@code id} built against face {@code face} of the block clicked on
+     * ({@code -1} if unknown), with {@code view} the camera's direction in the grid's space (or null).
+     */
+    public int orientationFor(short id, int face, float[] view) {
+        boolean slab = BlockTypeColors.getBlockSlab(id) > 0;
+        int style = BlockTypeColors.getBlockStyle(id);
+        if (!slab && !ShapeTable.isShaped(style)) {
+            return 0;
+        }
+        if (!autoOrient) {
+            return slab ? fixedOrientation % 6 : ShapeTable.wrap(style, fixedOrientation);
+        }
+        int f = face >= 0 ? face : ShapeTable.TOP;
+        return slab ? ShapeTable.slabOrientation(f) : ShapeTable.orientationOnFace(style, f, view);
+    }
+
+    public boolean isSlabMode() {
+        return slabMode;
+    }
+
+    public void setSlabMode(boolean on) {
+        slabMode = on;
+    }
+
+    public boolean isSlopeMode() {
+        return slopeMode;
+    }
+
+    public void setSlopeMode(boolean on) {
+        slopeMode = on;
+    }
+
+    /** Slab mode's step in quarter blocks: 1 (quarters), 2 (halves) or 4 (whole blocks). */
+    public int getSlabStep() {
+        return slabStep;
+    }
+
+    public void setSlabStep(int quarters) {
+        slabStep = quarters == 2 || quarters == 4 ? quarters : 1;
+    }
+
+    public boolean isFillGaps() {
+        return fillGaps;
+    }
+
+    public void setFillGaps(boolean on) {
+        fillGaps = on;
+    }
+
     public boolean isConvertShapes() {
         return convertShapes;
     }
@@ -384,7 +483,7 @@ public final class ToolController {
                 if (place != null) {
                     renderer.getUndoer().checkpoint(StarMadeLogic.getModel());
                     stroking = true;
-                    buildAt(place, renderer);
+                    buildAt(hit, place, renderer);
                 }
                 break;
             case FILL:
@@ -394,6 +493,19 @@ public final class ToolController {
             case PICKER:
                 pick(hit);
                 break;
+            case LINE:
+            case BOX:
+            case SPHERE: {
+                Point3i at = place != null ? place : hit;
+                if (at != null && getActiveBlockType() >= 0) {
+                    shapeStart = new Point3i(at);
+                    shapeEnd = new Point3i(at);
+                    shapeFace = hit != null && place != null
+                            ? ShapeTable.faceOf(place.x - hit.x, place.y - hit.y, place.z - hit.z) : -1;
+                    previewShape(renderer);
+                }
+                break;
+            }
             default:
                 log.info(active.getDisplayName()
                         + " tool isn't wired up yet — coming in the next pass.");
@@ -423,18 +535,42 @@ public final class ToolController {
 
     /** Left-button drag: continues a paint/erase/build stroke (no new undo checkpoint). */
     public void onDrag(Point3i hit, Point3i place, RenderPanel renderer) {
+        if (shapeStart != null) {
+            Point3i at = place != null ? place : hit;
+            if (at != null && !at.equals(shapeEnd)) {
+                shapeEnd = new Point3i(at);
+                previewShape(renderer);
+            }
+            return;
+        }
         if (!stroking) {
             return;
         }
         if (active == EditorTool.PAINT || active == EditorTool.ERASE) {
             applyStroke(hit, renderer);
         } else if (active == EditorTool.BUILD) {
-            buildAt(place, renderer);
+            buildAt(hit, place, renderer);
         }
     }
 
     /** Left-button release: ends any in-progress stroke. */
     public void onRelease() {
+        onRelease(null);
+    }
+
+    /** Left-button release: ends a stroke, or builds the Line / Box / Sphere dragged out. */
+    public void onRelease(RenderPanel renderer) {
+        if (shapeStart != null) {
+            if (renderer != null) {
+                buildShape(renderer);
+            }
+            shapeStart = null;
+            shapeEnd = null;
+            shapePlan = null;
+            setBuildPreview(renderer, null);
+            fireEdited();
+            return;
+        }
         boolean wasStroke = stroking;
         stroking = false;
         if (wasStroke) {
@@ -831,6 +967,7 @@ public final class ToolController {
         Block b = grid != null ? grid.get(hit) : null;
         if (b != null) {
             short picked = b.getBlockID();
+            fixedOrientation = b.getOrientation();   // what Build places with once auto is off
             // Sample into the base block + its sub-form (shape or slab), so the brush
             // reflects exactly what was under the cursor.
             if (BlockSlabs.isSlab(picked)) {
@@ -904,7 +1041,7 @@ public final class ToolController {
      * placement cell, filling only empty cells (never overwriting), clipped to the
      * selection mask and mirrored per symmetry.
      */
-    private void buildAt(Point3i place, RenderPanel renderer) {
+    private void buildAt(Point3i hit, Point3i place, RenderPanel renderer) {
         if (place == null) {
             return;
         }
@@ -925,14 +1062,20 @@ public final class ToolController {
         if (!selected.isEmpty()) {
             cells.retainAll(new HashSet<>(selected));
         }
-        cells = withSymmetry(cells);
+        Map<Point3i, int[]> mirrored = withSymmetryMirrors(cells);
+        int face = hit == null ? -1 : ShapeTable.faceOf(place.x - hit.x, place.y - hit.y, place.z - hit.z);
+        float[] view = localView(renderer);
 
         boolean changed = false;
-        for (Point3i p : cells) {
+        for (Map.Entry<Point3i, int[]> e : mirrored.entrySet()) {
+            Point3i p = e.getKey();
             if (grid.get(p) == null) {     // add into empty space only
                 short eff = pickEffectiveBlockType();   // random from the material set (per cell)
                 if (eff >= 0) {
-                    grid.set(p, new Block(eff));
+                    Block b = new Block(eff);
+                    b.setOrientation((short) orientationFor(eff, face, view));
+                    ShapeTable.transform(b, e.getValue());   // a mirrored copy is the mirrored shape
+                    grid.set(p, b);
                     changed = true;
                 }
             }
@@ -1132,6 +1275,206 @@ public final class ToolController {
                         out[i++] = new Point3i(p.x + dx, p.y + dy, p.z + dz);
                     }
                 }
+            }
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // Line / Box / Sphere — drag tools with StarMade's slab and slope modes
+    // ------------------------------------------------------------------
+
+    /** Whether the active form is one the user picked outright (a slab or a shape), which the modes leave as it is. */
+    private boolean explicitForm() {
+        return slabLevel > 0 || blockStyle != BlockTypeColors.STYLE_NORMAL;
+    }
+
+    /**
+     * The side slab mode smooths: the face the drag began on when orienting automatically (or up), else the fixed
+     * orientation's slab side, as the game's build arrow sets it.
+     */
+    private Vector3f slabSide() {
+        int face = autoOrient ? (shapeFace >= 0 ? shapeFace : ShapeTable.TOP) : ShapeTable.slabFace(fixedOrientation % 6);
+        int[] d = ShapeTable.faceDir(face < 0 ? ShapeTable.TOP : face);
+        return new Vector3f(d[0], d[1], d[2]);
+    }
+
+    /** What the dragged-out Line / Box / Sphere places: cell key -> {@link ShapeBuild} value. */
+    private Map<Long, Integer> shapeValues() {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        short base = getActiveBlockType();
+        if (grid == null || shapeStart == null || base < 0) {
+            return java.util.Collections.emptyMap();
+        }
+        int[] a = {shapeStart.x, shapeStart.y, shapeStart.z};
+        int[] b = {shapeEnd.x, shapeEnd.y, shapeEnd.z};
+        boolean slopes = slopeMode && !explicitForm() && BlockShapes.supportsShapes(base);
+        boolean slabs = slabMode && !explicitForm() && BlockSlabs.hasSlabs(base);
+        SlopeShapes.Solid around = grid::contains;
+        boolean hollow = fillMode == FillMode.HOLLOW;
+        switch (active) {
+            case LINE: {
+                Vector3f side = slabSide();
+                org.joml.Vector3f s = new org.joml.Vector3f(side.x, side.y, side.z);
+                int radius = brushSize - 1;
+                if (slabs) {
+                    return ShapeBuild.slabLine(a, b, s, radius, slabStep, fillGaps, slopes, around);
+                }
+                Set<Long> cells = ShapeBuild.lineCells(a, b, radius, fillGaps, s);
+                org.joml.Vector3f d = new org.joml.Vector3f(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+                return slopes ? ShapeBuild.sloped(cells, SlopeShapes.sweptBox(d), around) : ShapeBuild.plain(cells);
+            }
+            case BOX: {
+                Set<Long> cells = ShapeBuild.boxCells(a, b, hollow);
+                return slopes ? ShapeBuild.sloped(cells, SlopeShapes.ANY, around) : ShapeBuild.plain(cells);
+            }
+            case SPHERE: {
+                Set<Long> cells = ShapeBuild.ellipsoidCells(a, b, hollow);
+                return slopes ? ShapeBuild.sloped(cells, null, around) : ShapeBuild.plain(cells);
+            }
+            default:
+                return java.util.Collections.emptyMap();
+        }
+    }
+
+    private void previewShape(RenderPanel renderer) {
+        shapePlan = planShape(renderer);
+        setBuildPreview(renderer, shapePlan);
+    }
+
+    private static void setBuildPreview(RenderPanel renderer, SparseMatrix<Block> blocks) {
+        if (renderer instanceof LWJGLRenderPanel) {
+            ((LWJGLRenderPanel) renderer).setBuildPreview(blocks);
+        }
+    }
+
+    /**
+     * The blocks the dragged-out shape would add: its cells that are empty, clipped to the selection and mirrored per
+     * symmetry, each the form it gets (slab, shape or whole block, oriented). The preview draws this, and release
+     * builds this same plan, so a material set's random picks don't change between them.
+     */
+    private SparseMatrix<Block> planShape(RenderPanel renderer) {
+        SparseMatrix<Block> plan = new SparseMatrix<>();
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        Map<Long, Integer> values = shapeValues();
+        if (grid == null || values.isEmpty()) {
+            return plan;
+        }
+        Set<Point3i> mask = new HashSet<>(StarMadeLogic.getInstance().getSelection().getSelected());
+        float[] view = localView(renderer);
+        for (Map.Entry<Long, Integer> e : values.entrySet()) {
+            long k = e.getKey();
+            Point3i p = new Point3i(SlopeShapes.keyX(k), SlopeShapes.keyY(k), SlopeShapes.keyZ(k));
+            if (!mask.isEmpty() && !mask.contains(p)) {
+                continue;
+            }
+            int v = e.getValue();
+            Block made;
+            if (ShapeBuild.shape(v) < 0 && ShapeBuild.quarters(v) >= 4) {
+                short eff = pickEffectiveBlockType();   // a whole cell: the active form, oriented like Build
+                made = eff < 0 ? null : new Block(eff);
+                if (made != null) {
+                    made.setOrientation((short) orientationFor(eff, shapeFace, view));
+                }
+            } else {
+                short m = pickMaterial();
+                made = m < 0 ? null : ShapeBuild.blockFor(m, v);
+            }
+            if (made == null) {
+                continue;
+            }
+            for (Map.Entry<Point3i, int[]> me : withSymmetryMirrors(java.util.Collections.singleton(p)).entrySet()) {
+                Point3i q = me.getKey();
+                if (grid.get(q) != null || plan.get(q) != null) {
+                    continue;   // add into empty space only
+                }
+                Block b = new Block(made.getBlockID());
+                b.setOrientation(made.getOrientation());
+                ShapeTable.transform(b, me.getValue());
+                plan.set(q, b);
+            }
+        }
+        return plan;
+    }
+
+    /** Builds the planned shape (see {@link #planShape}) into the cells that are still empty. */
+    private void buildShape(RenderPanel renderer) {
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        SparseMatrix<Block> plan = shapePlan != null ? shapePlan : planShape(renderer);
+        if (grid == null || plan.size() == 0) {
+            return;
+        }
+        renderer.getUndoer().checkpoint(grid);
+        boolean changed = false;
+        for (java.util.Iterator<Point3i> i = plan.iteratorNonNull(); i.hasNext();) {
+            Point3i p = i.next();
+            if (grid.get(p) == null) {
+                grid.set(p, plan.get(p));
+                changed = true;
+            }
+        }
+        if (changed) {
+            renderer.updateTiles();
+        }
+    }
+
+    /**
+     * The camera's view direction in the active object's grid space, or null when there is no camera (or the object's
+     * transform can't be inverted).
+     */
+    static float[] localView(RenderPanel renderer) {
+        if (!(renderer instanceof LWJGLRenderPanel)) {
+            return null;
+        }
+        Vector3f v = ((LWJGLRenderPanel) renderer).cameraForward();
+        if (v == null) {
+            return null;
+        }
+        v = new Vector3f(v);
+        SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        SceneObject obj = sm != null ? sm.getActiveObject() : null;
+        if (obj != null) {
+            Matrix4f inv = new Matrix4f();
+            inv.set(obj.getTransform());
+            try {
+                inv.invert();
+            } catch (RuntimeException e) {
+                return null;
+            }
+            inv.transform(v);
+        }
+        return new float[]{v.x, v.y, v.z};
+    }
+
+    /**
+     * Every cell with its mirror images across each enabled symmetry plane, each with the mirror that made it (the
+     * identity for the cells themselves), so shapes and slabs can be mirrored with it.
+     */
+    private Map<Point3i, int[]> withSymmetryMirrors(Set<Point3i> cells) {
+        Map<Point3i, int[]> out = new LinkedHashMap<>();
+        for (Point3i p : cells) {
+            out.put(p, ShapeTable.identity());
+        }
+        boolean[] on = {symX, symY, symZ};
+        for (int axis = 0; axis < 3; axis++) {
+            if (!on[axis]) {
+                continue;
+            }
+            for (Map.Entry<Point3i, int[]> e : new ArrayList<>(out.entrySet())) {
+                Point3i p = e.getKey();
+                int c = axis == 0 ? p.x : axis == 1 ? p.y : p.z;
+                if (c == SYM_AXIS) {
+                    continue;
+                }
+                Point3i q = new Point3i(p);
+                if (axis == 0) {
+                    q.x = SYM_CENTER - p.x;
+                } else if (axis == 1) {
+                    q.y = SYM_CENTER - p.y;
+                } else {
+                    q.z = SYM_CENTER - p.z;
+                }
+                out.putIfAbsent(q, ShapeTable.mul(ShapeTable.mirror(axis), e.getValue()));
             }
         }
         return out;

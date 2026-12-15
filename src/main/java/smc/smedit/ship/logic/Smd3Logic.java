@@ -572,8 +572,9 @@ public final class Smd3Logic {
     static int migrateV2Orientation(short type, int orient, boolean active) {
         switch (BlockTypeColors.getBlockStyle(type)) {
             case BlockTypeColors.STYLE_CORNER, BlockTypeColors.STYLE_TETRA,
-                    BlockTypeColors.STYLE_HEPTA, BlockTypeColors.STYLE_NORMAL24 -> {
-                // BlockShapeAlgorithm.algorithms[style - 1].length - 1 == 24 for all four.
+                    BlockTypeColors.STYLE_HEPTA, BlockTypeColors.STYLE_NORMAL24,
+                    BlockTypeColors.STYLE_INNER_CORNER -> {
+                // BlockShapeAlgorithm.algorithms[style - 1].length - 1 == 24 for all five.
                 return (orient + (active ? 0 : 16)) % 24;
             }
             default -> {

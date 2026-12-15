@@ -235,7 +235,7 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         if (mMouseMode == MOUSE_MODE_PIVOT) {
             doMouseMove(p, modifiers);
         } else if (mMouseMode == MOUSE_MODE_TOOL) {
-            ToolController.get().onRelease();
+            ToolController.get().onRelease(mPanel);
         } else if (mMouseMode == MOUSE_MODE_MOVE) {
             ToolController.get().endMove(mPanel);
         } else if (mMouseMode == MOUSE_MODE_MARQUEE) {

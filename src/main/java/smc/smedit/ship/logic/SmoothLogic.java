@@ -19,8 +19,6 @@ package smc.smedit.ship.logic;
 
 import java.util.Iterator;
 
-import smc.smedit.data.Blocks;
-import smc.smedit.data.BlockGroups;
 import smc.smedit.data.BooleanMatrix3D;
 import smc.smedit.data.CubeIterator;
 import smc.smedit.data.RenderTile;
@@ -28,6 +26,9 @@ import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.shape.ShapeTable;
+import smc.smedit.ui.BlockShapes;
+import smc.smedit.ui.BlockTypeColors;
 import smc.smedit.vecmath.Point3i;
 
 /**
@@ -42,6 +43,11 @@ public class SmoothLogic {
     public static final int WEDGES = 1;
     public static final int CORNERS = 2;
     public static final int EVERYTHING = WEDGES + CORNERS;
+
+    /** Add wedges and corners into the gaps beside the hull (SMEdit Classic's smoothing). */
+    public static final int FILL_GAPS = 1;
+    /** Cut the hull's own surface into wedges, tetras and heptas, as StarMade's slope mode does ({@link SlopeLogic}). */
+    public static final int SLOPE = 2;
 
     private static final Point3i[] DELTAS = {
         new Point3i(1, 0, 0),
@@ -71,6 +77,9 @@ public class SmoothLogic {
             upper.z++;
         }
         cb.startTask((upper.x - lower.x + 1) * (upper.y - lower.y + 1) * (upper.z - lower.z + 1));
+        // Decide every cell from the hull as it was, then place: a shape placed early
+        // must not count as a neighbour for a cell decided later.
+        java.util.List<Object[]> placements = new java.util.ArrayList<>();
         for (Iterator<Point3i> i = new CubeIterator(lower, upper); i.hasNext();) {
             cb.workTask(1);
             Point3i p = i.next();
@@ -93,17 +102,25 @@ public class SmoothLogic {
                     tot++;
                 }
             }
+            Block b = null;
             if ((tot == 2) && ((type & WEDGES) != 0)) {
-                doWedge(grid, p, edges);
+                b = doWedge(grid, p, edges);
             }
             if ((tot == 3) && ((type & CORNERS) != 0)) {
-                doCorner(grid, p, edges);
+                b = doCorner(grid, p, edges);
             }
+            if (b != null) {
+                placements.add(new Object[]{new Point3i(p), b});
+            }
+        }
+        for (Object[] pl : placements) {
+            grid.set((Point3i) pl[0], (Block) pl[1]);
         }
         cb.endTask();
     }
 
-    private static void doCorner(SparseMatrix<Block> grid, Point3i p, boolean[] edges) {
+    /** The corner for a gap with neighbours on three sides, or null. */
+    private static Block doCorner(SparseMatrix<Block> grid, Point3i p, boolean[] edges) {
         int ori = -1;
         if (edges[RenderTile.XM]) {
             if (edges[RenderTile.YM]) {
@@ -135,65 +152,56 @@ public class SmoothLogic {
             }
         }
         if (ori < 0) {
-            return;
+            return null;
+        }
+        short id = shapeOfNeighbours(grid, p, edges, BlockTypeColors.STYLE_CORNER);
+        if (id < 0) {
+            return null;
         }
         Block b = new Block();
         b.setActive(false);
-        b.setBlockID(calculateCornerType(grid, p, edges));
+        b.setBlockID(id);
         b.setOrientation((short) ori);
-        grid.set(p, b);
+        return b;
     }
 
-    private static void doWedge(SparseMatrix<Block> grid, Point3i p, boolean[] edges) {
-        int ori = -1;
-        if (edges[RenderTile.XM]) {
-            if (edges[RenderTile.YM]) {
-                ori = 3;
-            } else if (edges[RenderTile.YP]) {
-                ori = 5;
-            } else if (edges[RenderTile.ZM]) {
-                ori = 13;
-            } else if (edges[RenderTile.ZP]) {
-                ori = 8;
-            }
-        } else if (edges[RenderTile.XP]) {
-            if (edges[RenderTile.YM]) {
-                ori = 1;
-            } else if (edges[RenderTile.YP]) {
-                ori = 7;
-            } else if (edges[RenderTile.ZM]) {
-                ori = 11;
-            } else if (edges[RenderTile.ZP]) {
-                ori = 10;
-            }
-        } else if (edges[RenderTile.YM]) {
-            if (edges[RenderTile.ZM]) {
-                ori = 2;
-            } else if (edges[RenderTile.ZP]) {
-                ori = 0;
-            }
-        } else if (edges[RenderTile.YP]) {
-            if (edges[RenderTile.ZM]) {
-                ori = 6;
-            } else if (edges[RenderTile.ZP]) {
-                ori = 4;
+    /**
+     * The wedge for a gap with neighbours on two perpendicular sides, or null: its two
+     * full faces against them, its slope facing away (orientation from StarMade's
+     * shape table).
+     */
+    static Block doWedge(SparseMatrix<Block> grid, Point3i p, boolean[] edges) {
+        int missing = 0xFF;
+        int faces = 0;
+        for (int j = 0; j < edges.length; j++) {
+            if (edges[j]) {
+                // the slope cuts the face opposite each neighbour
+                int face = ShapeTable.faceOf(-DELTAS[j].x, -DELTAS[j].y, -DELTAS[j].z);
+                missing &= ShapeTable.faceCorners(face);
+                faces++;
             }
         }
-        if (ori < 0) {
-            return;
+        if (faces != 2 || Integer.bitCount(missing) != 2) {
+            return null; // opposite neighbours: no wedge fits
+        }
+        int ori = ShapeTable.orientationWithMask(ShapeTable.WEDGE, 0xFF & ~missing);
+        short id = shapeOfNeighbours(grid, p, edges, BlockTypeColors.STYLE_WEDGE);
+        if (ori < 0 || id < 0) {
+            return null;
         }
         Block b = new Block();
         b.setActive(false);
-        b.setBlockID(calculateWedgeType(grid, p, edges));
+        b.setBlockID(id);
         b.setOrientation((short) ori);
-        grid.set(p, b);
-
+        return b;
     }
 
-    private static short calculateWedgeType(SparseMatrix<Block> grid, Point3i p,
-            boolean[] edges) {
-        short type1 = -1;
-        short type2 = -1;
+    /**
+     * The {@code style} variant of the neighbours' block family: the family most of
+     * them share (the lowest id on a tie), or -1 if it has no such shape.
+     */
+    private static short shapeOfNeighbours(SparseMatrix<Block> grid, Point3i p, boolean[] edges, int style) {
+        java.util.Map<Short, Integer> votes = new java.util.TreeMap<>();
         for (int i = 0; i < edges.length; i++) {
             if (!edges[i]) {
                 continue;
@@ -201,181 +209,39 @@ public class SmoothLogic {
             Point3i p2 = new Point3i();
             p2.add(p, DELTAS[i]);
             Block b = grid.get(p2);
-            if (b == null) {
-                continue;
-            }
-            if (type1 == -1) {
-                type1 = b.getBlockID();
-            } else if (type2 == -1) {
-                type2 = b.getBlockID();
-                break;
+            if (b != null) {
+                votes.merge(b.getBlockID(), 1, Integer::sum);
             }
         }
-        if (type1 > type2) {
-            type1 = type2;
+        short best = -1;
+        int bestVotes = 0;
+        for (java.util.Map.Entry<Short, Integer> e : votes.entrySet()) {
+            if (e.getValue() > bestVotes) {
+                best = e.getKey();
+                bestVotes = e.getValue();
+            }
         }
-        if (type1 == Blocks.GREY_STANDARD_ARMOR.getId()) {
-            return Blocks.GREY_STANDARD_ARMOR_WEDGE.getId();
+        if (best < 0) {
+            return -1;
         }
-        if (type1 == Blocks.PURPLE_STANDARD_ARMOR.getId()) {
-            return Blocks.PURPLE_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.BROWN_STANDARD_ARMOR.getId()) {
-            return Blocks.BROWN_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.BLACK_STANDARD_ARMOR.getId()) {
-            return Blocks.BLACK_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.RED_STANDARD_ARMOR.getId()) {
-            return Blocks.RED_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.BLUE_STANDARD_ARMOR.getId()) {
-            return Blocks.BLUE_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.GREEN_STANDARD_ARMOR.getId()) {
-            return Blocks.GREEN_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.YELLOW_STANDARD_ARMOR.getId()) {
-            return Blocks.YELLOW_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.WHITE_STANDARD_ARMOR.getId()) {
-            return Blocks.WHITE_STANDARD_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.GLASS.getId()) {
-            return Blocks.GLASS_WEDGE.getId();
-        }
-        if (type1 == Blocks.GREY_ADVANCED_ARMOR.getId()) {
-            return Blocks.GREY_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.PURPLE_ADVANCED_ARMOR.getId()) {
-            return Blocks.PURPLE_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.BROWN_ADVANCED_ARMOR.getId()) {
-            return Blocks.BROWN_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.BLACK_ADVANCED_ARMOR.getId()) {
-            return Blocks.BLACK_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.RED_ADVANCED_ARMOR.getId()) {
-            return Blocks.RED_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.BLUE_ADVANCED_ARMOR.getId()) {
-            return Blocks.BLUE_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.GREEN_ADVANCED_ARMOR.getId()) {
-            return Blocks.GREEN_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.YELLOW_ADVANCED_ARMOR.getId()) {
-            return Blocks.YELLOW_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.WHITE_ADVANCED_ARMOR.getId()) {
-            return Blocks.WHITE_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        return type1;
+        short shaped = BlockShapes.variant(best, style);
+        return BlockTypeColors.getBlockStyle(shaped) == style ? shaped : -1;
     }
 
-    private static short calculateCornerType(SparseMatrix<Block> grid, Point3i p,
-            boolean[] edges) {
-        short type1 = -1;
-        short type2 = -1;
-        short type3 = -1;
-        for (int i = 0; i < edges.length; i++) {
-            if (!edges[i]) {
-                continue;
-            }
-            Point3i p2 = new Point3i();
-            p2.add(p, DELTAS[i]);
-            Block b = grid.get(p2);
-            if (b == null) {
-                continue;
-            }
-            if (type1 == -1) {
-                type1 = b.getBlockID();
-            } else if (type2 == -1) {
-                type2 = b.getBlockID();
-            } else if (type3 == -1) {
-                type3 = b.getBlockID();
-                break;
-            }
-        }
-        if (type1 != type2) {
-            if (type2 == type3) {
-                type1 = type2;
-            } else if (type1 != type3) {
-                type1 = (short) Math.min(type1, Math.min(type2, type3));
-            }
-        }
-        if (type1 == Blocks.GREY_STANDARD_ARMOR.getId()) {
-            return Blocks.GREY_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.PURPLE_STANDARD_ARMOR.getId()) {
-            return Blocks.PURPLE_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.BROWN_STANDARD_ARMOR.getId()) {
-            return Blocks.BROWN_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.BLACK_STANDARD_ARMOR.getId()) {
-            return Blocks.BLACK_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.RED_STANDARD_ARMOR.getId()) {
-            return Blocks.RED_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.BLUE_STANDARD_ARMOR.getId()) {
-            return Blocks.BLUE_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.GREEN_STANDARD_ARMOR.getId()) {
-            return Blocks.GREEN_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.YELLOW_STANDARD_ARMOR.getId()) {
-            return Blocks.YELLOW_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.WHITE_STANDARD_ARMOR.getId()) {
-            return Blocks.WHITE_STANDARD_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.GLASS.getId()) {
-            return Blocks.GLASS_CORNER.getId();
-        }
-        if (type1 == Blocks.GREY_ADVANCED_ARMOR.getId()) {
-            return Blocks.GREY_ADVANCED_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.PURPLE_ADVANCED_ARMOR.getId()) {
-            return Blocks.PURPLE_ADVANCED_ARMOR_WEDGE.getId();
-        }
-        if (type1 == Blocks.BROWN_ADVANCED_ARMOR.getId()) {
-            return Blocks.BROWN_ADVANCED_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.BLACK_ADVANCED_ARMOR.getId()) {
-            return Blocks.BLACK_ADVANCED_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.RED_ADVANCED_ARMOR.getId()) {
-            return Blocks.RED_ADVANCED_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.BLUE_ADVANCED_ARMOR.getId()) {
-            return Blocks.BLUE_ADVANCED_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.GREEN_ADVANCED_ARMOR.getId()) {
-            return Blocks.GREEN_ADVANCED_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.YELLOW_ADVANCED_ARMOR.getId()) {
-            return Blocks.YELLOW_ADVANCED_ARMOR_CORNER.getId();
-        }
-        if (type1 == Blocks.WHITE_ADVANCED_ARMOR.getId()) {
-            return Blocks.WHITE_ADVANCED_ARMOR_CORNER.getId();
-        }
-        return type1;
-    }
-
+    /**
+     * Whether the neighbour at {@code p + d} is a full cube whose family comes in
+     * shapes (any hull, glass, crystal armour, … as BlockConfig lists them).
+     */
     private static boolean isEdge(SparseMatrix<Block> grid, Point3i p, Point3i d) {
         Point3i p2 = new Point3i();
         p2.add(p, d);
-        if (!grid.contains(p2)) {
+        Block b = grid.get(p2);
+        if (b == null) {
             return false;
         }
-        short type = grid.get(p2).getBlockID();
-        if (BlockGroups.isWedge(type) || BlockGroups.isPowerWedge(type)) {
-            return false;
-        }
-        return BlockGroups.isHull(type) || BlockGroups.isPowerHull(type) || (type == Blocks.GLASS.getId());
+        short type = b.getBlockID();
+        return BlockTypeColors.getBlockStyle(type) == BlockTypeColors.STYLE_NORMAL
+                && BlockTypeColors.getBlockSlab(type) == 0
+                && BlockShapes.supportsShapes(type);
     }
 }
-

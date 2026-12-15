@@ -27,16 +27,14 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import smc.smedit.data.Blocks;
-import smc.smedit.data.BlockGroups;
 import smc.smedit.data.CubeIterator;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
-import smc.smedit.ship.logic.CornerLogic;
+import smc.smedit.ship.shape.ShapeTable;
 import smc.smedit.ship.logic.ShipLogic;
-import smc.smedit.ship.logic.WedgeLogic;
 import smc.smedit.vecmath.Point3i;
 
 
@@ -131,21 +129,9 @@ public class DuplicatePlugin implements IBlocksPlugin {
             short ori;
             ori = b.getOrientation();
             b = new Block(b.getBlockID());
-            if (BlockGroups.isWedge(b.getBlockID()) || BlockGroups.isPowerWedge(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_WEDGE.getId())) {
-                ori = WedgeLogic.reflect(ori, true, false, false);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate wedge ori=" + b.getOrientation());
-                }
-            }
-            if (BlockGroups.isCorner(b.getBlockID()) || BlockGroups.isPowerCorner(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_CORNER.getId())) {
-                ori = CornerLogic.reflect(ori, true, false, false);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate corner ori=" + b.getOrientation());
-                }
+            b.setOrientation(ori);
+            if (!ShapeTable.transform(b, ShapeTable.mirror(0))) {
+                log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + ori);
             }
             grid.set(xyz, b);
         }
@@ -205,21 +191,9 @@ public class DuplicatePlugin implements IBlocksPlugin {
             short ori;
             ori = b.getOrientation();
             b = new Block(b.getBlockID());
-            if (BlockGroups.isWedge(b.getBlockID()) || BlockGroups.isPowerWedge(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_WEDGE.getId())) {
-                ori = WedgeLogic.reflect(ori, false, true, false);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate wedge ori=" + b.getOrientation());
-                }
-            }
-            if (BlockGroups.isCorner(b.getBlockID()) || BlockGroups.isPowerCorner(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_CORNER.getId())) {
-                ori = CornerLogic.reflect(ori, false, true, false);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate corner ori=" + b.getOrientation());
-                }
+            b.setOrientation(ori);
+            if (!ShapeTable.transform(b, ShapeTable.mirror(1))) {
+                log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + ori);
             }
             grid.set(xyz, b);
         }
@@ -277,21 +251,9 @@ public class DuplicatePlugin implements IBlocksPlugin {
             b = new Block(b.getBlockID());
             short ori;
             ori = b.getOrientation();
-            if (BlockGroups.isWedge(b.getBlockID()) || BlockGroups.isPowerWedge(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_WEDGE.getId())) {
-                ori = WedgeLogic.reflect(ori, false, false, true);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate wedge ori=" + b.getOrientation());
-                }
-            }
-            if (BlockGroups.isCorner(b.getBlockID()) || BlockGroups.isPowerCorner(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_CORNER.getId())) {
-                ori = CornerLogic.reflect(ori, false, false, true);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate corner ori=" + b.getOrientation());
-                }
+            b.setOrientation(ori);
+            if (!ShapeTable.transform(b, ShapeTable.mirror(2))) {
+                log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + ori);
             }
             grid.set(xyz, b);
         }

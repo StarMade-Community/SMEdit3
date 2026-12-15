@@ -26,6 +26,7 @@ import smc.smedit.data.StarMade;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.logic.SlopeLogic;
 import smc.smedit.ship.logic.SmoothLogic;
 
 /**
@@ -34,7 +35,7 @@ import smc.smedit.ship.logic.SmoothLogic;
 public class SmoothPlugin implements IBlocksPlugin {
 
     public static final String NAME = "Smooth";
-    public static final String DESC = "Smooth ships outline with wedges.";
+    public static final String DESC = "Smooth the hull: slope its surface as StarMade does, or fill the gaps beside it with wedges and corners.";
     public static final String AUTH = "Jo Jaquinta";
     public static final List<Classification> CLASSIFICATIONS
             = Classification.of(Subtype.EDIT, EntityType.SHIP);
@@ -74,7 +75,11 @@ public class SmoothPlugin implements IBlocksPlugin {
             Object p, StarMade sm, IPluginCallback cb) {
         SmoothParameters params = (SmoothParameters) p;
         SparseMatrix<Block> modified = new SparseMatrix<>(original);
-        SmoothLogic.smooth(modified, params.getScope(), params.getType(), sm, cb);
+        if (params.getMethod() == SmoothLogic.SLOPE) {
+            SlopeLogic.slope(modified, params.getScope(), sm, cb);
+        } else {
+            SmoothLogic.smooth(modified, params.getScope(), params.getType(), sm, cb);
+        }
         return modified;
     }
 }

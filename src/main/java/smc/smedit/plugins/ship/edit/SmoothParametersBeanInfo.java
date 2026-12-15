@@ -40,6 +40,7 @@ public class SmoothParametersBeanInfo implements BeanInfo {
 
     private static final Map<String, Object> SCOPE_MAP = new HashMap<>(3);
     private static final Map<String, Object> TYPE_MAP = new HashMap<>(3);
+    private static final Map<String, Object> METHOD_MAP = new HashMap<>(2);
     private static final Logger log = Logger.getLogger(SmoothParametersBeanInfo.class.getName());
 
     static {
@@ -51,6 +52,11 @@ public class SmoothParametersBeanInfo implements BeanInfo {
         TYPE_MAP.put("Wedges and Corners", SmoothLogic.EVERYTHING);
         TYPE_MAP.put("Wedges", SmoothLogic.WEDGES);
         TYPE_MAP.put("Corners", SmoothLogic.CORNERS);
+    }
+
+    static {
+        METHOD_MAP.put("Slope the surface (StarMade)", SmoothLogic.SLOPE);
+        METHOD_MAP.put("Fill gaps (Classic)", SmoothLogic.FILL_GAPS);
     }
 
     private final BeanInfo mRootBeanInfo;
@@ -68,6 +74,13 @@ public class SmoothParametersBeanInfo implements BeanInfo {
                 try {
                     props[i] = new ComboPropertyDescriptor(props[i].getName(),
                             props[i].getReadMethod(), props[i].getWriteMethod(), TYPE_MAP);
+                } catch (IntrospectionException e) {
+                    log.log(Level.WARNING, "ComboPropertyDescriptor failed!", e);
+                }
+            } else if (props[i].getName().endsWith("ethod")) {
+                try {
+                    props[i] = new ComboPropertyDescriptor(props[i].getName(),
+                            props[i].getReadMethod(), props[i].getWriteMethod(), METHOD_MAP);
                 } catch (IntrospectionException e) {
                     log.log(Level.WARNING, "ComboPropertyDescriptor failed!", e);
                 }

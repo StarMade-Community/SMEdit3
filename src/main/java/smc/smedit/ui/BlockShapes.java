@@ -25,7 +25,7 @@ import java.util.Map;
  * BlockTypeColors#BLOCK_SHAPE_BASE} / {@link BlockTypeColors#BLOCK_SHAPE_VARIANTS},
  * parsed from {@code <SourceReference>} + {@code <BlockStyle>}). A block that comes
  * in shapes has a base cube plus wedge / corner / tetra / hepta variants; this
- * covers <em>every</em> such block (crystal armor, hazard armor, …), not just the
+ * covers <em>every</em> such block (inner corners included) (crystal armor, hazard armor, …), not just the
  * standard colours in the hardcoded {@code HULL_COLOR_MAP}.
  *
  * <p>Lets the palette show one base cube per family and offer the shape as a
@@ -40,7 +40,7 @@ public final class BlockShapes {
     public static final int[] STYLES = {
         BlockTypeColors.STYLE_NORMAL, BlockTypeColors.STYLE_WEDGE,
         BlockTypeColors.STYLE_CORNER, BlockTypeColors.STYLE_TETRA,
-        BlockTypeColors.STYLE_HEPTA,
+        BlockTypeColors.STYLE_HEPTA, BlockTypeColors.STYLE_INNER_CORNER,
     };
 
     /** The base cube of {@code id}'s shape family, or {@code id} itself if it has none. */

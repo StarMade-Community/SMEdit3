@@ -423,6 +423,7 @@ public class BlockTypeColors {
     public static final int STYLE_TETRA = 4;
     public static final int STYLE_HEPTA = 5;   // aka "penta": a cube with a tetra cut off
     public static final int STYLE_NORMAL24 = 6; // full 6-sided cube, 24 orientations (rails, etc.)
+    public static final int STYLE_INNER_CORNER = 7; // a corner filled in on the inside: its two wedges joined
 
     /** @return the shape style for a block id (0/normal if unknown). */
     public static int getBlockStyle(short blockID) {

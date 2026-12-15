@@ -81,11 +81,8 @@ public final class ShapeTemplates {
         Set<Long> seen = new HashSet<>();
         seen.add(FULL);
         seen.add(0L);
-        for (int o = 0; o < 14; o++) {
-            int[] cut = LWJGLRenderLogic.wedgeCutFaces(o);
-            if (cut != null) {
-                add(out, seen, BlockTypeColors.STYLE_WEDGE, 0, o, wedgeVerts(cut));
-            }
+        for (int o = 0; o < 12; o++) {
+            add(out, seen, BlockTypeColors.STYLE_WEDGE, 0, o, wedgeVerts(LWJGLRenderLogic.wedgeCutFaces(o)));
         }
         for (int o = 0; o < LWJGLRenderLogic.CORNER_VERTS.length; o++) {
             add(out, seen, BlockTypeColors.STYLE_CORNER, 0, o, LWJGLRenderLogic.CORNER_VERTS[o]);
@@ -107,7 +104,7 @@ public final class ShapeTemplates {
 
     private static void add(List<Template> out, Set<Long> seen, int style, int slab, int orient, float[][] verts) {
         long mask = maskOf(verts);
-        if (seen.add(mask)) { // drop duplicates (e.g. wedge orientation 12 == 8)
+        if (seen.add(mask)) { // drop duplicates
             out.add(new Template(style, slab, orient, mask));
         }
     }

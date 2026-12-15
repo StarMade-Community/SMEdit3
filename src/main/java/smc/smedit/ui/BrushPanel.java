@@ -33,6 +33,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -54,6 +55,7 @@ import javax.swing.tree.TreeSelectionModel;
 import smc.smedit.data.Blocks;
 import smc.smedit.data.BlockGroups;
 import smc.smedit.ui.tool.EditorTool;
+import smc.smedit.ship.shape.ShapeTable;
 import smc.smedit.ui.tool.ToolController;
 import smc.smedit.ui.tool.ToolController.BrushShape;
 import smc.smedit.ui.tool.ToolController.FillMode;
@@ -93,6 +95,8 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
     private boolean syncingTree;                                 // guard while syncing tree selection
 
     private final JComboBox<Form> blockShapeBox = new JComboBox<>();
+    private final JToggleButton autoOrientToggle = new JToggleButton("Auto");
+    private final JLabel orientLabel = new JLabel();
     private boolean syncingForm;                                 // guard while rebuilding blockShapeBox
     private final List<Short> ids = new ArrayList<>();
 
@@ -370,9 +374,35 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
                 tc.setBlockStyle(f.style);
                 tc.setSlabLevel(f.slab);
                 updateChip(tc.getActiveBlockType());
+                updateOrientLabel();
             }
         });
         controls.add(fullWidth(blockShapeBox));
+
+        // Orientation: Build turns slabs and shapes to the face clicked on (and the
+        // camera), as the game's advanced build mode does; Rotate fixes a byte instead.
+        controls.add(sectionLabel("Orientation"));
+        JPanel orient = new JPanel(new GridLayout(1, 2, 4, 0));
+        autoOrientToggle.setSelected(tc.isAutoOrient());
+        autoOrientToggle.setToolTipText("Build sits slabs and shapes on the face you click, sloping toward the camera");
+        autoOrientToggle.setFocusable(false);
+        autoOrientToggle.addActionListener(e -> {
+            tc.setAutoOrient(autoOrientToggle.isSelected());
+            updateOrientLabel();
+        });
+        JButton rotate = new JButton("Rotate");
+        rotate.setToolTipText("Fix the orientation and step it on (picking a block takes its orientation)");
+        rotate.setFocusable(false);
+        rotate.addActionListener(e -> {
+            tc.rotateFixedOrientation(1);
+            updateOrientLabel();
+        });
+        orient.add(autoOrientToggle);
+        orient.add(rotate);
+        controls.add(fullWidth(orient));
+        orientLabel.setForeground(muted());
+        controls.add(fullWidth(wrap(orientLabel)));
+        updateOrientLabel();
 
         controls.add(sectionLabel("Brush Shape"));
         JComboBox<BrushShape> brushShapeBox = new JComboBox<>(BrushShape.values());
@@ -409,6 +439,23 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
         }
         controls.add(fullWidth(fill));
 
+        // StarMade's slab and slope modes, for the drag tools (Line / Box / Sphere).
+        controls.add(sectionLabel("Line / Box / Sphere"));
+        JPanel modes = new JPanel(new GridLayout(1, 3, 4, 0));
+        modes.add(modeToggle("Slabs", "Line: smooth its surface with slabs, rounded to the step below",
+                tc.isSlabMode(), tc::setSlabMode));
+        modes.add(modeToggle("Slopes", "Round surfaces off with wedges, tetras and heptas (blocks that come in shapes)",
+                tc.isSlopeMode(), tc::setSlopeMode));
+        modes.add(modeToggle("Fill gaps", "Line: join diagonal steps face to face, under the slope",
+                tc.isFillGaps(), tc::setFillGaps));
+        controls.add(fullWidth(modes));
+        JComboBox<String> stepBox = new JComboBox<>(new String[]{"Quarter steps", "Half steps", "Whole steps"});
+        stepBox.setToolTipText("How finely slab mode follows the line");
+        stepBox.setFocusable(false);
+        stepBox.setSelectedIndex(tc.getSlabStep() == 4 ? 2 : tc.getSlabStep() == 2 ? 1 : 0);
+        stepBox.addActionListener(e -> tc.setSlabStep(new int[]{1, 2, 4}[stepBox.getSelectedIndex()]));
+        controls.add(fullWidth(stepBox));
+
         controls.add(sectionLabel("Symmetry"));
         JPanel sym = new JPanel(new GridLayout(1, 3, 4, 0));
         sym.add(symToggle("X", "port / starboard", tc.isSymX(), tc::setSymX));
@@ -426,6 +473,35 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
         controls.add(fullWidth(flood));*/
 
         return controls;
+    }
+
+    private void updateOrientLabel() {
+        autoOrientToggle.setSelected(tc.isAutoOrient());
+        int n = tc.orientationCount();
+        if (tc.isAutoOrient() || n <= 1) {
+            orientLabel.setText(n <= 1 ? "Cubes have no orientation" : "From the face clicked");
+        } else if (tc.getSlabLevel() > 0) {
+            int face = ShapeTable.slabFace(tc.getFixedOrientation() % 6);
+            orientLabel.setText("Slab cut on the " + FACE_NAMES[face] + " side");
+        } else {
+            orientLabel.setText("Orientation " + (tc.getFixedOrientation() % n + 1) + " of " + n);
+        }
+    }
+
+    private static final String[] FACE_NAMES = {"front (+Z)", "back (-Z)", "top (+Y)", "bottom (-Y)", "right (+X)", "left (-X)"};
+
+    private static JPanel wrap(JLabel label) {
+        JPanel p = new JPanel(new BorderLayout());
+        p.add(label, BorderLayout.CENTER);
+        return p;
+    }
+
+    private JToggleButton modeToggle(String label, String tip, boolean on, BoolSetter setter) {
+        JToggleButton b = new JToggleButton(label, on);
+        b.setToolTipText(tip);
+        b.setFocusable(false);
+        b.addActionListener(e -> setter.set(b.isSelected()));
+        return b;
     }
 
     private interface BoolSetter {
@@ -453,6 +529,7 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
     public void activeBlockChanged(short blockId) {
         updateFormControl(blockId);   // may clamp the remembered form to what this block supports
         updateChip(blockId);
+        updateOrientLabel();
         syncTreeSelection();
     }
 
@@ -547,6 +624,7 @@ public class BrushPanel extends JPanel implements ToolController.Listener {
             case BlockTypeColors.STYLE_TETRA: return "Tetra";
             case BlockTypeColors.STYLE_HEPTA: return "Hepta";
             case BlockTypeColors.STYLE_NORMAL24: return "Rail";
+            case BlockTypeColors.STYLE_INNER_CORNER: return "Inner Corner";
             default: return "Cube";
         }
     }

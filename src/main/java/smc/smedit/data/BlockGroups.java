@@ -185,6 +185,11 @@ public final class BlockGroups {
         return styleOf(id) == BlockTypeColors.STYLE_TETRA;
     }
 
+    /** An "inner corner" block: a corner filled in on the inside (its two wedges joined). */
+    public static boolean isInnerCorner(short id) {
+        return styleOf(id) == BlockTypeColors.STYLE_INNER_CORNER;
+    }
+
     // ---- Hull / armour queries ----------------------------------------------
 
     /** True if {@code id} is any hull/armour family block (any colour, tier or shape). */

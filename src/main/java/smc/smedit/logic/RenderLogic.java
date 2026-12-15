@@ -146,8 +146,17 @@ public class RenderLogic {
         }
     }
 
+    /**
+     * The game's wedge byte in this renderer's classic numbering: bytes 0-8, 10 and 11 match; the game's 9 (the
+     * -x/-z wedge) is classic 13; bytes past 11 repeat 0-11 (ShapeTable).
+     */
+    private static int classicWedge(int orientation) {
+        int o = Math.floorMod(orientation, 12);
+        return o == 9 ? 13 : o;
+    }
+
     private static void doWedge(SparseMatrix<Block> blocks, Point3i p, List<RenderTile> polys) {
-        switch (blocks.get(p).getOrientation()) {
+        switch (classicWedge(blocks.get(p).getOrientation())) {
             case 0: // YPZM
                 doXMSquare(blocks, p, polys, RenderTile.TRI4);
                 doXPSquare(blocks, p, polys, RenderTile.TRI4);

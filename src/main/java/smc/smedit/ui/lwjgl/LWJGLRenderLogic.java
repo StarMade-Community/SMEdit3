@@ -198,11 +198,15 @@ public class LWJGLRenderLogic {
         // fall back to a full cube (solid, if the wrong shape).
         int style = BlockTypeColors.getBlockStyle(b.getBlockID());
         if (style == BlockTypeColors.STYLE_WEDGE) {
-            int[] cut = wedgeCutFaces(b.getOrientation());
-            if (cut != null) {
-                addWedge(group, grid, p, b, cut);
-                return;
+            addWedge(group, grid, p, b, wedgeCutFaces(b.getOrientation()));
+            return;
+        } else if (style == BlockTypeColors.STYLE_INNER_CORNER) {
+            // Concave: its corner's two wedges joined. Each is drawn whole; where they
+            // overlap, each one's faces are inside the other.
+            for (int w : smc.smedit.ship.shape.ShapeTable.innerCornerWedges(b.getOrientation())) {
+                addWedge(group, grid, p, b, wedgeCutFaces(w));
             }
+            return;
         } else if (style == BlockTypeColors.STYLE_CORNER) {
             addCorner(group, p, b);
             return;
@@ -254,34 +258,13 @@ public class LWJGLRenderLogic {
     // ---- Wedge (sloped block) geometry ----
     //
     // A wedge is a triangular prism: two adjacent cube faces are cut away and
-    // replaced by a slope. The cut-face pair is chosen by the block's orientation
-    // value (0-13), matching the legacy software renderer (RenderLogic.doWedge).
+    // replaced by a slope. Which pair, per orientation byte, comes from StarMade's
+    // own shape table (ShapeTable): bytes 12-23 repeat 0-11 and 24-31 repeat 0-7.
     // Element faces: FRONT=0 BACK=1 TOP=2 BOTTOM=3 RIGHT=4 LEFT=5.
-    private static final int[][] WEDGE_CUT_BY_ORIENT = new int[14][];
 
-    static {
-        WEDGE_CUT_BY_ORIENT[0] = new int[] {2, 1};  // TOP, BACK
-        WEDGE_CUT_BY_ORIENT[1] = new int[] {5, 2};  // LEFT, TOP
-        WEDGE_CUT_BY_ORIENT[2] = new int[] {2, 0};  // TOP, FRONT
-        WEDGE_CUT_BY_ORIENT[3] = new int[] {4, 2};  // RIGHT, TOP
-        WEDGE_CUT_BY_ORIENT[4] = new int[] {3, 1};  // BOTTOM, BACK
-        WEDGE_CUT_BY_ORIENT[5] = new int[] {4, 3};  // RIGHT, BOTTOM
-        WEDGE_CUT_BY_ORIENT[6] = new int[] {3, 0};  // BOTTOM, FRONT
-        WEDGE_CUT_BY_ORIENT[7] = new int[] {5, 3};  // LEFT, BOTTOM
-        WEDGE_CUT_BY_ORIENT[8] = new int[] {4, 1};  // RIGHT, BACK
-        WEDGE_CUT_BY_ORIENT[9] = null;              // unknown -> draw a cube
-        WEDGE_CUT_BY_ORIENT[10] = new int[] {5, 1}; // LEFT, BACK
-        WEDGE_CUT_BY_ORIENT[11] = new int[] {5, 0}; // LEFT, FRONT
-        WEDGE_CUT_BY_ORIENT[12] = new int[] {4, 1}; // (== 8)
-        WEDGE_CUT_BY_ORIENT[13] = new int[] {4, 0}; // RIGHT, FRONT
-    }
-
-    /** @return the two cut faces for a wedge orientation, or {@code null} if unknown. */
+    /** @return the two cut faces for a wedge orientation byte. */
     public static int[] wedgeCutFaces(int orientation) {
-        if (orientation >= 0 && orientation < WEDGE_CUT_BY_ORIENT.length) {
-            return WEDGE_CUT_BY_ORIENT[orientation];
-        }
-        return null;
+        return smc.smedit.ship.shape.ShapeTable.wedgeCutFaces(orientation);
     }
 
     public static float[] faceDir(int face) {
@@ -398,8 +381,8 @@ public class LWJGLRenderLogic {
 
     /**
      * Adds a slab: a cube shortened along one axis to {@code 0.5 - slab*0.25}
-     * (slab 1/2/3 = 3/4, 1/2, 1/4 thick). Orientation % 6 picks the face it's cut
-     * toward (matching StarMade Element.getSlab handling).
+     * (slab 1/2/3 = 3/4, 1/2, 1/4 thick). Orientation 0-5 picks the face it is cut
+     * toward; 6-31 draw a plain cube, as StarMade draws them.
      */
     public static void addSlab(MeshInfo info, Point3i p, Block b, int slab) {
         short id = b.getBlockID();
@@ -420,7 +403,10 @@ public class LWJGLRenderLogic {
     public static float[] slabBox(int slab, int orientation) {
         float slabP = 0.5f - slab * 0.25f;
         float[] box = {-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f};
-        switch (switchLeftRight(orientation % 6)) {
+        if (orientation < 0 || orientation >= 6) {
+            return box; // StarMade draws slab bytes 6-31 as a plain cube
+        }
+        switch (switchLeftRight(orientation)) {
             case 0: box[5] = slabP; break;  // FRONT: cut +Z
             case 1: box[2] = -slabP; break; // BACK:  cut -Z
             case 2: box[4] = slabP; break;  // TOP:   cut +Y
@@ -658,6 +644,30 @@ public class LWJGLRenderLogic {
      * flood-fill, a scattered multi-pick) instead of a single min/max bounding box.
      * Each cell's cube is inflated by {@code e} so the edges don't z-fight the blocks.
      */
+    private static final Color3f PREVIEW_WHOLE = new Color3f(1f, 0.85f, 0.2f);
+    private static final Color3f PREVIEW_SLAB = new Color3f(0.3f, 0.9f, 1f);
+    private static final Color3f PREVIEW_SHAPE = new Color3f(0.4f, 1f, 0.4f);
+
+    /**
+     * A drag tool's planned blocks at their real geometry (slab thickness, wedge or tetra), for a wireframe preview:
+     * whole blocks yellow, slabs cyan, shapes green, as the game's slab preview colours them. Faces between planned
+     * blocks are left out, so it outlines the surface.
+     */
+    public static void addPreviewBlocks(MeshInfo info, SparseMatrix<Block> blocks) {
+        for (java.util.Iterator<Point3i> i = blocks.iteratorNonNull(); i.hasNext();) {
+            Point3i p = i.next();
+            Block b = blocks.get(p);
+            int from = info.colors.size();
+            addBlock(info, blocks, p);
+            short id = b.getBlockID();
+            Color3f c = BlockTypeColors.getBlockSlab(id) > 0 ? PREVIEW_SLAB
+                    : BlockTypeColors.getBlockStyle(id) != BlockTypeColors.STYLE_NORMAL ? PREVIEW_SHAPE : PREVIEW_WHOLE;
+            for (int k = from; k < info.colors.size(); k++) {
+                info.colors.set(k, c);
+            }
+        }
+    }
+
     public static void addSelectionCells(MeshInfo group, java.util.Collection<Point3i> cells,
             short[] colors, float e) {
         if (cells == null || cells.isEmpty()) {

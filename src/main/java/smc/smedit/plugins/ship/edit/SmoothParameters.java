@@ -23,17 +23,28 @@ import smc.smedit.ui.act.plugin.Description;
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
-@Description(displayName = "Smooth Corners", shortDescription = "Add wedges and corners to rough edges.")
+@Description(displayName = "Smooth", shortDescription = "Round rough hull edges off with wedges, tetras and heptas.")
 public class SmoothParameters {
 
     @Description(displayName = "Scope", shortDescription = "What areas to smooth")
     private int mScope;
-    @Description(displayName = "Type", shortDescription = "What to smooth with")
+    @Description(displayName = "Type", shortDescription = "What to smooth with (Fill gaps only)")
     private int mType;
+    @Description(displayName = "Method", shortDescription = "Slope the surface as StarMade's slope mode does, or fill the gaps beside it")
+    private int mMethod;
 
     public SmoothParameters() {
         mScope = SmoothLogic.EXTERIOR;
         mType = SmoothLogic.EVERYTHING;
+        mMethod = SmoothLogic.SLOPE;
+    }
+
+    public int getMethod() {
+        return mMethod;
+    }
+
+    public void setMethod(int method) {
+        mMethod = method;
     }
 
     public int getScope() {

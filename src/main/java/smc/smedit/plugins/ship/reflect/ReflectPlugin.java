@@ -26,17 +26,14 @@ import java.util.Iterator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import smc.smedit.data.Blocks;
-import smc.smedit.data.BlockGroups;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.GridLogic;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
-import smc.smedit.ship.logic.CornerLogic;
+import smc.smedit.ship.shape.ShapeTable;
 import smc.smedit.ship.logic.ShipLogic;
-import smc.smedit.ship.logic.WedgeLogic;
 import smc.smedit.vecmath.Point3i;
 
 
@@ -113,6 +110,10 @@ public class ReflectPlugin implements IBlocksPlugin {
             ReflectParameters params, Point3i around) {
         SparseMatrix<Block> modified;
         modified = new SparseMatrix<>();
+        int[] mirror = ShapeTable.mul(ShapeTable.mul(
+                params.isXReflect() ? ShapeTable.mirror(0) : ShapeTable.identity(),
+                params.isYReflect() ? ShapeTable.mirror(1) : ShapeTable.identity()),
+                params.isZReflect() ? ShapeTable.mirror(2) : ShapeTable.identity());
         for (Iterator<Point3i> i = original.iteratorNonNull(); i.hasNext();) {
             Point3i inPoint;
             inPoint = i.next();
@@ -120,25 +121,8 @@ public class ReflectPlugin implements IBlocksPlugin {
             Block b;
             b = original.get(inPoint);
             log.log(Level.INFO, "  "+inPoint+" -> "+outPoint);
-            if (BlockGroups.isWedge(b.getBlockID()) || BlockGroups.isPowerWedge(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_WEDGE.getId())) {
-                short ori;
-                ori = b.getOrientation();
-                ori = WedgeLogic.reflect(ori, params.isXReflect(), params.isYReflect(), params.isZReflect());
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate wedge ori=" + b.getOrientation());
-                }
-            }
-            if (BlockGroups.isCorner(b.getBlockID()) || BlockGroups.isPowerCorner(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_CORNER.getId())) {
-                short ori;
-                ori = b.getOrientation();
-                ori = CornerLogic.reflect(ori, params.isXReflect(), params.isYReflect(), params.isZReflect());
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.WARNING, "Could not rotate corner ori=" + b.getOrientation());
-                }
+            if (!ShapeTable.transform(b, mirror)) {
+                log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + b.getOrientation());
             }
             modified.set(outPoint, b);
         }

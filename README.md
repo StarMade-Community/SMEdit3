@@ -1,7 +1,4 @@
-<img src="packaging/SMEdit.png" alt="SMEdit3 icon" width="128" align="right">
-
-SMEdit3
-=======
+<h1 align="center"><img src="docs/images/logo-wordmark.png" alt="SMEdit3" width="440"></h1>
 
 [![Build](https://github.com/StarMade-Community/SMEdit3/actions/workflows/build.yml/badge.svg)](https://github.com/StarMade-Community/SMEdit3/actions/workflows/build.yml)
 
@@ -56,7 +53,7 @@ scripts/release.sh 3.0.1
 - Built-in tools for generating, filling, hulling, smoothing, mirroring, replacing, painting text and images, and more
 
 **Viewing**
-- Vulkan renderer (MoltenVK on macOS) with OpenGL and software fallbacks, and automatic discrete-GPU use on hybrid-graphics laptops
+- Vulkan renderer (MoltenVK on macOS) with OpenGL and software fallbacks
 - Perspective, orthographic and first-person cameras, plus axis-aligned 2D views
 - Dockable panels with layout presets, restored on startup
 

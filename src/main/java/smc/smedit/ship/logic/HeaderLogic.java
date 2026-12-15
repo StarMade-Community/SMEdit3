@@ -41,6 +41,9 @@ import smc.smedit.vecmath.Vector3f;
 public class HeaderLogic {
     private static final Logger log = Logger.getLogger(HeaderLogic.class.getName());
 
+    /** One entry per block type at most: block ids are shorts. */
+    private static final int MAX_MANIFEST = 1 << 16;
+
     public static Header readFile(InputStream is, boolean close) throws IOException {
         DataInputStream dis;
         if (is instanceof DataInputStream) {
@@ -58,6 +61,11 @@ public class HeaderLogic {
                 dis.readFloat(),
                 dis.readFloat()));
         int manifestLen = dis.readInt();
+        if (manifestLen < 0 || manifestLen > MAX_MANIFEST) {
+            // a newer header format read as this one: fail like any parse error, rather than
+            // allocating whatever the misread length says (an OutOfMemoryError no caller catches)
+            throw new IOException("Not a classic header: manifest length " + manifestLen);
+        }
         BlockEntry[] manifest = new BlockEntry[manifestLen];
         for (int i = 0; i < manifest.length; i++) {
             manifest[i] = new BlockEntry();

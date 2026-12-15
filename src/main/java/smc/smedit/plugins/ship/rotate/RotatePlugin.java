@@ -26,17 +26,14 @@ import java.util.Iterator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import smc.smedit.data.Blocks;
-import smc.smedit.data.BlockGroups;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.GridLogic;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
-import smc.smedit.ship.logic.CornerLogic;
+import smc.smedit.ship.shape.ShapeTable;
 import smc.smedit.ship.logic.ShipLogic;
-import smc.smedit.ship.logic.WedgeLogic;
 import smc.smedit.vecmath.Point3i;
 import smc.smedit.vecmath.Point4i;
 import smc.smedit.vecmath.logic.TransformInteger;
@@ -66,6 +63,7 @@ public class RotatePlugin implements IBlocksPlugin {
         t.rotateEuler(params.getXRotate(), params.getYRotate(), params.getZRotate());
         t.translate(around.x, around.y, around.z);
         log.log(Level.INFO, "Matrix: ", t);
+        int[] turn = turnOf(params);
         SparseMatrix<Block> modified = new SparseMatrix<Block>();
         for (Iterator<Point3i> i = original.iteratorNonNull(); i.hasNext();) {
             Point3i xyz;
@@ -78,29 +76,20 @@ public class RotatePlugin implements IBlocksPlugin {
             b = original.get(xyz);
             t.transform(inPoint, outPoint);
             log.log(Level.INFO, "  "+inPoint+" -> "+outPoint);
-            if (BlockGroups.isWedge(b.getBlockID()) || BlockGroups.isPowerWedge(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_WEDGE.getId())) {
-                short ori;
-                ori = b.getOrientation();
-                ori = WedgeLogic.rotate(ori, params.getXRotate() / 90, params.getYRotate() / 90, params.getZRotate() / 90);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.INFO, "Could not rotate wedge ori: " + b.getOrientation());
-                }
-            }
-            if (BlockGroups.isCorner(b.getBlockID()) || BlockGroups.isPowerCorner(b.getBlockID()) || (b.getBlockID() == Blocks.GLASS_CORNER.getId())) {
-                short ori;
-                ori = b.getOrientation();
-                ori = CornerLogic.rotate(ori, params.getXRotate() / 90, params.getYRotate() / 90, params.getZRotate() / 90);
-                if (ori >= 0) {
-                    b.setOrientation(ori);
-                } else {
-                    log.log(Level.INFO, "Could not rotate corner ori: " + b.getOrientation());
-                }
+            if (!ShapeTable.transform(b, turn)) {
+                log.log(Level.INFO, "Could not turn block " + b.getBlockID() + " ori=" + b.getOrientation());
             }
             modified.set(outPoint.x, outPoint.y, outPoint.z, b);
         }
         return modified;
+    }
+
+    /** The quarter-turn the positions go through, as a 3x3 signed permutation (new = m * old). */
+    static int[] turnOf(RotateParameters params) {
+        TransformInteger r = new TransformInteger();
+        r.setIdentity();
+        r.rotateEuler(params.getXRotate(), params.getYRotate(), params.getZRotate());
+        return new int[]{r.m00, r.m01, r.m02, r.m10, r.m11, r.m12, r.m20, r.m21, r.m22};
     }
 
     @Override

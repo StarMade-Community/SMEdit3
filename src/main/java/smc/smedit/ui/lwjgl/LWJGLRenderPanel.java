@@ -445,6 +445,17 @@ public class LWJGLRenderPanel extends RenderPanel {
         updateSelectionHighlight();
     }
 
+    /** Blocks the Line / Box / Sphere tool would place, drawn while it is dragged out (null = none). */
+    private SparseMatrix<Block> mBuildPreview;
+    /** Past this many planned blocks the preview outlines cells instead of drawing every shape. */
+    private static final int MAX_SHAPED_PREVIEW = 20000;
+
+    /** Shows the blocks a drag tool would build (active object's grid space), at their real shape; null clears it. */
+    public void setBuildPreview(SparseMatrix<Block> blocks) {
+        mBuildPreview = blocks == null || blocks.size() == 0 ? null : blocks;
+        updateSelectionHighlight();
+    }
+
     /** Local-cell offset the Move tool is previewing for a block selection (null = none). */
     private Point3i mMoveCellPreview;
     /** World-space offset the Move tool is previewing for a whole entity (null = none). */
@@ -795,6 +806,15 @@ public class LWJGLRenderPanel extends RenderPanel {
                 cells = shifted;
             }
             LWJGLRenderLogic.addSelectionCells(info, cells, SELECT_FACE_COLORS, 0.03f);
+        }
+        if (mBuildPreview != null) {
+            if (mBuildPreview.size() <= MAX_SHAPED_PREVIEW) {
+                LWJGLRenderLogic.addPreviewBlocks(info, mBuildPreview);
+            } else {
+                java.util.Set<Point3i> cells = new java.util.HashSet<>();
+                mBuildPreview.iteratorNonNull().forEachRemaining(cells::add);
+                LWJGLRenderLogic.addSelectionCells(info, cells, RAIL_FREE, 0.02f);
+            }
         }
         JGLObj obj = null;
         if (!info.verts.isEmpty()) {
