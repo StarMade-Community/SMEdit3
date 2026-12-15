@@ -96,6 +96,7 @@ public final class DisplayEditorDialog extends JDialog {
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, textScroll, previewBox);
         split.setResizeWeight(0.5);
         split.setBorder(null);
+        smc.smedit.ui.dock.SplitMemory.remember(split, "displayEditor.preview");
         root.add(split, BorderLayout.CENTER);
 
         mTagPanel = buildTagPanel(variables);

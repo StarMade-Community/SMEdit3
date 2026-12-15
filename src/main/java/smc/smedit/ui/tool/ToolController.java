@@ -131,7 +131,7 @@ public final class ToolController {
         return INSTANCE;
     }
 
-    private EditorTool active = EditorTool.PAINT;
+    private EditorTool active = EditorTool.SELECT;
     private int brushSize = 1;              // radius in cells; 1 = a single block
     private BrushShape brushShape = BrushShape.BOX;
     private FillMode fillMode = FillMode.SOLID;

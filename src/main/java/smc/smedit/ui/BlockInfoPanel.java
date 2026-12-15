@@ -102,6 +102,7 @@ public class BlockInfoPanel extends JPanel {
         split.setResizeWeight(0.45);
         split.setBorder(null);
         split.setContinuousLayout(true);
+        smc.smedit.ui.dock.SplitMemory.remember(split, "inspector.details");
         add(split, BorderLayout.CENTER);
 
         SelectionModel sel = StarMadeLogic.getInstance().getSelection();
