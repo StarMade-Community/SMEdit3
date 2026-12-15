@@ -95,6 +95,17 @@ public class JGLScene {
         mPanes = panes == null ? Collections.emptyList() : List.copyOf(panes);
     }
 
+    /** Screen-space overlay pinned to the canvas's top-right corner (the quick actions); null for none. */
+    private volatile JGLPane.Label mOverlay;
+
+    public JGLPane.Label getOverlay() {
+        return mOverlay;
+    }
+
+    public void setOverlay(JGLPane.Label overlay) {
+        mOverlay = overlay;
+    }
+
     private boolean mOrthographic;
     private float mOrthoHalfHeight = 1f;
 

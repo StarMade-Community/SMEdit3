@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
@@ -18,15 +19,16 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -46,9 +48,6 @@ import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.RowFilter;
-import javax.swing.RowSorter;
-import javax.swing.SortOrder;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -58,7 +57,6 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
-import javax.swing.table.TableRowSorter;
 
 import smc.smedit.data.Blocks;
 import smc.smedit.data.BlockGroups;
@@ -85,9 +83,11 @@ import smc.smedit.vecmath.Point3i;
 public class BlockInfoPanel extends JPanel {
 
     private final JComboBox<SelectionModel.Mode> mModeBox = new JComboBox<>(SelectionModel.Mode.values());
-    private final JComboBox<String> mDetailBox = new JComboBox<>(new String[]{"Basic", "Full", "Types"});
+    private final JComboBox<String> mDetailBox = new JComboBox<>(new String[]{"Blocks", "Full", "Types"});
     /** Types view: list wedges / corners / slabs / … separately instead of under their base block. */
     private final JCheckBox mSubShapes = new JCheckBox("Show sub shapes", false);
+    /** Group rows under StarMade's block categories, as the Brush palette does. */
+    private final JCheckBox mGroup = new JCheckBox("Group by category", true);
     private final JTextField mFilter = new JTextField(12);
     private final JTable mTable = new JTable();
     private final Chip mBlocksChip = new Chip();
@@ -98,6 +98,24 @@ public class BlockInfoPanel extends JPanel {
     private final List<Point3i> mRowCells = new ArrayList<>();
     /** Types view: the type key (block ID, or base block ID when sub shapes are folded) of each model row. */
     private final List<Short> mRowTypes = new ArrayList<>();
+    /** The data rows (aligned with {@link #mRowCells} / {@link #mRowTypes}), before filter / sort / grouping. */
+    private final List<Object[]> mDataRows = new ArrayList<>();
+    /** Per table row: index into {@link #mDataRows}, or -1 for a category header row. */
+    private final List<Integer> mRowData = new ArrayList<>();
+    /** Per table row: the category shown there (null for a block row). */
+    private final List<GroupNode> mRowGroups = new ArrayList<>();
+    /** Per table row: indent depth of the Name cell. */
+    private final List<Integer> mRowDepth = new ArrayList<>();
+    /** Category keys the user collapsed (kept across rebuilds). */
+    private final Set<String> mCollapsed = new HashSet<>();
+    /** The current view's column names (Name first). */
+    private String[] mCols = new String[0];
+    /** Sort column (-1 = natural order) and direction; reset when the view changes. */
+    private int mSortCol = -1;
+    private boolean mSortAsc = true;
+    private int mLastView = -1;
+    /** Data index of the last block / type row picked, so a category toggle can keep it highlighted. */
+    private int mLastData = -1;
     /** Types view: the type whose blocks the last row click selected, and how many it selected. */
     private Short mFocusType;
     private int mFocusTypeCount = -1;
@@ -106,6 +124,10 @@ public class BlockInfoPanel extends JPanel {
     private boolean mRebuilding;
 
     /** The live inspector, so the viewport can show the same per-block menu (there's one per window). */
+    /** Block icon size in the Name column, and indent per category level (px). */
+    private static final int ROW_ICON = 16;
+    private static final int INDENT = 14;
+
     private static WeakReference<BlockInfoPanel> sInstance = new WeakReference<>(null);
 
     /**
@@ -137,7 +159,9 @@ public class BlockInfoPanel extends JPanel {
         mTable.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
-                maybePopup(e);
+                if (!maybePopup(e) && SwingUtilities.isLeftMouseButton(e)) {
+                    toggleGroupAt(mTable.rowAtPoint(e.getPoint()));
+                }
             }
 
             @Override
@@ -146,8 +170,30 @@ public class BlockInfoPanel extends JPanel {
             }
         });
         mTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        mTable.getTableHeader().addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                int col = mTable.convertColumnIndexToModel(mTable.columnAtPoint(e.getPoint()));
+                if (col < 0 || !SwingUtilities.isLeftMouseButton(e)) {
+                    return;
+                }
+                if (col == mSortCol) {
+                    mSortAsc = !mSortAsc;
+                } else {
+                    mSortCol = col;
+                    // Numbers read best biggest-first; text A→Z.
+                    mSortAsc = !isNumericColumn(col);
+                }
+                populate(mLastData);
+            }
+        });
         mTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && !mRebuilding) {
+                int data = dataAt(mTable.getSelectedRow());
+                if (data < 0) {
+                    return; // a category header row — clicking it toggles, it doesn't focus
+                }
+                mLastData = data;
                 if (isTypesView()) {
                     selectFocusedType();
                 } else {
@@ -199,6 +245,7 @@ public class BlockInfoPanel extends JPanel {
         gc.insets = new Insets(2, 0, 2, 6);
         gc.anchor = GridBagConstraints.WEST;
         addControlRow(controls, gc, 0, "Mode", mModeBox);
+        mDetailBox.setSelectedIndex(2); // open on Types: the per-category overview
         addControlRow(controls, gc, 1, "Detail", mDetailBox);
         gc.gridx = 1;
         gc.gridy = 2;
@@ -206,6 +253,9 @@ public class BlockInfoPanel extends JPanel {
                 + " instead of counting it under its base block");
         mSubShapes.setEnabled(false);
         controls.add(mSubShapes, gc);
+        gc.gridy = 3;
+        mGroup.setToolTipText("Group rows under StarMade's block categories, like the Brush palette");
+        controls.add(mGroup, gc);
         controls.setMaximumSize(new Dimension(Integer.MAX_VALUE, controls.getPreferredSize().height));
         header.add(controls);
 
@@ -257,7 +307,8 @@ public class BlockInfoPanel extends JPanel {
         });
         mDetailBox.addActionListener(e -> rebuild());
         mSubShapes.addActionListener(e -> rebuild());
-        mFilter.getDocument().addDocumentListener(new SimpleDoc(this::applyFilter));
+        mGroup.addActionListener(e -> populate(mLastData));
+        mFilter.getDocument().addDocumentListener(new SimpleDoc(() -> populate(mLastData)));
         clear.addActionListener(e -> StarMadeLogic.getInstance().getSelection().clear());
 
         return header;
@@ -298,61 +349,32 @@ public class BlockInfoPanel extends JPanel {
             mFocusType = null;
         }
 
-        String[] cols = typesView
-                ? new String[]{"ID", "Name", "Count", "HP"}
+        mCols = typesView
+                ? new String[]{"Name", "ID", "Count", "HP"}
                 : full
-                ? new String[]{"Pos", "ID", "Name", "Orient", "Style", "Slab", "Transp", "Sides", "HP", "Active", "Face Tex"}
-                : new String[]{"Pos", "ID", "Name", "Orient", "Active"};
+                ? new String[]{"Name", "Pos", "ID", "Orient", "Style", "Slab", "Transp", "Sides", "HP", "Active", "Face Tex"}
+                : new String[]{"Name", "Pos", "ID", "Orient", "Active"};
+        int view = mDetailBox.getSelectedIndex();
+        if (view != mLastView) {
+            mLastView = view;
+            // Types: most common first; block views: selection order.
+            mSortCol = typesView ? 2 : -1;
+            mSortAsc = false;
+        }
         Point3i keep = mDetails.getFocus();
         mRowCells.clear();
         mRowTypes.clear();
-        List<Object[]> rows = typesView ? typeRows(grid, mSubShapes.isSelected()) : perBlockRows(selected, grid, full);
+        mDataRows.clear();
+        mDataRows.addAll(typesView ? typeRows(grid, mSubShapes.isSelected()) : perBlockRows(selected, grid, full));
 
-        DefaultTableModel dm = new DefaultTableModel(cols, 0) {
-            @Override
-            public boolean isCellEditable(int r, int c) {
-                return false;
-            }
-
-            // Report the real column type so numeric columns sort numerically.
-            @Override
-            public Class<?> getColumnClass(int c) {
-                Object v = getRowCount() > 0 ? getValueAt(0, c) : null;
-                return v != null ? v.getClass() : Object.class;
-            }
-        };
-        for (Object[] row : rows) {
-            dm.addRow(row);
+        // Keep the focused block if it's still selected; a lone block is focused by itself.
+        int focusData = typesView
+                ? (mFocusType == null ? -1 : mRowTypes.indexOf(mFocusType))
+                : keep == null ? -1 : mRowCells.indexOf(keep);
+        if (!typesView && focusData < 0 && mRowCells.size() == 1) {
+            focusData = 0;
         }
-        mRebuilding = true;
-        try {
-            mTable.setModel(dm);
-            TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(dm);
-            if (typesView) {
-                // Most common type first.
-                sorter.setSortKeys(List.of(new RowSorter.SortKey(2, SortOrder.DESCENDING)));
-            }
-            mTable.setRowSorter(sorter);
-            installNameDot();
-            applyFilter();
-            packColumns();
-            // Keep the focused block if it's still selected; a lone block is focused by itself.
-            int focusRow = typesView
-                    ? (mFocusType == null ? -1 : mRowTypes.indexOf(mFocusType))
-                    : keep == null ? -1 : mRowCells.indexOf(keep);
-            if (!typesView && focusRow < 0 && mRowCells.size() == 1) {
-                focusRow = 0;
-            }
-            if (focusRow >= 0) {
-                int view = mTable.convertRowIndexToView(focusRow);
-                if (view >= 0) {
-                    mTable.setRowSelectionInterval(view, view);
-                    mTable.scrollRectToVisible(mTable.getCellRect(view, 0, true));
-                }
-            }
-        } finally {
-            mRebuilding = false;
-        }
+        populate(focusData);
         mDetails.setFocus(focusedRowCell());
 
         int types = distinctTypeCount(selected, grid);
@@ -362,27 +384,177 @@ public class BlockInfoPanel extends JPanel {
         mHpChip.set(hp, "HP");
     }
 
-    /** Attaches the colour-dot renderer to the Name column (if present). */
-    private void installNameDot() {
-        int nameCol = columnIndex("Name");
-        if (nameCol >= 0) {
-            mTable.getColumnModel().getColumn(nameCol).setCellRenderer(new ColorDotRenderer());
+    /**
+     * Fills the table from {@link #mDataRows}: filtered by the filter text, sorted by the
+     * chosen column, and — when grouping — nested under collapsible category header rows
+     * (StarMade's BlockConfig categories, the same tree the Brush palette shows).
+     * Re-highlights data row {@code focusData} if it's still visible.
+     */
+    private void populate(int focusData) {
+        String q = mFilter.getText().trim().toLowerCase();
+        boolean filtering = !q.isEmpty();
+        List<Integer> visible = new ArrayList<>();
+        for (int i = 0; i < mDataRows.size(); i++) {
+            if (!filtering || rowMatches(mDataRows.get(i), q)) {
+                visible.add(i);
+            }
         }
+        if (mSortCol >= 0 && mSortCol < mCols.length) {
+            Comparator<Integer> cmp = Comparator.comparing(i -> mDataRows.get(i)[mSortCol], BlockInfoPanel::compareCells);
+            visible.sort(mSortAsc ? cmp : cmp.reversed());
+        }
+
+        String[] headers = new String[mCols.length];
+        for (int c = 0; c < mCols.length; c++) {
+            headers[c] = mCols[c] + (c == mSortCol ? (mSortAsc ? "  ▲" : "  ▼") : "");
+        }
+        DefaultTableModel dm = new DefaultTableModel(headers, 0) {
+            @Override
+            public boolean isCellEditable(int r, int c) {
+                return false;
+            }
+        };
+        mRowData.clear();
+        mRowGroups.clear();
+        mRowDepth.clear();
+        if (mGroup.isSelected()) {
+            GroupNode root = new GroupNode("", "", -1);
+            int countCol = isTypesView() ? 2 : -1;
+            int hpCol = isTypesView() ? 3 : -1;
+            for (int i : visible) {
+                Object[] row = mDataRows.get(i);
+                long count = countCol >= 0 ? ((Number) row[countCol]).longValue() : 1;
+                long hp = hpCol >= 0 ? ((Number) row[hpCol]).longValue() : 0;
+                GroupNode node = root;
+                for (String part : BlockIcons.categoryPath(idOf(i))) {
+                    node = node.child(part);
+                    node.rows++;
+                    node.count += count;
+                    node.hp += hp;
+                }
+                node.members.add(i);
+            }
+            emitGroup(root, dm, filtering);
+        } else {
+            for (int i : visible) {
+                addDataRow(dm, i, 0);
+            }
+        }
+
+        mRebuilding = true;
+        try {
+            mTable.setModel(dm);
+            mTable.setRowSorter(null);
+            GroupAwareRenderer renderer = new GroupAwareRenderer();
+            for (int c = 0; c < mTable.getColumnCount(); c++) {
+                mTable.getColumnModel().getColumn(c).setCellRenderer(renderer);
+            }
+            packColumns();
+            int focusRow = focusData < 0 ? -1 : mRowData.indexOf(focusData);
+            if (focusRow >= 0) {
+                mTable.setRowSelectionInterval(focusRow, focusRow);
+                mTable.scrollRectToVisible(mTable.getCellRect(focusRow, 0, true));
+            }
+            // Remembered even while hidden in a collapsed category, so reopening it re-highlights.
+            mLastData = focusData >= 0 && focusData < mDataRows.size() ? focusData : -1;
+        } finally {
+            mRebuilding = false;
+        }
+    }
+
+    /** Adds {@code node}'s sub-categories (each a header row, then its contents unless collapsed). */
+    private void emitGroup(GroupNode node, DefaultTableModel dm, boolean filtering) {
+        for (GroupNode child : node.children.values()) {
+            Object[] header = new Object[mCols.length];
+            header[0] = child.name;
+            if (isTypesView()) {
+                header[2] = child.count;
+                header[3] = child.hp;
+            }
+            dm.addRow(header);
+            mRowData.add(-1);
+            mRowGroups.add(child);
+            mRowDepth.add(child.depth);
+            // A filter shows every match, collapsed or not.
+            if (filtering || !mCollapsed.contains(child.key)) {
+                emitGroup(child, dm, filtering);
+                for (int i : child.members) {
+                    addDataRow(dm, i, child.depth + 1);
+                }
+            }
+        }
+    }
+
+    private void addDataRow(DefaultTableModel dm, int data, int depth) {
+        dm.addRow(mDataRows.get(data));
+        mRowData.add(data);
+        mRowGroups.add(null);
+        mRowDepth.add(depth);
+    }
+
+    /** Opens / closes the category header at table row {@code row}, if it is one. */
+    private void toggleGroupAt(int row) {
+        GroupNode g = row >= 0 && row < mRowGroups.size() ? mRowGroups.get(row) : null;
+        if (g == null || !mFilter.getText().trim().isEmpty()) {
+            return;
+        }
+        if (!mCollapsed.remove(g.key)) {
+            mCollapsed.add(g.key);
+        }
+        populate(mLastData);
+    }
+
+    private static boolean rowMatches(Object[] row, String q) {
+        for (Object v : row) {
+            if (v != null && v.toString().toLowerCase().contains(q)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static int compareCells(Object a, Object b) {
+        if (a == null || b == null) {
+            return a == null ? (b == null ? 0 : -1) : 1;
+        }
+        if (a instanceof Number && b instanceof Number) {
+            return Double.compare(((Number) a).doubleValue(), ((Number) b).doubleValue());
+        }
+        if (a instanceof String && b instanceof String) {
+            return ((String) a).compareToIgnoreCase((String) b);
+        }
+        if (a instanceof Comparable && a.getClass() == b.getClass()) {
+            return ((Comparable) a).compareTo(b);
+        }
+        return a.toString().compareToIgnoreCase(b.toString());
+    }
+
+    private boolean isNumericColumn(int col) {
+        return !mDataRows.isEmpty() && mDataRows.get(0)[col] instanceof Number;
+    }
+
+    /** Block ID of data row {@code data}. */
+    private short idOf(int data) {
+        int idCol = columnIndex("ID");
+        Object v = idCol >= 0 ? mDataRows.get(data)[idCol] : null;
+        return v instanceof Number ? ((Number) v).shortValue() : 0;
+    }
+
+    /** The data index shown at table row {@code row}, or -1 (none / category header). */
+    private int dataAt(int row) {
+        return row >= 0 && row < mRowData.size() ? mRowData.get(row) : -1;
     }
 
     /** The grid cell of the table's selected row, or null. */
     private Point3i focusedRowCell() {
-        int view = mTable.getSelectedRow();
-        if (view < 0) {
-            return null;
-        }
-        int model = mTable.convertRowIndexToModel(view);
-        return model >= 0 && model < mRowCells.size() ? mRowCells.get(model) : null;
+        int data = dataAt(mTable.getSelectedRow());
+        return !isTypesView() && data >= 0 && data < mRowCells.size() ? mRowCells.get(data) : null;
     }
 
     private int columnIndex(String header) {
-        for (int c = 0; c < mTable.getColumnCount(); c++) {
-            if (header.equals(mTable.getColumnName(c))) {
+        for (int c = 0; c < mCols.length; c++) {
+            if (header.equals(mCols[c])) {
                 return c;
             }
         }
@@ -404,13 +576,13 @@ public class BlockInfoPanel extends JPanel {
             String pos = "(" + p.x + ", " + p.y + ", " + p.z + ")";
             String name = BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "?"));
             if (full) {
-                rows.add(new Object[]{pos, id, name, (int) b.getOrientation(),
+                rows.add(new Object[]{name, pos, id, (int) b.getOrientation(),
                     styleName(BlockTypeColors.getBlockStyle(id)), BlockTypeColors.getBlockSlab(id),
                     yesNo(BlockTypeColors.isTransparent(id)),
                     BlockTypeColors.BLOCK_INDIVIDUAL_SIDES.getOrDefault(id, 1),
                     (int) b.getHitPoints(), yesNo(b.isActive()), faceTex(id)});
             } else {
-                rows.add(new Object[]{pos, id, name, (int) b.getOrientation(), yesNo(b.isActive())});
+                rows.add(new Object[]{name, pos, id, (int) b.getOrientation(), yesNo(b.isActive())});
             }
         }
         return rows;
@@ -427,16 +599,12 @@ public class BlockInfoPanel extends JPanel {
 
     /** Types view row click: selects every block of that row's type on the entity. */
     private void selectFocusedType() {
-        int view = mTable.getSelectedRow();
-        if (view < 0) {
-            return;
-        }
-        int model = mTable.convertRowIndexToModel(view);
+        int data = dataAt(mTable.getSelectedRow());
         SparseMatrix<Block> grid = StarMadeLogic.getModel();
-        if (grid == null || model < 0 || model >= mRowTypes.size()) {
+        if (grid == null || data < 0 || data >= mRowTypes.size()) {
             return;
         }
-        selectType(mRowTypes.get(model));
+        selectType(mRowTypes.get(data));
     }
 
     /** Replaces the selection with every block of type {@code key} on the entity. */
@@ -473,26 +641,27 @@ public class BlockInfoPanel extends JPanel {
     // Right-click menus
     // ------------------------------------------------------------------
 
-    private void maybePopup(MouseEvent e) {
+    /** Shows the row's menu if {@code e} is a popup trigger; true if it was one. */
+    private boolean maybePopup(MouseEvent e) {
         if (!e.isPopupTrigger()) {
-            return;
+            return false;
         }
         int view = mTable.rowAtPoint(e.getPoint());
-        if (view < 0) {
-            return;
+        int model = dataAt(view);
+        if (model < 0) {
+            return true;
         }
-        int model = mTable.convertRowIndexToModel(view);
         JPopupMenu menu;
         if (isTypesView()) {
             // Don't move the row highlight: in this view that would reselect the type
             // before the user picks, say, "Add to Selection".
             if (model >= mRowTypes.size()) {
-                return;
+                return true;
             }
             menu = typeMenu(mRowTypes.get(model));
         } else {
             if (model >= mRowCells.size()) {
-                return;
+                return true;
             }
             mTable.setRowSelectionInterval(view, view);   // focuses the block in the details pane
             menu = blockMenu(mRowCells.get(model));
@@ -500,6 +669,7 @@ public class BlockInfoPanel extends JPanel {
         if (menu != null) {
             menu.show(mTable, e.getX(), e.getY());
         }
+        return true;
     }
 
     /** Menu for a single block row (Basic / Full views). */
@@ -815,7 +985,7 @@ public class BlockInfoPanel extends JPanel {
             short id = e.getKey();
             String name = BlockGroups.BLOCK_NAMES.getOrDefault(id, BlockGroups.MOD_NAMES.getOrDefault(id, "?"));
             mRowTypes.add(id);
-            rows.add(new Object[]{id, name, (int) e.getValue()[0], e.getValue()[1]});
+            rows.add(new Object[]{name, id, (int) e.getValue()[0], e.getValue()[1]});
         }
         return rows;
     }
@@ -868,25 +1038,6 @@ public class BlockInfoPanel extends JPanel {
             }
             width += 14; // breathing room (+ dot for the Name column)
             column.setPreferredWidth(Math.min(width, 600));
-        }
-    }
-
-    private void applyFilter() {
-        RowSorter<?> rs = mTable.getRowSorter();
-        if (!(rs instanceof TableRowSorter)) {
-            return;
-        }
-        @SuppressWarnings("unchecked")
-        TableRowSorter<DefaultTableModel> sorter = (TableRowSorter<DefaultTableModel>) rs;
-        String txt = mFilter.getText().trim();
-        if (txt.isEmpty()) {
-            sorter.setRowFilter(null);
-        } else {
-            try {
-                sorter.setRowFilter(RowFilter.regexFilter("(?i)" + Pattern.quote(txt)));
-            } catch (RuntimeException ex) {
-                sorter.setRowFilter(null);
-            }
         }
     }
 
@@ -971,59 +1122,99 @@ public class BlockInfoPanel extends JPanel {
         }
     }
 
-    /** Small rounded colour square drawn before the block name. */
-    private static final class SquareIcon implements Icon {
-        private final Color color;
+    /** A category in the grouped view: its sub-categories and the data rows directly in it. */
+    private static final class GroupNode {
+        final String name;
+        final String key;
+        final int depth;
+        final Map<String, GroupNode> children = new TreeMap<>(BlockInfoPanel::compareCategories);
+        final List<Integer> members = new ArrayList<>();
+        /** Rows under this category (all levels), and their summed Count / HP (Types view). */
+        int rows;
+        long count;
+        long hp;
 
-        SquareIcon(Color color) {
-            this.color = color;
+        GroupNode(String name, String key, int depth) {
+            this.name = name;
+            this.key = key;
+            this.depth = depth;
         }
 
-        @Override
-        public void paintIcon(Component c, Graphics g, int x, int y) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(color);
-            g2.fillRoundRect(x, y, 10, 10, 3, 3);
-            g2.setColor(hairline());
-            g2.drawRoundRect(x, y, 10, 10, 3, 3);
-            g2.dispose();
-        }
-
-        @Override
-        public int getIconWidth() {
-            return 12;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return 10;
+        GroupNode child(String part) {
+            return children.computeIfAbsent(part, n -> new GroupNode(n, key + "/" + n, depth + 1));
         }
     }
 
-    /** Name-column renderer that prefixes each row with the block type's colour. */
-    private static final class ColorDotRenderer extends DefaultTableCellRenderer {
+    /** Categories A→Z, with the catch-all "Other" last. */
+    private static int compareCategories(String a, String b) {
+        boolean ao = "Other".equals(a);
+        boolean bo = "Other".equals(b);
+        if (ao != bo) {
+            return ao ? 1 : -1;
+        }
+        return a.compareToIgnoreCase(b);
+    }
+
+    /**
+     * Renders block rows with their StarMade build icon before the name (indented under
+     * their category), and category header rows bold with an expand arrow and row count.
+     */
+    private final class GroupAwareRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean sel,
                 boolean focus, int row, int col) {
-            super.getTableCellRendererComponent(table, value, sel, focus, row, col);
-            Object idVal = null;
-            for (int c = 0; c < table.getColumnCount(); c++) {
-                if ("ID".equals(table.getColumnName(c))) {
-                    idVal = table.getValueAt(row, c);
-                    break;
+            GroupNode g = row < mRowGroups.size() ? mRowGroups.get(row) : null;
+            Object shown = value instanceof Number ? String.format("%,d", ((Number) value).longValue()) : value;
+            super.getTableCellRendererComponent(table, shown, sel, focus, row, col);
+            setIcon(null);
+            setHorizontalAlignment(value instanceof Number ? SwingConstants.RIGHT : SwingConstants.LEADING);
+            setFont(table.getFont());
+            int depth = row < mRowDepth.size() ? mRowDepth.get(row) : 0;
+            if (g != null) {
+                setFont(table.getFont().deriveFont(Font.BOLD));
+                if (!sel) {
+                    setBackground(groupBackground(table));
+                }
+                if (col == 0) {
+                    boolean open = !mFilter.getText().trim().isEmpty() || !mCollapsed.contains(g.key);
+                    Icon arrow = UIManager.getIcon(open ? "Tree.expandedIcon" : "Tree.collapsedIcon");
+                    setIcon(arrow);
+                    setIconTextGap(6);
+                    setText(arrow == null ? (open ? "▾ " : "▸ ") + g.name : g.name);
+                    setText("<html>" + escape(getText()) + "&nbsp;&nbsp;<span style='font-weight:normal;color:"
+                            + hex(muted()) + "'>" + String.format("%,d", g.rows) + "</span></html>");
+                }
+            } else if (col == 0) {
+                int data = dataAt(row);
+                if (data >= 0) {
+                    setIcon(BlockIcons.icon(idOf(data), ROW_ICON));
+                    setIconTextGap(6);
                 }
             }
-            if (idVal instanceof Number) {
-                setIcon(new SquareIcon(BlockTypeColors.getFillColor(((Number) idVal).shortValue())));
-            } else {
-                setIcon(null);
+            if (col == 0 && depth > 0) {
+                setBorder(BorderFactory.createCompoundBorder(getBorder(),
+                        BorderFactory.createEmptyBorder(0, depth * INDENT, 0, 0)));
             }
             return this;
         }
     }
 
-    /** DocumentListener that runs one action on any text change. */
+    private static Color groupBackground(JTable table) {
+        Color bg = table.getBackground();
+        Color fg = table.getForeground();
+        // A faint tint of the text colour over the table background, so it suits light and dark themes.
+        return new Color((bg.getRed() * 15 + fg.getRed()) / 16, (bg.getGreen() * 15 + fg.getGreen()) / 16,
+                (bg.getBlue() * 15 + fg.getBlue()) / 16);
+    }
+
+    private static String hex(Color c) {
+        return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue());
+    }
+
+    private static String escape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private static final class SimpleDoc implements DocumentListener {
         private final Runnable action;
 

@@ -71,6 +71,8 @@ public class LWJGLMouseAdapter extends MouseAdapter {
     /** Where a right-press landed, and whether it has since dragged (an orbit) rather than clicked. */
     private Point mRightDownAt;
     private boolean mRightDragged;
+    /** The current press landed on a quick-action button: swallow it until release. */
+    private boolean mOverlayPress;
 
     public LWJGLMouseAdapter(LWJGLRenderPanel panel) {
         mPanel = panel;
@@ -78,11 +80,22 @@ public class LWJGLMouseAdapter extends MouseAdapter {
 
     @Override
     public void mousePressed(MouseEvent ev) {
+        if (mMouseDownAt == null && !mOverlayPress && mPanel.overlayPress(ev.getX(), ev.getY())) {
+            mOverlayPress = true;
+            return;
+        }
+        if (mOverlayPress) {
+            return;
+        }
         doMouseDown(ev.getPoint(), ev.getModifiers(), ev.getButton(), ev.getClickCount());
     }
 
     @Override
     public void mouseReleased(MouseEvent ev) {
+        if (mOverlayPress) {
+            mOverlayPress = false;
+            return;
+        }
         doMouseUp(ev.getPoint(), ev.getModifiers());
     }
 
@@ -95,6 +108,14 @@ public class LWJGLMouseAdapter extends MouseAdapter {
 
     @Override
     public void mouseMoved(MouseEvent ev) {
+        if (mPanel.overlayHover(ev.getX(), ev.getY(), true)) {
+            // Over a quick-action button: no cell readout or gizmo highlight under it.
+            CursorStatus.get().report(null);
+            mPanel.setGizmoHover(null);
+            return;
+        }
+        // Quad view: the pane under the cursor takes the camera, tools and picking.
+        mPanel.activatePaneAt(ev.getX(), ev.getY());
         // Live status-bar readout: report the grid cell under the cursor (same pick
         // the tools use). Only fires with no button down, so it never fights a stroke.
         CursorStatus.get().report(mPanel.getPointAt(ev.getX(), ev.getY()));
@@ -108,18 +129,25 @@ public class LWJGLMouseAdapter extends MouseAdapter {
 
     @Override
     public void mouseExited(MouseEvent ev) {
+        mPanel.overlayHover(ev.getX(), ev.getY(), false);
         CursorStatus.get().report(null);
         mPanel.setGizmoHover(null);
     }
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent e) {
+        if (mMouseDownAt == null) {
+            mPanel.activatePaneAt(e.getX(), e.getY());
+        }
         doMouseWheel(e.getWheelRotation());
     }
 
     private void doMouseDown(Point p, int modifiers, int button, int clickCount) {
         // Clicking the viewport claims keyboard focus so the fly-camera keys work.
         mPanel.requestViewportFocus();
+        if (mMouseDownAt == null) {
+            mPanel.activatePaneAt(p.x, p.y);
+        }
         mMouseDownAt = p;
         if (button == MouseEvent.BUTTON3) {
             // Right-drag orbits around the ship centre; a right-click without a drag opens the
@@ -222,7 +250,17 @@ public class LWJGLMouseAdapter extends MouseAdapter {
     private void doMouseMove(Point p, int modifiers) {
         int dx = p.x - mMouseDownAt.x;
         int dy = p.y - mMouseDownAt.y;
-        if (mMouseMode == MOUSE_MODE_PIVOT) {
+        if (mMouseMode == MOUSE_MODE_PIVOT && mPanel.isViewLocked()) {
+            // A square-on pane of the quad view (top / front / side): right-drag pans.
+            if (mRightDownAt != null && (Math.abs(p.x - mRightDownAt.x) > MARQUEE_THRESHOLD
+                    || Math.abs(p.y - mRightDownAt.y) > MARQUEE_THRESHOLD)) {
+                mRightDragged = true;
+            }
+            mMouseDownAt = p;
+            if ((dx != 0) || (dy != 0)) {
+                panBy(dx, dy);
+            }
+        } else if (mMouseMode == MOUSE_MODE_PIVOT) {
             if (mRightDownAt != null && (Math.abs(p.x - mRightDownAt.x) > MARQUEE_THRESHOLD
                     || Math.abs(p.y - mRightDownAt.y) > MARQUEE_THRESHOLD)) {
                 mRightDragged = true;
@@ -252,9 +290,7 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         } else if (mMouseMode == MOUSE_MODE_PAN) {
             mMouseDownAt = p;
             if ((dx != 0) || (dy != 0)) {
-                mPanel.mUniverse.getCamera().moveRight(-dx * PAN_SPEED);
-                mPanel.mUniverse.getCamera().moveUp(-dy * PAN_SPEED);
-                mPanel.updateTransform();
+                panBy(dx, dy);
             }
         } else if (mMouseMode == MOUSE_MODE_TOOL) {
             // Drag-paint / drag-erase / drag-build: re-pick under the cursor and
@@ -302,6 +338,19 @@ public class LWJGLMouseAdapter extends MouseAdapter {
         }
         mMouseDownAt = null;
         mMouseMode = MOUSE_MODE_NULL;
+    }
+
+    /** Slides the camera (and the point it orbits, so a later zoom stays centred) by a mouse delta. */
+    private void panBy(int dx, int dy) {
+        TransformEye cam = mPanel.mUniverse.getCamera();
+        Point3f before = cam.getLocation();
+        cam.moveRight(-dx * PAN_SPEED);
+        cam.moveUp(-dy * PAN_SPEED);
+        if (mPanel.isViewLocked()) {
+            Point3f after = cam.getLocation();
+            mPanel.mOrbitCenter.add(new Point3f(after.x - before.x, after.y - before.y, after.z - before.z));
+        }
+        mPanel.updateTransform();
     }
 
     private static float clamp(float v, float lo, float hi) {

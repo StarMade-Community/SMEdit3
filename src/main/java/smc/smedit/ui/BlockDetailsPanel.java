@@ -98,6 +98,24 @@ final class BlockDetailsPanel extends JPanel {
 
     private Point3i mFocus;
 
+    /** One inspector tab: its title and its page. */
+    private record Tab(String title, Component page) {
+    }
+
+    private final Component mConnectionsPage;
+    private final Component mDisplayPage;
+    private final Component mRailPage;
+    private final Component mWeaponPage;
+    /** The Rail tab's title (counts what's docked on a rail). */
+    private String mRailTitle = "Rail";
+    /** Holds {@link #mTabs}, or {@link #mNoDetails} when nothing applies to the block in focus. */
+    private final JPanel mCenter = new JPanel(new BorderLayout());
+    private final JLabel mNoDetails = new JLabel();
+    /** The page the user last picked, kept across blocks that have it; null until they pick one. */
+    private Component mPreferredPage;
+    /** Set while the tabs are being rebuilt, so that doesn't count as the user picking one. */
+    private boolean mRebuildingTabs;
+
     BlockDetailsPanel(Supplier<RenderPanel> renderer) {
         super(new BorderLayout(0, 6));
         mRenderer = renderer;
@@ -105,19 +123,27 @@ final class BlockDetailsPanel extends JPanel {
         mTitle.setBorder(BorderFactory.createEmptyBorder(0, 1, 0, 0));
         add(mTitle, BorderLayout.NORTH);
 
-        mTabs.addTab("Connections", buildConnections());
-        mTabs.addTab("Display", buildDisplay());
+        mConnectionsPage = buildConnections();
+        mDisplayPage = buildDisplay();
         mRail.setLayout(new BoxLayout(mRail, BoxLayout.Y_AXIS));
         mRail.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         JPanel railHost = new JPanel(new BorderLayout());
         railHost.add(mRail, BorderLayout.NORTH);
-        mTabs.addTab("Rail", new JScrollPane(railHost));
+        mRailPage = new JScrollPane(railHost);
         mWeapon.setLayout(new BoxLayout(mWeapon, BoxLayout.Y_AXIS));
         mWeapon.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         JPanel weaponHost = new JPanel(new BorderLayout());
         weaponHost.add(mWeapon, BorderLayout.NORTH);
-        mTabs.addTab("Weapon", new JScrollPane(weaponHost));
-        add(mTabs, BorderLayout.CENTER);
+        mWeaponPage = new JScrollPane(weaponHost);
+        mTabs.addChangeListener(e -> {
+            if (!mRebuildingTabs && mTabs.getSelectedComponent() != null) {
+                mPreferredPage = mTabs.getSelectedComponent();
+            }
+        });
+        mNoDetails.setForeground(muted());
+        mNoDetails.setVerticalAlignment(JLabel.TOP);
+        mNoDetails.setBorder(BorderFactory.createEmptyBorder(4, 1, 0, 0));
+        add(mCenter, BorderLayout.CENTER);
         setMinimumSize(new Dimension(150, 120));
         SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
         if (scene != null) {
@@ -352,7 +378,7 @@ final class BlockDetailsPanel extends JPanel {
             showDisplay(null, null, null);
             showRail(null, null);
             showWeapon(null, grid);
-            mTabs.setTitleAt(0, "Connections");
+            setTabs(List.of(), "");
             return;
         }
         mTitle.setText("<html><b>" + name(b.getBlockID()) + "</b> <span style='color:" + hex(muted()) + "'>"
@@ -365,22 +391,106 @@ final class BlockDetailsPanel extends JPanel {
         mControlledBy.show(in, grid);
         mControlsLabel.setText("CONTROLS (" + out.size() + ")");
         mControlledByLabel.setText("CONTROLLED BY (" + in.size() + ")");
-        mTabs.setTitleAt(0, "Connections (" + (out.size() + in.size()) + ")");
         mLink.setEnabled(true);
         mSelectLinked.setEnabled(!out.isEmpty() || !in.isEmpty());
         updateButtons();
 
-        showDisplay(b, grid, PluginUtils.getMeta(sm, grid));
-        showRail(b, PluginUtils.owner(sm, grid));
-        showWeapon(b, grid);
+        boolean display = showDisplay(b, grid, PluginUtils.getMeta(sm, grid));
+        boolean rail = showRail(b, PluginUtils.owner(sm, grid));
+        boolean weapon = showWeapon(b, grid);
+
+        // Only the tabs that mean something for this block: the block's own settings first, then
+        // its links (for blocks that can be linked, or that already are).
+        List<Tab> tabs = new ArrayList<>();
+        if (weapon) {
+            tabs.add(new Tab("Weapon", mWeaponPage));
+        }
+        if (rail) {
+            tabs.add(new Tab(mRailTitle, mRailPage));
+        }
+        if (display) {
+            tabs.add(new Tab("Display", mDisplayPage));
+        }
+        if (!out.isEmpty() || !in.isEmpty() || linkable(b.getBlockID())) {
+            tabs.add(new Tab("Connections (" + (out.size() + in.size()) + ")", mConnectionsPage));
+        }
+        setTabs(tabs, "No settings or links for this block.");
     }
 
-    private void showDisplay(Block b, SparseMatrix<Block> grid, BlueprintMeta meta) {
-        boolean display = b != null && b.getBlockID() == Blocks.DISPLAY_MODULE.getId();
-        mTabs.setEnabledAt(1, display);
-        if (!display && mTabs.getSelectedIndex() == 1) {
-            mTabs.setSelectedIndex(0);
+    /**
+     * Shows {@code tabs} (keeping the page the user last picked, when it's among them), or
+     * {@code empty} in place of the tabs when there are none.
+     */
+    private void setTabs(List<Tab> tabs, String empty) {
+        boolean same = tabs.size() == mTabs.getTabCount();
+        for (int i = 0; same && i < tabs.size(); i++) {
+            same = mTabs.getComponentAt(i) == tabs.get(i).page();
         }
+        if (same) {
+            for (int i = 0; i < tabs.size(); i++) {
+                mTabs.setTitleAt(i, tabs.get(i).title());
+            }
+        } else {
+            mRebuildingTabs = true;
+            try {
+                mTabs.removeAll();
+                for (Tab t : tabs) {
+                    mTabs.addTab(t.title(), t.page());
+                }
+                int pick = mPreferredPage == null ? -1 : mTabs.indexOfComponent(mPreferredPage);
+                if (pick >= 0) {
+                    mTabs.setSelectedIndex(pick);
+                }
+            } finally {
+                mRebuildingTabs = false;
+            }
+        }
+        Component show = tabs.isEmpty() ? mNoDetails : mTabs;
+        mNoDetails.setText(empty);
+        if (mCenter.getComponentCount() != 1 || mCenter.getComponent(0) != show) {
+            mCenter.removeAll();
+            mCenter.add(show, BorderLayout.CENTER);
+            mCenter.revalidate();
+            mCenter.repaint();
+        }
+    }
+
+    /**
+     * Whether a block takes part in links at all: a controller or one of its modules, the core,
+     * anything that activates or can be activated (logic, buttons, doors, lights …), displays and
+     * rails. Systems the core groups by itself (thrusters, power …) and plain hull don't.
+     */
+    private static boolean linkable(short id) {
+        if (id == Blocks.SHIP_CORE.getId() || BlockGroups.CONTROLLING.containsKey(id)
+                || BlockTypeColors.canActivate(id) || LOGIC.contains(id)
+                || id == Blocks.DISPLAY_MODULE.getId() || id == Blocks.RAIL_DOCKER.getId() || RailPose.isRail(id)) {
+            return true;
+        }
+        for (Map.Entry<Short, short[]> e : BlockGroups.CONTROLLING.entrySet()) {
+            if (e.getKey() == Blocks.SHIP_CORE.getId()) {
+                continue;
+            }
+            for (short m : e.getValue()) {
+                if (m == id) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Logic blocks, in case the config doesn't mark them as activatable. */
+    private static final Set<Short> LOGIC = Set.of(Blocks.ACTIVATION_MODULE.getId(),
+            Blocks.SIGNAL_DELAY_NON_REPEATING.getId(), Blocks.DELAY_SIGNAL.getId(), Blocks.AND_SIGNAL.getId(),
+            Blocks.OR_SIGNAL.getId(), Blocks.NOT_SIGNAL.getId(), Blocks.TRIGGER_AREA.getId(),
+            Blocks.TRIGGER_STEP_ON.getId(), Blocks.TRIGGER_AREA_CONTROLLER.getId(), Blocks.BUTTON.getId(),
+            Blocks.FLIP_FLOP.getId(), Blocks.WIRELESS_LOGIC_MODULE.getId(), Blocks.ACTIVATION_GATE_CONTROLLER.getId(),
+            Blocks.ACTIVATION_GATE_MODULE.getId(), Blocks.RANDOMIZER.getId(), Blocks.SENSOR.getId(),
+            Blocks.LOGIC_BEAM.getId(), Blocks.WIRELESS_TRANSCEIVER.getId());
+
+    /** Fills the Display tab; returns whether it applies to {@code b}. */
+    private boolean showDisplay(Block b, SparseMatrix<Block> grid, BlueprintMeta meta) {
+        boolean display = b != null && b.getBlockID() == Blocks.DISPLAY_MODULE.getId();
         if (!display) {
             mPreview.setText("");
             mDisplayNote.setText("Only display modules hold text.");
@@ -388,7 +498,7 @@ final class BlockDetailsPanel extends JPanel {
             mClearText.setEnabled(false);
             mGoToRotator.setVisible(false);
             mDrivenRotator = null;
-            return;
+            return false;
         }
         boolean editable = meta != null && meta.canSetText();
         String text = meta == null ? "" : meta.getText(grid).getOrDefault(mFocus, "");
@@ -412,15 +522,16 @@ final class BlockDetailsPanel extends JPanel {
                     + pos(mDrivenRotator) + " turns \"" + driven.getName()
                     + "\" (a number, 0–360). Edit it from the rotator's Rail tab.</html>");
         }
+        return true;
     }
 
     // ------------------------------------------------------------------ rail
 
     /**
      * The Rail tab: for a rail block, what's docked on it; for this entity's own docker, the rail it
-     * sits on. Either way the dock's turret / rotator angle, and Undock. Disabled for other blocks.
+     * sits on. Either way the dock's turret / rotator angle, and Undock. Returns whether it applies.
      */
-    private void showRail(Block b, SceneObject obj) {
+    private boolean showRail(Block b, SceneObject obj) {
         SceneModel scene = StarMadeLogic.getInstance().getSceneModel();
         List<SceneObject> docked = List.of();
         boolean rail = false;
@@ -435,11 +546,7 @@ final class BlockDetailsPanel extends JPanel {
             }
         }
         boolean enabled = rail || docker;
-        mTabs.setEnabledAt(2, enabled);
-        mTabs.setTitleAt(2, rail && !docked.isEmpty() ? "Rail (" + docked.size() + ")" : "Rail");
-        if (!enabled && mTabs.getSelectedIndex() == 2) {
-            mTabs.setSelectedIndex(0);
-        }
+        mRailTitle = rail && !docked.isEmpty() ? "Rail (" + docked.size() + ")" : "Rail";
 
         StringBuilder key = new StringBuilder(String.valueOf(mFocus)).append('|').append(b == null ? -1 : b.getBlockID());
         key.append('|').append(obj == null ? "" : obj.getId()).append('|').append(scene == null ? 0 : scene.getDockRevision());
@@ -453,7 +560,7 @@ final class BlockDetailsPanel extends JPanel {
             key.append('|').append(scene.rotatorDisplayOf(obj));
         }
         if (key.toString().equals(mRailKey)) {
-            return;
+            return enabled;
         }
         mRailKey = key.toString();
         mRail.removeAll();
@@ -490,6 +597,7 @@ final class BlockDetailsPanel extends JPanel {
         }
         mRail.revalidate();
         mRail.repaint();
+        return enabled;
     }
 
     /**
@@ -537,18 +645,13 @@ final class BlockDetailsPanel extends JPanel {
      * The Weapon tab, for a weapon or support computer: its module groups (and linking the modules
      * touching it), its support and effect computers, and what uses it as support.
      */
-    private void showWeapon(Block b, SparseMatrix<Block> grid) {
+    private boolean showWeapon(Block b, SparseMatrix<Block> grid) {
         boolean enabled = b != null && WeaponLogic.isWeaponComputer(b.getBlockID());
-        mTabs.setEnabledAt(3, enabled);
-        if (!enabled && mTabs.getSelectedIndex() == 3) {
-            mTabs.setSelectedIndex(0);
-        }
         mWeapon.removeAll();
         if (!enabled) {
-            mWeapon.add(muted("Only weapon and support computers have weapon settings."));
             mWeapon.revalidate();
             mWeapon.repaint();
-            return;
+            return false;
         }
         StarMade sm = StarMadeLogic.getInstance();
         Logic logic = PluginUtils.getLogic(sm, grid, false);
@@ -616,6 +719,7 @@ final class BlockDetailsPanel extends JPanel {
         }
         mWeapon.revalidate();
         mWeapon.repaint();
+        return true;
     }
 
     /** A labelled picker of computers for one combination slot, with None and a Go to button. */

@@ -32,6 +32,7 @@ public enum KeymapPreset {
             common(m);
             m.put(EDIT_REDO, "menu Y|menu shift Z");
             m.put(VIEW_FIRST_PERSON, "C");
+            m.put(VIEW_QUAD, "SPACE");
             m.put(tool(EditorTool.SELECT), "V");
             m.put(tool(EditorTool.MOVE), "M");
             m.put(tool(EditorTool.BUILD), "B");
@@ -82,6 +83,7 @@ public enum KeymapPreset {
             m.put(VIEW_TOP, "NUMPAD7");
             m.put(VIEW_BOTTOM, "ctrl NUMPAD7");
             m.put(VIEW_ORTHOGRAPHIC, "NUMPAD5");
+            m.put(VIEW_QUAD, "ctrl alt Q");                   // Toggle Quad View
             m.put(VIEW_RESET_CAMERA, "HOME");                // View All
             m.put(VIEW_FIRST_PERSON, "shift BACK_QUOTE");     // Walk navigation
             m.put(tool(EditorTool.SELECT), "W");               // cycle select tools
@@ -110,6 +112,7 @@ public enum KeymapPreset {
             m.put(EDIT_REDO, "shift Z|menu shift Z");
             m.put(FILE_QUIT, "menu Q");
             m.put(VIEW_RESET_CAMERA, "A");                    // Frame All
+            m.put(VIEW_QUAD, "SPACE");                        // tap: maximize / restore the pane
             m.put(VIEW_SHADING_WIREFRAME, "4");               // 4 / 5 / 6: wireframe, shaded, textured
             m.put(VIEW_SHADING_UNTEXTURED, "5");
             m.put(VIEW_SHADING_TEXTURED, "6");

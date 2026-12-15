@@ -38,6 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 import smc.smedit.data.Blocks;
 import smc.smedit.data.BlockGroups;
@@ -61,6 +62,7 @@ import smc.smedit.util.jgl.obj.JGLGroup;
 import smc.smedit.util.lwjgl.win.GraphicsSettings;
 import smc.smedit.vecmath.Matrix4f;
 import smc.smedit.util.jgl.obj.JGLNode;
+import smc.smedit.util.jgl.obj.JGLPane;
 import smc.smedit.util.jgl.obj.JGLScene;
 import smc.smedit.util.jgl.obj.tri.JGLObj;
 import smc.smedit.util.lwjgl.win.JGLCanvas;
@@ -69,6 +71,7 @@ import smc.smedit.vecmath.Color4f;
 import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.Point3i;
 import smc.smedit.vecmath.Vector3f;
+import smc.smedit.vecmath.logic.TransformEye;
 
 @SuppressWarnings("serial")
 public class LWJGLRenderPanel extends RenderPanel {
@@ -118,6 +121,45 @@ public class LWJGLRenderPanel extends RenderPanel {
     /** GL matrices of the block group, captured each frame for screen->world picking. */
     private final PickMatrices mPickMatrices = new PickMatrices();
 
+    /**
+     * A viewport pane's camera while another pane has the live one. Panes 0, 2 and 3
+     * (top, front, side) are axis views: with an {@link #axis} they stay square-on,
+     * so right-drag pans instead of orbiting. Pane 1 is the perspective view.
+     */
+    private static final class PaneCamera {
+        /** Direction the view looks from (as for {@link #viewAlong}); null for a free view. */
+        float[] axis;
+        TransformEye eye;
+        boolean ortho;
+        float orthoHalfHeight;
+        Point3f orbit;
+        CameraMode mode = CameraMode.ORBIT;
+        /** Whether this pane has a camera yet (set the first time it's framed or left). */
+        boolean framed;
+
+        PaneCamera(float[] axis) {
+            this.axis = axis;
+        }
+    }
+
+    /** The quad layout, Maya's: top | perspective over front | side, as {x, y} of each quarter. */
+    private static final float[][] QUAD_CELLS = {{0f, 0f}, {0.5f, 0f}, {0f, 0.5f}, {0.5f, 0.5f}};
+    private static final int PERSP_PANE = 1;
+    private final PaneCamera[] mPaneCams = {
+        new PaneCamera(new float[]{0f, 1f, 0f}), // top
+        new PaneCamera(null),                    // perspective
+        new PaneCamera(new float[]{0f, 0f, 1f}), // front
+        new PaneCamera(new float[]{1f, 0f, 0f}), // side
+    };
+    /** The pane with the live camera: the one under the mouse, or the maximized one. */
+    private int mActivePane = PERSP_PANE;
+    private boolean mQuad;
+
+    /** The quick-action icons in the top-right corner. */
+    private final ViewportOverlay mOverlay = new ViewportOverlay();
+    /** Re-reads the buttons' states, which key bindings and menus also change. */
+    private final Timer mOverlayTimer = new Timer(200, e -> mOverlay.refresh());
+
     /** True while a model swap is a mere edit-target change (click-to-focus): don't re-frame. */
     private boolean mSuppressReframe;
 
@@ -133,6 +175,8 @@ public class LWJGLRenderPanel extends RenderPanel {
         mBlocks = new JGLGroup();
         // Render thread stashes the block group's GL matrices here for picking.
         mBlocks.setData("pickCapture", mPickMatrices);
+        mPickMatrices.setActiveSlot(mActivePane);
+        updatePanes();
         mUniverse.getChildren().add(mBlocks);
         // Non-active scene objects render here as read-only context (no picking).
         mContext = new JGLGroup();
@@ -188,7 +232,7 @@ public class LWJGLRenderPanel extends RenderPanel {
             if (mSuppressReframe) {
                 updateTiles();
             } else {
-                setLookAt(new Point3f(0, 0, -1));
+                reframePanes();
             }
         });
         // Refresh the viewport highlight whenever the selection changes (and the
@@ -241,16 +285,253 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     @Override
     public void updateTransform() {
-        // Keep the orthographic view box sized to match the perspective framing at
-        // the current orbit distance, so zoom behaves the same in both modes.
+        syncOrthoHalfHeight();
+        sortTransparent(mUniverse.getCamera().getLocation());
+        updateGizmo();   // keep the move gizmo screen-sized and centred as the view moves
+    }
+
+    /**
+     * Keeps the orthographic view box sized to match the perspective framing at
+     * the current orbit distance, so zoom behaves the same in both modes.
+     */
+    private void syncOrthoHalfHeight() {
         Point3f loc = mUniverse.getCamera().getLocation();
         float dx = loc.x - mOrbitCenter.x;
         float dy = loc.y - mOrbitCenter.y;
         float dz = loc.z - mOrbitCenter.z;
         float dist = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
         mScene.setOrthoHalfHeight((float) (dist * Math.tan(Math.toRadians(mScene.getFieldOfView() / 2.0))));
-        sortTransparent(loc);
-        updateGizmo();   // keep the move gizmo screen-sized and centred as the view moves
+    }
+
+    // ---- quad view -------------------------------------------------------
+
+    @Override
+    public boolean isQuadView() {
+        return mQuad;
+    }
+
+    @Override
+    public void setQuadView(boolean quad) {
+        if (quad == mQuad) {
+            return;
+        }
+        mQuad = quad;
+        if (quad) {
+            // Panes never seen yet get their default view now.
+            for (int k = 0; k < mPaneCams.length; k++) {
+                if (k != mActivePane && !mPaneCams[k].framed) {
+                    frameStoredPane(k);
+                }
+            }
+        }
+        updatePanes();
+    }
+
+    /**
+     * Makes the pane under the canvas point (bottom-left origin, as the mouse
+     * reports it) the live one, so the camera controls, tools and picking act in
+     * it. Only the quad view has more than one pane.
+     */
+    public void activatePaneAt(int x, int y) {
+        if (!mQuad) {
+            return;
+        }
+        Dimension size = mCanvas.getSurfaceSize();
+        if (size.width <= 0 || size.height <= 0) {
+            return;
+        }
+        float fx = x / (float) size.width;
+        float fy = (size.height - 1 - y) / (float) size.height;
+        for (int k = 0; k < QUAD_CELLS.length; k++) {
+            if (fx >= QUAD_CELLS[k][0] && fx < QUAD_CELLS[k][0] + 0.5f
+                    && fy >= QUAD_CELLS[k][1] && fy < QUAD_CELLS[k][1] + 0.5f) {
+                activatePane(k);
+                return;
+            }
+        }
+    }
+
+    private void activatePane(int k) {
+        if (k == mActivePane) {
+            return;
+        }
+        synchronized (mScene) {
+            storeLiveCamera(mActivePane);
+            mActivePane = k;
+            loadLiveCamera(k);
+        }
+        mPickMatrices.setActiveSlot(k);
+        mLastSortCam = null;
+        updateTransform();
+        updatePanes();
+    }
+
+    /**
+     * Whether the live pane is an axis view (top / front / side) of the quad layout,
+     * whose camera stays square-on: right-drag pans it rather than orbiting.
+     */
+    public boolean isViewLocked() {
+        return mActivePane != PERSP_PANE && mPaneCams[mActivePane].axis != null;
+    }
+
+    /** Copies the live camera into pane {@code k}'s store. Call holding the scene lock. */
+    private void storeLiveCamera(int k) {
+        PaneCamera p = mPaneCams[k];
+        p.eye = mUniverse.getCamera().copy();
+        p.ortho = mScene.isOrthographic();
+        p.orthoHalfHeight = mScene.getOrthoHalfHeight();
+        p.orbit = new Point3f(mOrbitCenter);
+        p.mode = mCameraMode;
+        p.framed = true;
+    }
+
+    /** Makes pane {@code k}'s stored camera the live one. Call holding the scene lock. */
+    private void loadLiveCamera(int k) {
+        PaneCamera p = mPaneCams[k];
+        mUniverse.setTransform(p.eye.copy());
+        mScene.setOrthographic(p.ortho);
+        mScene.setOrthoHalfHeight(p.orthoHalfHeight);
+        mOrbitCenter = new Point3f(p.orbit);
+        mCameraMode = p.mode;
+    }
+
+    /** Frames the live camera with pane {@code k}'s default view (camera only, no rebuild). */
+    private void frameDefault(int k) {
+        float[] axis = mPaneCams[k].axis;
+        mCameraMode = CameraMode.ORBIT;
+        if (axis != null && k != PERSP_PANE) {
+            mScene.setOrthographic(true);
+            frameCamera(new Point3f(axis[0], axis[1], axis[2]));
+        } else {
+            // The 3/4 view resetCamera gives.
+            mScene.setOrthographic(false);
+            float n = (float) Math.sqrt(3);
+            frameCamera(new Point3f(-1f / n, 1f / n, 1f / n));
+        }
+        syncOrthoHalfHeight();
+    }
+
+    /** Frames a pane that isn't live, by borrowing the live camera for a moment. */
+    private void frameStoredPane(int k) {
+        synchronized (mScene) {
+            storeLiveCamera(mActivePane);
+            frameDefault(k);
+            storeLiveCamera(k);
+            loadLiveCamera(mActivePane);
+        }
+    }
+
+    /**
+     * A newly loaded model: the live view frames it as it always has, and the other
+     * panes are re-framed (now in the quad view, or the next time it opens).
+     */
+    private void reframePanes() {
+        if (isViewLocked()) {
+            float[] a = mPaneCams[mActivePane].axis;
+            mScene.setOrthographic(true);
+            frameCamera(new Point3f(a[0], a[1], a[2]));
+        } else {
+            frameCamera(new Point3f(0, 0, -1));
+        }
+        for (int k = 0; k < mPaneCams.length; k++) {
+            if (k != mActivePane) {
+                mPaneCams[k].framed = false;
+                if (mQuad) {
+                    frameStoredPane(k);
+                }
+            }
+        }
+        updateTiles();
+        updatePanes();
+    }
+
+    /** Publishes the pane layout to the renderer: the live pane alone, or all four. */
+    private void updatePanes() {
+        List<JGLPane> panes = new ArrayList<>();
+        if (!mQuad) {
+            panes.add(new JGLPane(mActivePane, 0f, 0f, 1f, 1f, true, null, false, 1f));
+        } else {
+            for (int k = 0; k < mPaneCams.length; k++) {
+                PaneCamera p = mPaneCams[k];
+                boolean live = k == mActivePane;
+                panes.add(new JGLPane(k, QUAD_CELLS[k][0], QUAD_CELLS[k][1], 0.5f, 0.5f, live,
+                        live || p.eye == null ? null : p.eye.copy(), p.ortho, p.orthoHalfHeight,
+                        k == PERSP_PANE, PaneLabels.get(paneName(k))));
+            }
+        }
+        mScene.setPanes(panes);
+    }
+
+    /** Shows {@code actions} as icon buttons in the viewport's top-right corner (empty: none). */
+    public void setQuickActions(List<ViewportOverlay.Action> actions) {
+        mOverlay.setActions(actions);
+        mScene.setOverlay(mOverlay.label());
+        if (actions.isEmpty()) {
+            mOverlayTimer.stop();
+        } else {
+            mOverlayTimer.start();
+        }
+    }
+
+    /**
+     * The pane holding the quick-action strip (the top-right one) as {x, y, w, h}
+     * on the canvas, top-left origin; null before the surface has a size.
+     */
+    private int[] overlayPaneRect() {
+        Dimension size = mCanvas.getSurfaceSize();
+        if (size.width <= 0 || size.height <= 0) {
+            return null;
+        }
+        for (JGLPane pane : mScene.getPanes()) {
+            if (pane.y == 0f && pane.x + pane.w >= 1f) {
+                return pane.rect(size.width, size.height);
+            }
+        }
+        return new int[]{0, 0, size.width, size.height};
+    }
+
+    /**
+     * Tracks the mouse over the quick actions (bottom-left origin, as the mouse
+     * reports it; {@code inside} false when it left the viewport). Returns whether
+     * it's over a button.
+     */
+    public boolean overlayHover(int x, int y, boolean inside) {
+        int[] r = overlayPaneRect();
+        if (r == null || mOverlay.label() == null) {
+            return false;
+        }
+        int ty = mCanvas.getSurfaceSize().height - 1 - y;
+        return mOverlay.hover(x - r[0], ty - r[1], r[2], inside);
+    }
+
+    /** Runs the quick action under a press, if any; returns whether the press hit one. */
+    public boolean overlayPress(int x, int y) {
+        int[] r = overlayPaneRect();
+        if (r == null || mOverlay.label() == null) {
+            return false;
+        }
+        int ty = mCanvas.getSurfaceSize().height - 1 - y;
+        return mOverlay.press(x - r[0], ty - r[1], r[2]);
+    }
+
+    /** The pane's tag: its view direction for an axis pane (as the 2D View menu names them). */
+    private String paneName(int k) {
+        float[] a = mPaneCams[k].axis;
+        if (k == PERSP_PANE || a == null) {
+            return k == PERSP_PANE ? "Persp" : "View";
+        }
+        if (a[1] > 0.5f) {
+            return "Top";
+        } else if (a[1] < -0.5f) {
+            return "Bottom";
+        } else if (a[2] > 0.5f) {
+            return "Front";
+        } else if (a[2] < -0.5f) {
+            return "Back";
+        } else if (a[0] > 0.5f) {
+            return "Side +X";
+        }
+        return "Side −X";
     }
 
     /**
@@ -292,7 +573,11 @@ public class LWJGLRenderPanel extends RenderPanel {
     @Override
     public void setOrthographic(boolean orthographic) {
         mScene.setOrthographic(orthographic);
+        if (!orthographic) {
+            mPaneCams[mActivePane].axis = null; // a perspective view is free to orbit
+        }
         updateTransform();
+        updatePanes();
     }
 
     @Override
@@ -302,6 +587,12 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     @Override
     public void resetCamera() {
+        float[] paneAxis = mPaneCams[mActivePane].axis;
+        if (paneAxis != null && mActivePane != PERSP_PANE) {
+            // An axis pane re-frames square-on, staying the view it is.
+            viewAlong(paneAxis[0], paneAxis[1], paneAxis[2]);
+            return;
+        }
         // Look down at the ship from the top-left (a 3/4 view): camera up (+Y),
         // left (-X) and back (-Z) of the model centre. setLookAt scales the axis
         // by the model size, so normalize it for a consistent distance.
@@ -315,11 +606,20 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     @Override
     public void viewAlong(float x, float y, float z) {
+        if (mActivePane != PERSP_PANE) {
+            mPaneCams[mActivePane].axis = new float[]{x, y, z};
+        }
         setOrthographic(true);
         setLookAt(new Point3f(x, y, z));
     }
 
     public void setLookAt(Point3f axis) {
+        frameCamera(axis);
+        updateTiles();
+    }
+
+    /** Points the live camera at the whole scene from direction {@code axis} (no mesh rebuild). */
+    private void frameCamera(Point3f axis) {
         // Frame the WHOLE scene in world space (all visible objects at their world
         // transforms), so the camera stays put when the active object changes — only
         // the scene's overall bounds drive framing, not which entity is "current".
@@ -339,7 +639,6 @@ public class LWJGLRenderPanel extends RenderPanel {
         standHere.scale(maxModel * 2);
         standHere.add(center);
         mUniverse.getCamera().lookAt(standHere, center);
-        updateTiles();
     }
 
     /**
@@ -444,6 +743,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         updateAxis();
         updateGrid();
         mBlocks.getChildren().clear();
+        mObjectGroups.clear();
         mContext.getChildren().clear(); // retired: every object now renders under mBlocks
         if (mDontDraw) {
             mFilteredGrid = new SparseMatrix<>();
@@ -477,7 +777,9 @@ public class LWJGLRenderPanel extends RenderPanel {
                 grp.setTransform(m);
                 LWJGLRenderLogic.addBlocks(grp, g, mShading);
                 mBlocks.getChildren().add(grp);
+                mObjectGroups.put(o, grp);
             }
+            applyEntityPreview();
         }
         // A freshly rebuilt mesh must be re-sorted even from the same camera.
         mLastSortCam = null;
@@ -499,6 +801,9 @@ public class LWJGLRenderPanel extends RenderPanel {
         mBuildPreview = blocks == null || blocks.size() == 0 ? null : blocks;
         updateSelectionHighlight();
     }
+
+    /** Each visible object's mesh group from the last {@link #updateTiles()}, so drags can move it live. */
+    private final Map<SceneObject, JGLGroup> mObjectGroups = new LinkedHashMap<>();
 
     /** Local-cell offset the Move tool is previewing for a block selection (null = none). */
     private Point3i mMoveCellPreview;
@@ -525,6 +830,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         mMoveCellPreview = null;
         mMoveXformPreview = null;
         updateSelectionHighlight();
+        applyEntityPreview();
     }
 
     /** Previews a pending whole-entity turn by applying world transform {@code delta} to its box; null clears it. */
@@ -533,14 +839,61 @@ public class LWJGLRenderPanel extends RenderPanel {
         mMoveWorldPreview = null;
         mMoveCellPreview = null;
         updateSelectionHighlight();
+        applyEntityPreview();
     }
 
     /** Clears any in-progress move preview. */
     public void clearMovePreview() {
+        boolean entity = mMoveWorldPreview != null || mMoveXformPreview != null;
         mMoveCellPreview = null;
         mMoveWorldPreview = null;
         mMoveXformPreview = null;
         updateSelectionHighlight();
+        if (entity) {
+            applyEntityPreview();
+        }
+    }
+
+    /**
+     * Sets each object's mesh group to its world transform, with the pending whole-entity
+     * move / turn applied to the active object and everything rail-docked below it, so the
+     * entity itself follows the drag rather than just its box. Cheap: no mesh rebuild.
+     */
+    private void applyEntityPreview() {
+        SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
+        Scene scene = sm != null ? sm.getScene() : null;
+        SceneObject active = sm != null ? sm.getActiveObject() : null;
+        Matrix4f delta = null;
+        if (mMoveWorldPreview != null) {
+            delta = new Matrix4f();
+            delta.setIdentity();
+            delta.m03 = mMoveWorldPreview.x;
+            delta.m13 = mMoveWorldPreview.y;
+            delta.m23 = mMoveWorldPreview.z;
+        } else if (mMoveXformPreview != null) {
+            delta = mMoveXformPreview;
+        }
+        Set<SceneObject> moved = new HashSet<>();
+        if (delta != null && active != null && scene != null) {
+            List<SceneObject> todo = new ArrayList<>();
+            todo.add(active);
+            while (!todo.isEmpty()) {
+                SceneObject o = todo.remove(todo.size() - 1);
+                if (moved.add(o) && o.getId() != null) {
+                    todo.addAll(scene.childrenOf(o.getId()));
+                }
+            }
+        }
+        for (Map.Entry<SceneObject, JGLGroup> e : mObjectGroups.entrySet()) {
+            Matrix4f m = new Matrix4f();
+            if (moved.contains(e.getKey())) {
+                m.mul(delta, e.getKey().getTransform());
+            } else {
+                m.set(e.getKey().getTransform());
+            }
+            e.getValue().setTransform(m);
+        }
+        mLastSortCam = null;   // glass sorts by world position, which just changed
     }
 
     /** The camera's forward (view) direction in world space — the Move drag plane normal. */
@@ -915,21 +1268,35 @@ public class LWJGLRenderPanel extends RenderPanel {
             }
             LWJGLRenderLogic.addSelectionCells(info, cells, SELECT_FACE_COLORS, 0.03f);
         }
-        if (mBuildPreview != null) {
-            if (mBuildPreview.size() <= MAX_SHAPED_PREVIEW) {
-                LWJGLRenderLogic.addPreviewBlocks(info, mBuildPreview);
-            } else {
-                Set<Point3i> cells = new HashSet<>();
-                mBuildPreview.iteratorNonNull().forEachRemaining(cells::add);
-                LWJGLRenderLogic.addSelectionCells(info, cells, RAIL_FREE, 0.02f);
-            }
-        }
         JGLObj obj = null;
         if (!info.verts.isEmpty()) {
             obj = LWJGLRenderLogic.infoToObj(info);
             // Wireframe so it reads as an empty frame and never hides the blocks
             // (the axis-coloured edges also hint at orientation).
             obj.setWireframe(true);
+            // Selected blocks are often buried inside the hull: draw the outline
+            // through anything in front of it so the selection is always visible.
+            obj.setOnTop(true);
+        }
+        // The build preview stays depth-tested (kept apart from the on-top outline) so
+        // the ghost blocks still read as sitting in the hull.
+        JGLObj previewObj = null;
+        if (mBuildPreview != null) {
+            MeshInfo preview = new MeshInfo();
+            preview.verts = new ArrayList<>();
+            preview.indexes = new ArrayList<>();
+            preview.colors = new ArrayList<>();
+            if (mBuildPreview.size() <= MAX_SHAPED_PREVIEW) {
+                LWJGLRenderLogic.addPreviewBlocks(preview, mBuildPreview);
+            } else {
+                Set<Point3i> cells = new HashSet<>();
+                mBuildPreview.iteratorNonNull().forEachRemaining(cells::add);
+                LWJGLRenderLogic.addSelectionCells(preview, cells, RAIL_FREE, 0.02f);
+            }
+            if (!preview.verts.isEmpty()) {
+                previewObj = LWJGLRenderLogic.infoToObj(preview);
+                previewObj.setWireframe(true);
+            }
         }
         // Selected cells are in the ACTIVE object's local grid space, so the highlight
         // group carries that object's world transform — otherwise it would draw at the
@@ -958,6 +1325,9 @@ public class LWJGLRenderPanel extends RenderPanel {
             mSelection.getChildren().clear();
             if (obj != null) {
                 mSelection.add(obj);
+            }
+            if (previewObj != null) {
+                mSelection.add(previewObj);
             }
         }
     }
@@ -1279,7 +1649,9 @@ public class LWJGLRenderPanel extends RenderPanel {
                 continue; // behind the eye or past the far plane
             }
             float wx = win[0], wy = win[1];
-            if (wx >= minX && wx <= maxX && wy >= minY && wy <= maxY) {
+            int[] vp = snap.viewport; // the pane: in the quad view, blocks clipped out of it don't count
+            boolean inPane = wx >= vp[0] && wx <= vp[0] + vp[2] && wy >= vp[1] && wy <= vp[1] + vp[3];
+            if (inPane && wx >= minX && wx <= maxX && wy >= minY && wy <= maxY) {
                 inside.add(new Point3i(p));
             }
         }
@@ -1430,6 +1802,9 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     @Override
     public void setCloseRequested(boolean pleaseClose) {
+        if (pleaseClose) {
+            mOverlayTimer.stop();
+        }
         mCanvas.setCloseRequested(pleaseClose);
     }
 

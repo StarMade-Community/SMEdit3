@@ -1,5 +1,6 @@
 package smc.smedit.util.jgl.obj;
 
+import smc.smedit.util.jgl.obj.tri.JGLObj;
 import smc.smedit.vecmath.Matrix4f;
 
 /**
@@ -26,9 +27,25 @@ public final class JGLPane {
     public final Matrix4f view;
     public final boolean orthographic;
     public final float orthoHalfHeight;
+    /**
+     * Whether this pane's camera places the light for every pane (when the light
+     * follows the camera), so the lighting doesn't move with the mouse.
+     */
+    public final boolean lightSource;
+    /** The pane's name tag, drawn in its top-left corner; null for none. */
+    public final Label label;
+
+    /** A textured quad from (0, 0) to ({@code width}, {@code height}) in pane pixels (bottom-left origin). */
+    public record Label(JGLObj quad, float width, float height) {
+    }
 
     public JGLPane(int id, float x, float y, float w, float h, boolean active,
             Matrix4f view, boolean orthographic, float orthoHalfHeight) {
+        this(id, x, y, w, h, active, view, orthographic, orthoHalfHeight, false, null);
+    }
+
+    public JGLPane(int id, float x, float y, float w, float h, boolean active,
+            Matrix4f view, boolean orthographic, float orthoHalfHeight, boolean lightSource, Label label) {
         this.id = id;
         this.x = x;
         this.y = y;
@@ -38,6 +55,8 @@ public final class JGLPane {
         this.view = view;
         this.orthographic = orthographic;
         this.orthoHalfHeight = orthoHalfHeight;
+        this.lightSource = lightSource;
+        this.label = label;
     }
 
     /**

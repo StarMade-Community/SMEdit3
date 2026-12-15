@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Logger;
 
 import org.joml.Matrix4f;
 import org.lwjgl.PointerBuffer;
@@ -51,6 +52,9 @@ import smc.smedit.vecmath.Color4f;
  * {@code OUT_OF_DATE}/{@code SUBOPTIMAL} and size changes rebuild the swapchain.
  */
 public final class VulkanRenderDevice implements RenderDevice {
+
+    private static final Logger LOG =
+            Logger.getLogger(VulkanRenderDevice.class.getName());
 
     /** Test hook (StarMade's DEBUG_FORCE_VULKAN_FAILURE): fail init to exercise the GL fallback. */
     public static final boolean DEBUG_FORCE_FAILURE = Boolean.getBoolean("smedit.debugForceVulkanFailure");
@@ -668,18 +672,26 @@ public final class VulkanRenderDevice implements RenderDevice {
         }
     }
 
+    /** The canvas/target sizes last logged for a split frame. */
+    private long mLoggedRegionSizes;
+
     @Override
-    public void region(int x, int y, int width, int height, Color4f clear) {
-        // Clamp to the target being drawn (a clear rect outside it is invalid).
+    public void region(int x, int y, int width, int height, int canvasW, int canvasH, Color4f clear) {
+        // Map onto the target being drawn: the swapchain takes the surface's own
+        // extent, which needn't be the canvas size times the AWT scale.
         int fw = mCapture != null ? mCapture.w() : mExtentW;
         int fh = mCapture != null ? mCapture.h() : mExtentH;
-        int x0 = Math.max(0, Math.min(x, fw));
-        int y0 = Math.max(0, Math.min(y, fh));
-        int w = Math.max(0, Math.min(x + width, fw) - x0);
-        int h = Math.max(0, Math.min(y + height, fh) - y0);
-        if (w == 0 || h == 0) {
-            return;
+        float sx = fw / (float) canvasW;
+        float sy = fh / (float) canvasH;
+        long sizes = ((long) canvasW << 48) | ((long) canvasH << 32) | ((long) fw << 16) | fh;
+        if (sizes != mLoggedRegionSizes) {
+            mLoggedRegionSizes = sizes;
+            LOG.info("Split viewport: canvas " + canvasW + "x" + canvasH + ", target " + fw + "x" + fh);
         }
+        int x0 = Math.max(0, Math.min(Math.round(x * sx), fw - 1));
+        int y0 = Math.max(0, Math.min(Math.round(y * sy), fh - 1));
+        int w = Math.max(1, Math.min(Math.round((x + width) * sx), fw) - x0);
+        int h = Math.max(1, Math.min(Math.round((y + height) * sy), fh) - y0);
         try (MemoryStack stack = stackPush()) {
             VkClearAttachment.Buffer att = VkClearAttachment.calloc(2, stack);
             att.get(0).aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).colorAttachment(0).clearValue().color()

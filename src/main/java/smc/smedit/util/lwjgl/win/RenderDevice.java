@@ -22,10 +22,12 @@ public interface RenderDevice {
 
     /**
      * Restricts the following draws to a rectangle of the frame and clears it to
-     * {@code clear} (colour and depth): one pane of a split viewport. In device
-     * pixels with a top-left origin, like the frame's own size.
+     * {@code clear} (colour and depth): one pane of a split viewport. The rectangle
+     * is in canvas (AWT) pixels with a top-left origin, on a canvas of
+     * {@code canvasW} x {@code canvasH}; the device maps it onto whatever size it
+     * actually renders at (a swapchain may not match the canvas times its scale).
      */
-    void region(int x, int y, int width, int height, Color4f clear);
+    void region(int x, int y, int width, int height, int canvasW, int canvasH, Color4f clear);
 
     /**
      * Draws a mesh. Its primitive, texture, tint, blending and depth test come from

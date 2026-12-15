@@ -219,6 +219,7 @@ public final class GLRenderDevice implements RenderDevice {
         if (mShadowFrame != null) {
             drawShadowMap(mShadowFrame);
         }
+        mFrameW = width;
         mFrameH = height;
         glViewport(0, 0, width, height);
         glClearColor(clear.x, clear.y, clear.z, clear.w);
@@ -232,13 +233,20 @@ public final class GLRenderDevice implements RenderDevice {
 
     /** The current frame's height, to flip a top-left region into GL's bottom-left origin. */
     private int mFrameH;
+    private int mFrameW;
 
     @Override
-    public void region(int x, int y, int width, int height, Color4f clear) {
-        int gy = mFrameH - y - height;
+    public void region(int x, int y, int width, int height, int canvasW, int canvasH, Color4f clear) {
+        float sx = mFrameW / (float) canvasW;
+        float sy = mFrameH / (float) canvasH;
+        int x0 = Math.round(x * sx);
+        int y0 = Math.round(y * sy);
+        int w = Math.max(1, Math.round((x + width) * sx) - x0);
+        int h = Math.max(1, Math.round((y + height) * sy) - y0);
+        int gy = mFrameH - y0 - h;
         glEnable(GL_SCISSOR_TEST);
-        glScissor(x, gy, width, height);
-        glViewport(x, gy, width, height);
+        glScissor(x0, gy, w, h);
+        glViewport(x0, gy, w, h);
         glClearColor(clear.x, clear.y, clear.z, clear.w);
         glDepthMask(true);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

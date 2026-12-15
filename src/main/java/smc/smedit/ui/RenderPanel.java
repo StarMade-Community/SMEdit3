@@ -85,6 +85,20 @@ public abstract class RenderPanel extends JPanel {
     public void viewAlong(float x, float y, float z) {
     }
 
+    /** Whether the viewport is split into four panes (top, perspective, front, side). */
+    public boolean isQuadView() {
+        return false;
+    }
+
+    /** Splits into four panes, or back to one (the pane under the mouse, filling the viewport). No-op where unsupported. */
+    public void setQuadView(boolean quad) {
+    }
+
+    /** The spacebar: one pane ↔ four. */
+    public void toggleQuadView() {
+        setQuadView(!isQuadView());
+    }
+
     /** Toggles orthographic (vs. perspective) projection. */
     public abstract void setOrthographic(boolean orthographic);
 

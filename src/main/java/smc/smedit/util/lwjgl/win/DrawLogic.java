@@ -55,7 +55,21 @@ public final class DrawLogic {
             Color4f bg = scene.getBackground() != null ? scene.getBackground() : WHITE;
             GraphicsSettings settings = GraphicsSettings.current();
             Matrix4f liveView = cameraView(scene, tick);
-            Shading shading = new Shading(settings, liveView, scene.isOrthographic());
+            List<JGLPane> list = panes ? scene.getPanes() : List.of();
+            boolean split = list.size() > 1;
+            // A split view is lit from one camera (the light-source pane's), whichever
+            // pane is live, so moving the mouse between panes doesn't move the light.
+            Matrix4f lightView = liveView;
+            boolean lightOrtho = scene.isOrthographic();
+            if (split) {
+                for (JGLPane pane : list) {
+                    if (pane.lightSource && (pane.active || pane.view != null)) {
+                        lightView = pane.active ? liveView : new Matrix4f().set(Matrix4fLogic.toFloatArray(pane.view));
+                        lightOrtho = pane.active ? scene.isOrthographic() : pane.orthographic;
+                    }
+                }
+            }
+            Shading shading = new Shading(settings, lightView, lightOrtho);
             // The shadow map is drawn first, inside the frame, before the main pass begins.
             if (shading.isLighting() && settings.shadows() != GraphicsSettings.Shadows.OFF) {
                 List<ShadowMap.Mesh> casters = new ArrayList<>();
@@ -63,8 +77,6 @@ public final class DrawLogic {
                 shading.setShadows(ShadowMap.fit(settings.shadows(), shading.lightWorld(), casters));
             }
             device.setShadows(shading.shadows());
-            List<JGLPane> list = panes ? scene.getPanes() : List.of();
-            boolean split = list.size() > 1;
             if (!device.beginFrame(fbWidth, fbHeight, split ? PANE_GAP : bg)) {
                 return;
             }
@@ -72,32 +84,30 @@ public final class DrawLogic {
                 // One view over the whole canvas: the live camera (the maximized pane, if any).
                 int slot = list.isEmpty() ? (panes ? 0 : -1) : list.get(0).id;
                 drawView(device, scene, tick, liveView, scene.isOrthographic(), scene.getOrthoHalfHeight(),
-                        new int[]{0, 0, width, height}, height, shading, slot);
+                        new int[]{0, 0, width, height}, height, shading, slot, null,
+                        panes ? scene.getOverlay() : null);
             } else {
-                float sx = fbWidth / (float) width;
-                float sy = fbHeight / (float) height;
                 for (JGLPane pane : list) {
                     int[] r = pane.rect(width, height);
-                    int[] fb = {Math.round(r[0] * sx), Math.round(r[1] * sy),
-                        Math.round(r[2] * sx), Math.round(r[3] * sy)};
                     if (pane.active) {
-                        int b = Math.max(1, Math.round(JGLPane.GAP * sx));
-                        device.region(fb[0] - b, fb[1] - b, fb[2] + 2 * b, fb[3] + 2 * b, PANE_ACTIVE);
+                        int b = JGLPane.GAP / 2;
+                        device.region(r[0] - b, r[1] - b, r[2] + 2 * b, r[3] + 2 * b, width, height, PANE_ACTIVE);
                     }
-                    device.region(fb[0], fb[1], fb[2], fb[3], bg);
+                    device.region(r[0], r[1], r[2], r[3], width, height, bg);
+                    if (!pane.active && pane.view == null) {
+                        continue; // not framed yet: just its background
+                    }
                     Matrix4f view = pane.active ? liveView
                             : new Matrix4f().set(Matrix4fLogic.toFloatArray(pane.view));
                     boolean ortho = pane.active ? scene.isOrthographic() : pane.orthographic;
                     float half = pane.active ? scene.getOrthoHalfHeight() : pane.orthoHalfHeight;
-                    Shading paneShading = shading;
-                    if (!pane.active) {
-                        // With shadows, light every pane like the active one so the one map fits them all.
-                        paneShading = shading.shadows() != null
-                                ? new Shading(settings, view, ortho, shading.lightWorld())
-                                : new Shading(settings, view, ortho);
-                        paneShading.setShadows(shading.shadows());
-                    }
-                    drawView(device, scene, tick, view, ortho, half, r, height, paneShading, pane.id);
+                    // Every pane shares the one light (and so the one shadow map).
+                    Shading paneShading = new Shading(settings, view, ortho, shading.lightWorld());
+                    paneShading.setShadows(shading.shadows());
+                    // The quick-action strip rides in the top-right pane's corner.
+                    JGLPane.Label overlay = pane.y == 0f && pane.x + pane.w >= 1f ? scene.getOverlay() : null;
+                    drawView(device, scene, tick, view, ortho, half, r, height, paneShading, pane.id, pane.label,
+                            overlay);
                 }
             }
             device.endFrame();
@@ -109,7 +119,8 @@ public final class DrawLogic {
      * (top-left origin), capturing its matrices into pick slot {@code slot} (-1: none).
      */
     private static void drawView(RenderDevice device, JGLScene scene, long tick, Matrix4f view,
-            boolean ortho, float orthoHalfHeight, int[] r, int canvasH, Shading shading, int slot) {
+            boolean ortho, float orthoHalfHeight, int[] r, int canvasH, Shading shading, int slot,
+            JGLPane.Label label, JGLPane.Label overlay) {
         float aspect = r[2] / (float) r[3];
         // Picking works in canvas coordinates with a bottom-left origin.
         int[] viewport = {r[0], canvasH - r[1] - r[3], r[2], r[3]};
@@ -142,7 +153,26 @@ public final class DrawLogic {
         } else {
             walk.draw(camera, new Matrix4f());
         }
+        if (label != null) {
+            // The name tag: pane pixels, bottom-left origin, pinned to the top-left corner.
+            Matrix4f px = new Matrix4f().setOrtho(0, r[2], 0, r[3], -1, 1);
+            Matrix4f at = new Matrix4f().translation(LABEL_MARGIN, r[3] - LABEL_MARGIN - label.height(), 0);
+            new Walk(device, px, viewport, tick, Shading.unlit(), -1).draw(label.quad(), at);
+        }
+        if (overlay != null) {
+            // Pinned to the top-right corner, same pixel space as the tag.
+            Matrix4f px = new Matrix4f().setOrtho(0, r[2], 0, r[3], -1, 1);
+            Matrix4f at = new Matrix4f().translation(r[2] - OVERLAY_MARGIN - overlay.width(),
+                    r[3] - OVERLAY_MARGIN - overlay.height(), 0);
+            new Walk(device, px, viewport, tick, Shading.unlit(), -1).draw(overlay.quad(), at);
+        }
     }
+
+    /** Logical pixels between the top-right pane's corner and the quick-action strip (ViewportOverlay.MARGIN). */
+    private static final float OVERLAY_MARGIN = 6f;
+
+    /** Logical pixels between a pane's corner and its name tag. */
+    private static final float LABEL_MARGIN = 6f;
 
     /**
      * The background box: the camera's rotation without its translation, so it

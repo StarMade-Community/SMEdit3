@@ -65,6 +65,8 @@ public final class CommandIds {
     public static final String VIEW_SIDE_NEG_X = "view.side-neg-x";
     public static final String VIEW_FIRST_PERSON = "view.first-person";
     public static final String VIEW_ORTHOGRAPHIC = "view.orthographic";
+    /** One viewport pane ↔ four (Maya's spacebar). */
+    public static final String VIEW_QUAD = "view.quad";
     public static final String VIEW_SHADING_TEXTURED = "view.shading-textured";
     public static final String VIEW_SHADING_UNTEXTURED = "view.shading-untextured";
     public static final String VIEW_SHADING_WIREFRAME = "view.shading-wireframe";

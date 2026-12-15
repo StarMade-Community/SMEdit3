@@ -143,6 +143,12 @@ public class JGLCanvas extends JPanel {
     }
 
     /** Whether the backend / fps / frame-time line under the viewport shows. */
+    /** The drawing surface's size in AWT pixels: what frames are laid out in and mouse events measured against. */
+    public Dimension getSurfaceSize() {
+        Surface s = mSurface;
+        return s == null ? getSize() : s.canvas().getSize();
+    }
+
     public boolean isStatsVisible() {
         return mFps.isVisible();
     }

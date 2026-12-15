@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -115,6 +116,7 @@ import smc.smedit.ship.logic.SaveFormat;
 import smc.smedit.ui.logic.ShipSpec;
 import smc.smedit.ui.logic.ShipTreeLogic;
 import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
+import smc.smedit.ui.lwjgl.ViewportOverlay;
 import smc.smedit.ui.dock.DockPanel;
 import smc.smedit.ui.dock.LayoutPresets;
 import smc.smedit.ui.shelf.PluginCategories;
@@ -361,6 +363,8 @@ public class RenderFrame extends JFrame {
                     StarMadeLogic.getProps().getProperty(PROP_VIEWPORT_STATS, "true")));
             hw.setShading(savedShading());
             mClient = hw;
+            // After mClient: the buttons read their state through getClient().
+            hw.setQuickActions(quickActions());
         }
 
         // Key bindings: load the chosen preset + overrides before menus register
@@ -1290,6 +1294,15 @@ public class RenderFrame extends JFrame {
 
         menu.add(shadingMenu(false, syncs));
 
+        JCheckBoxMenuItem quad = new JCheckBoxMenuItem("Quad View");
+        quad.setToolTipText("Top, perspective, front and side panes. Space maximizes the pane under the mouse.");
+        quad.addActionListener(e -> getClient().setQuadView(quad.isSelected()));
+        syncs.add(() -> {
+            quad.setEnabled(getClient() instanceof LWJGLRenderPanel);
+            quad.setSelected(getClient().isQuadView());
+        });
+        menu.add(quad);
+
         JCheckBoxMenuItem ortho = new JCheckBoxMenuItem("Orthographic");
         ortho.addActionListener(e -> getClient().setOrthographic(ortho.isSelected()));
         syncs.add(() -> ortho.setSelected(getClient().isOrthographic()));
@@ -1361,6 +1374,68 @@ public class RenderFrame extends JFrame {
             public void popupMenuCanceled(PopupMenuEvent e) {
             }
         });
+    }
+
+    /** The lighting / shadow levels the quick-action toggles switch back to. */
+    private GraphicsSettings.Lighting mLastLighting = GraphicsSettings.Lighting.FULL;
+    private GraphicsSettings.Shadows mLastShadows = GraphicsSettings.Shadows.MEDIUM;
+
+    /**
+     * The viewport's corner icons: the one-click toggles from the ⋮ menu (guides,
+     * shading, lighting, camera). Graded choices stay in the menu.
+     */
+    private List<ViewportOverlay.Action> quickActions() {
+        BooleanSupplier hw = () -> getClient() instanceof LWJGLRenderPanel;
+        List<ViewportOverlay.Action> list = new ArrayList<>();
+        list.add(new ViewportOverlay.Action("Grid", ViewportOverlay.GRID,
+                () -> getClient().isGrid(), null, () -> getClient().setGrid(!getClient().isGrid()), true));
+        list.add(new ViewportOverlay.Action("Axis", ViewportOverlay.AXIS,
+                () -> getClient().isAxis(), null, () -> getClient().setAxis(!getClient().isAxis()), false));
+
+        ViewportOverlay.Glyph[] shadingGlyphs = {
+            ViewportOverlay.TEXTURED, ViewportOverlay.SOLID, ViewportOverlay.WIREFRAME,
+        };
+        for (RenderPanel.Shading sh : RenderPanel.Shading.values()) {
+            list.add(new ViewportOverlay.Action("Shading: " + sh, shadingGlyphs[sh.ordinal()],
+                    () -> getClient().getShading() == sh, null, () -> applyShading(sh), sh.ordinal() == 0));
+        }
+
+        list.add(new ViewportOverlay.Action("Lighting", ViewportOverlay.LIGHTING,
+                () -> GraphicsSettings.current().lighting() != GraphicsSettings.Lighting.OFF, hw, () -> {
+                    GraphicsSettings g = GraphicsSettings.current();
+                    GraphicsSettings.Lighting next = GraphicsSettings.Lighting.OFF;
+                    if (g.lighting() == GraphicsSettings.Lighting.OFF) {
+                        next = mLastLighting;
+                    } else {
+                        mLastLighting = g.lighting();
+                    }
+                    applyGraphics(new GraphicsSettings(next, g.ambientOcclusion(), g.shadows(),
+                            g.lightFollowsCamera(), g.ambientPercent(), g.brightnessPercent()));
+                }, true));
+        list.add(new ViewportOverlay.Action("Shadows", ViewportOverlay.SHADOWS,
+                () -> GraphicsSettings.current().shadows() != GraphicsSettings.Shadows.OFF,
+                // Shadows need the sun, i.e. some lighting.
+                () -> hw.getAsBoolean() && GraphicsSettings.current().lighting() != GraphicsSettings.Lighting.OFF,
+                () -> {
+                    GraphicsSettings g = GraphicsSettings.current();
+                    GraphicsSettings.Shadows next = GraphicsSettings.Shadows.OFF;
+                    if (g.shadows() == GraphicsSettings.Shadows.OFF) {
+                        next = mLastShadows;
+                    } else {
+                        mLastShadows = g.shadows();
+                    }
+                    applyGraphics(new GraphicsSettings(g.lighting(), g.ambientOcclusion(), next,
+                            g.lightFollowsCamera(), g.ambientPercent(), g.brightnessPercent()));
+                }, false));
+
+        list.add(new ViewportOverlay.Action("Orthographic", ViewportOverlay.ORTHOGRAPHIC,
+                () -> getClient().isOrthographic(), null,
+                () -> getClient().setOrthographic(!getClient().isOrthographic()), true));
+        list.add(new ViewportOverlay.Action("Quad View", ViewportOverlay.QUAD_VIEW,
+                () -> getClient().isQuadView(), hw, () -> getClient().toggleQuadView(), false));
+        list.add(new ViewportOverlay.Action("Reset Camera", ViewportOverlay.FRAME,
+                null, null, () -> getClient().resetCamera(), true));
+        return list;
     }
 
     /** A radio submenu choosing one {@link GraphicsSettings} value; ticks re-read via {@code syncs}. */
@@ -1514,6 +1589,9 @@ public class RenderFrame extends JFrame {
         JCheckBoxMenuItem fpItem = new JCheckBoxMenuItem(
                 menuCommand(CommandIds.VIEW_FIRST_PERSON, "Toggle First-Person Camera", "View", new CameraModeAction(this)));
         menuView.add(fpItem);
+        JCheckBoxMenuItem quadItem = new JCheckBoxMenuItem(menuCommand(CommandIds.VIEW_QUAD,
+                "Toggle Quad View", "View", simpleAction("Quad View", () -> getClient().toggleQuadView())));
+        menuView.add(quadItem);
         JCheckBoxMenuItem orthoItem = new JCheckBoxMenuItem(menuCommand(CommandIds.VIEW_ORTHOGRAPHIC,
                 "Toggle Orthographic", "View", simpleAction("Orthographic",
                         () -> getClient().setOrthographic(!getClient().isOrthographic()))));
@@ -1526,6 +1604,8 @@ public class RenderFrame extends JFrame {
                 gridItem.setSelected(getClient().isGrid());
                 fpItem.setSelected(getClient().getCameraMode() == RenderPanel.CameraMode.FIRST_PERSON);
                 orthoItem.setSelected(getClient().isOrthographic());
+                quadItem.setSelected(getClient().isQuadView());
+                quadItem.setEnabled(getClient() instanceof LWJGLRenderPanel);
                 viewSyncs.forEach(Runnable::run);
             }
 
