@@ -17,6 +17,7 @@
  */
 package smc.smedit.util;
 
+import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileWriter;
@@ -201,8 +202,9 @@ public class Paths {
             }
         }
 
-        // 4. Ask the user to point us at it (manual input).
-        File chosen = StarMadeDirChooser.choose(null, mStarMadeDir);
+        // 4. Ask the user to point us at it (manual input). With no display (tests, CI)
+        // there is no one to answer a modal picker, so it would wait forever.
+        File chosen = GraphicsEnvironment.isHeadless() ? null : StarMadeDirChooser.choose(null, mStarMadeDir);
         if (chosen != null) {
             mStarMadeDir = chosen;
             saveProps();
