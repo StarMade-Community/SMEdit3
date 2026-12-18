@@ -51,10 +51,13 @@ import smc.smedit.ship.logic.Smbp5Logic;
  **/
 public class UndoBuffer {
 
-    /** Grids this big aren't snapshotted (serializing them each edit is too costly). */
-    private static final int MAX_SNAPSHOT_BLOCKS = 10000;
     /** Cap on retained history, so a long session doesn't grow memory without bound. */
     private static final int MAX_DEPTH = 64;
+    /**
+     * Cap on the compressed bytes the undo history holds. Big grids keep fewer steps, but always at
+     * least the latest one: every edit can be undone, whatever the grid's size.
+     */
+    private static final long MAX_UNDO_BYTES = 256L * 1024 * 1024;
 
     /**
      * {@code controllers} null when the grid had no wiring; {@code meta} null when it had no meta.
@@ -100,15 +103,24 @@ public class UndoBuffer {
     /** Records the pre-edit grid; call right before mutating the model. */
     public void checkpoint(SparseMatrix<Block> grid) {
         syncOwner();
-        if (grid == null || grid.size() > MAX_SNAPSHOT_BLOCKS) {
+        if (grid == null) {
             return;
         }
         Snapshot s = snapshot(grid);
         EditHistory.forked();
         mUndo.push(s);
         mUndoSeq.push(EditHistory.next());
-        while (mUndo.size() > MAX_DEPTH) {
-            mUndo.removeLast();
+        trimUndo();
+    }
+
+    /** Drops the oldest undo steps past {@link #MAX_DEPTH} or {@link #MAX_UNDO_BYTES}, keeping the newest. */
+    private void trimUndo() {
+        long bytes = 0;
+        for (Snapshot s : mUndo) {
+            bytes += s.grid().length;
+        }
+        while (mUndo.size() > 1 && (mUndo.size() > MAX_DEPTH || bytes > MAX_UNDO_BYTES)) {
+            bytes -= mUndo.removeLast().grid().length;
             mUndoSeq.removeLast();
         }
     }
@@ -143,6 +155,7 @@ public class UndoBuffer {
         if (current != null) {
             mUndo.push(snapshot(current));
             mUndoSeq.push(seq);
+            trimUndo();
         }
         return apply(mRedo.pop(), current);
     }

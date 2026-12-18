@@ -642,6 +642,24 @@ public class LWJGLRenderPanel extends RenderPanel {
     }
 
     /**
+     * Tells the scene how big its content is, so the renderer's clip planes cover
+     * a large entity. Padded for the axis lines and floor grid, which reach a
+     * little past the blocks.
+     */
+    private void updateContentBounds() {
+        Point3f lo = new Point3f();
+        Point3f hi = new Point3f();
+        if (!sceneWorldBounds(lo, hi)) {
+            mScene.setContentBounds(null);
+            return;
+        }
+        float dx = hi.x - lo.x + 1, dy = hi.y - lo.y + 1, dz = hi.z - lo.z + 1;
+        float halfDiagonal = (float) Math.sqrt(dx * dx + dy * dy + dz * dz) / 2f;
+        mScene.setContentBounds(new float[]{(lo.x + hi.x) / 2f, (lo.y + hi.y) / 2f, (lo.z + hi.z) / 2f,
+            halfDiagonal * 1.25f + 16f});
+    }
+
+    /**
      * World-space AABB over every visible scene object (each grid's local bounds
      * transformed by its world matrix), or the legacy active grid at the origin when
      * there is no scene. Returns {@code false} (leaving lo/hi untouched) if empty.
@@ -742,6 +760,7 @@ public class LWJGLRenderPanel extends RenderPanel {
     public void updateTiles() {
         updateAxis();
         updateGrid();
+        updateContentBounds();
         mBlocks.getChildren().clear();
         mObjectGroups.clear();
         mContext.getChildren().clear(); // retired: every object now renders under mBlocks

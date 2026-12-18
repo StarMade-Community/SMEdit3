@@ -17,13 +17,16 @@
  **/
 package smc.smedit.plugins.ship.reflect;
 
+import smc.smedit.logic.AttachmentLogic;
 import smc.smedit.logic.PluginUtils;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Iterator;
-import java.util.logging.Level;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.logging.Logger;
 
 import smc.smedit.data.SparseMatrix;
@@ -79,71 +82,51 @@ public class ReflectPlugin implements IBlocksPlugin {
     @Override
     public SparseMatrix<Block> modify(SparseMatrix<Block> original,
             Object p, StarMade sm, IPluginCallback cb) {
-        ReflectParameters params;
-        params = (ReflectParameters) p;
-        SparseMatrix<Block> modified;
-        if ((sm.getSelectedLower() == null) || (sm.getSelectedUpper() == null)) {
-            Point3i core;
-            core = findCore(original);
-            log.log(Level.INFO, "Core at: ", core);
-            modified = reflectAround(original, params, core);
+        ReflectParameters params = (ReflectParameters) p;
+        Point3i core = findCore(original);
+        Point3i lower = sm.getSelectedLower();
+        Point3i upper = sm.getSelectedUpper();
+        boolean selection = lower != null && upper != null;
+        Point3i around = core;
+        if (selection) {
+            // A selection flips in place: about its own centre, so it stays in its box.
+            around = new Point3i(lower);
+            around.add(upper);
         } else {
-            Point3i lower;
-            lower = sm.getSelectedLower();
-            Point3i upper;
-            upper = sm.getSelectedUpper();
-            Point3i center;
-            center = new Point3i(lower);
-            center.add(upper);
-            center.scale(1, 2);
-            modified = new SparseMatrix<>(original);
-            SparseMatrix<Block> grid = GridLogic.extract(modified, lower, upper);
-            GridLogic.delete(modified, lower, upper);
-            grid = reflectAround(grid, params, center);
-            GridLogic.insert(modified, grid, lower);
+            around = new Point3i(core);
+            around.scale(2);
         }
+        // The core stays where the game needs it.
+        Predicate<Point3i> scope = selection
+                ? q -> GridLogic.inBox(q, lower, upper) && !q.equals(core)
+                : q -> !q.equals(core);
+        Point3i twiceAround = around;
+        UnaryOperator<Point3i> flip = q -> reflect(q, twiceAround, params);
+        Set<Point3i> overwritten = new HashSet<>();
+        SparseMatrix<Block> modified = GridLogic.transform(original, scope, flip, mirrorOf(params), overwritten);
         ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
+        // Wiring, text and docks follow the blocks.
+        AttachmentLogic.report(cb, "Check after reflecting", AttachmentLogic.remap(sm, original,
+                AttachmentLogic.follow(scope, flip, overwritten), true));
         return modified;
     }
 
-    private SparseMatrix<Block> reflectAround(SparseMatrix<Block> original,
-            ReflectParameters params, Point3i around) {
-        SparseMatrix<Block> modified;
-        modified = new SparseMatrix<>();
-        int[] mirror = ShapeTable.mul(ShapeTable.mul(
+    private static int[] mirrorOf(ReflectParameters params) {
+        return ShapeTable.mul(ShapeTable.mul(
                 params.isXReflect() ? ShapeTable.mirror(0) : ShapeTable.identity(),
                 params.isYReflect() ? ShapeTable.mirror(1) : ShapeTable.identity()),
                 params.isZReflect() ? ShapeTable.mirror(2) : ShapeTable.identity());
-        for (Iterator<Point3i> i = original.iteratorNonNull(); i.hasNext();) {
-            Point3i inPoint;
-            inPoint = i.next();
-            Point3i outPoint = reflect(inPoint, around, params);
-            Block b;
-            b = original.get(inPoint);
-            log.log(Level.INFO, "  "+inPoint+" -> "+outPoint);
-            if (!ShapeTable.transform(b, mirror)) {
-                log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + b.getOrientation());
-            }
-            modified.set(outPoint, b);
-        }
-        return modified; // modify() puts the core back at its place
     }
 
-    private Point3i reflect(Point3i p, Point3i around, ReflectParameters params) {
-        Point3i n;
-        n = new Point3i(p);
-        n.sub(around);
-        if (params.isXReflect()) {
-            n.x = -n.x;
-        }
-        if (params.isYReflect()) {
-            n.y = -n.y;
-        }
-        if (params.isZReflect()) {
-            n.z = -n.z;
-        }
-        n.add(around);
-        return n;
+    /**
+     * {@code p} mirrored on the reflected axes about the plane through {@code twiceAround}/2. Taking
+     * twice the centre keeps it exact for a box with an even width: lower + upper - p maps the box
+     * onto itself.
+     */
+    private Point3i reflect(Point3i p, Point3i twiceAround, ReflectParameters params) {
+        return new Point3i(params.isXReflect() ? twiceAround.x - p.x : p.x,
+                params.isYReflect() ? twiceAround.y - p.y : p.y,
+                params.isZReflect() ? twiceAround.z - p.z : p.z);
     }
 
     private Point3i findCore(SparseMatrix<Block> grid) {

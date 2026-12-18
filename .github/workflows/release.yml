@@ -3,7 +3,7 @@ name: Release
 # Run manually (Actions > Release > Run workflow) with a version like 3.0.1 to
 # build the fat jar plus native installers (.msi / .deb, each bundling a
 # Java 25 runtime) and publish them as GitHub Release v<version> at the chosen
-# branch's head. Local alternative: scripts/release.sh.
+# branch's head.
 on:
   workflow_dispatch:
     inputs:
@@ -11,8 +11,9 @@ on:
         description: 'Version, e.g. 3.0.0'
         required: true
 
+# Read-only by default; only the job that publishes the release can write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   package:
@@ -50,8 +51,10 @@ jobs:
           [[ "$VERSION" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]] || { echo "bad version: $VERSION" >&2; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Build fat jar
-        run: ./gradlew jar -PreleaseVersion="$VERSION" --no-daemon --stacktrace
+      # The tests run on each platform before anything is packaged: a release goes straight to
+      # releases/latest, which the in-app updater installs.
+      - name: Test and build fat jar
+        run: ./gradlew test jar -PreleaseVersion="$VERSION" --no-daemon --stacktrace
 
       # --jlink-options drops jpackage's default --strip-native-commands so the
       # bundled runtime keeps bin/java (GpuOffload relaunches through it).
@@ -84,6 +87,8 @@ jobs:
   release:
     needs: package
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:

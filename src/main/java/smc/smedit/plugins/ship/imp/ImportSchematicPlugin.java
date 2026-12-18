@@ -151,9 +151,9 @@ public class ImportSchematicPlugin implements IBlocksPlugin {
                 for (int x = 0; x < xSize; x++) {
                     cb.workTask(1);
                     int blockID;
-                    blockID = blocks.v[idx];
+                    blockID = blocks.v[idx] & 0xff; // bytes are signed: ids 128-255 would go negative
                     int dataID;
-                    dataID = data.v[idx];
+                    dataID = data.v[idx] & 0xff;
                     idx++;
                     MCMap map = BLOCK_MAP.get((dataID << 8) | blockID);
                     if (map == null) {

@@ -75,7 +75,7 @@ public class SelectDeletePlugin implements IBlocksPlugin {
         Point3i lower = sm.getSelectedLower();
         Point3i upper = sm.getSelectedUpper();
         if ((lower != null) && (upper != null)) {
-            GridLogic.delete(original, lower, upper);
+            GridLogic.deleteKeepingCore(original, lower, upper);
             return original;
         }
         return null;

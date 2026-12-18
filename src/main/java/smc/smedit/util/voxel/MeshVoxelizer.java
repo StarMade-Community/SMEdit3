@@ -18,7 +18,7 @@
 package smc.smedit.util.voxel;
 
 import java.awt.image.BufferedImage;
-import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -49,10 +49,17 @@ public final class MeshVoxelizer {
 
     /** Empty margin (in voxels) left around the model on every side. */
     private static final int PAD = 1;
-    /** Upper bound on the longest grid axis, to keep memory sane. */
-    public static final int MAX_LONGEST_DIM = 384;
-    /** Refuse grids larger than this many cells (~200MB of short[] + bits). */
-    private static final long MAX_CELLS = 100_000_000L;
+    /** Upper bound on the longest grid axis; the real limit is {@link #maxCells()}. */
+    public static final int MAX_LONGEST_DIM = 4096;
+    /** Hard ceiling on grid cells, whatever the heap (the grid is int-indexed). */
+    private static final long MAX_CELLS = 1_000_000_000L;
+    /** Approximate bytes the voxelizer needs per grid cell (short id + occupancy/flood bits + slack). */
+    private static final long BYTES_PER_CELL = 4L;
+
+    /** Largest grid (in cells) the voxelizer will attempt: a quarter of the max heap, capped. */
+    static long maxCells() {
+        return Math.min(MAX_CELLS, Runtime.getRuntime().maxMemory() / 4 / BYTES_PER_CELL);
+    }
 
     private MeshVoxelizer() {
     }
@@ -96,9 +103,12 @@ public final class MeshVoxelizer {
         int sizeY = (int) Math.ceil(spanY * scale) + 2 * PAD + 1;
         int sizeZ = (int) Math.ceil(spanZ * scale) + 2 * PAD + 1;
         long cells = (long) sizeX * sizeY * sizeZ;
-        if (cells > MAX_CELLS) {
+        long maxCells = maxCells();
+        if (cells > maxCells) {
+            int fits = (int) Math.floor(longestDim * Math.cbrt((double) maxCells / cells));
             throw new IllegalArgumentException("Voxel grid too large (" + sizeX + "x" + sizeY + "x" + sizeZ
-                    + "). Reduce the longest dimension.");
+                    + ") for the available memory. Reduce the longest dimension to about " + fits
+                    + " or less, or give SMEdit more heap (-Xmx).");
         }
         VoxelGrid grid = new VoxelGrid(sizeX, sizeY, sizeZ);
 
@@ -195,36 +205,46 @@ public final class MeshVoxelizer {
         int sy = grid.getSizeY();
         int sz = grid.getSizeZ();
         BitSet outside = new BitSet(grid.cellCount());
-        ArrayDeque<int[]> stack = new ArrayDeque<>();
+        // Flat cell indices on a primitive stack: at large sizes the frontier can
+        // hold millions of entries, which is far too heavy as boxed int[] triples.
+        int[] stack = new int[1 << 16];
+        int top = 0;
         // Seed from every empty border voxel.
         for (int x = 0; x < sx; x++) {
             for (int y = 0; y < sy; y++) {
-                for (int z = 0; z < sz; z++) {
-                    boolean border = x == 0 || y == 0 || z == 0 || x == sx - 1 || y == sy - 1 || z == sz - 1;
-                    if (border && !grid.isSet(x, y, z)) {
+                boolean xyBorder = x == 0 || y == 0 || x == sx - 1 || y == sy - 1;
+                for (int z = 0; z < sz; z += (xyBorder || z == sz - 1 || sz == 1) ? 1 : sz - 1) {
+                    if (!grid.isSet(x, y, z)) {
                         int idx = (x * sy + y) * sz + z;
-                        if (!outside.get(idx)) {
-                            outside.set(idx);
-                            stack.push(new int[] {x, y, z});
+                        outside.set(idx);
+                        if (top == stack.length) {
+                            stack = Arrays.copyOf(stack, growCapacity(top));
                         }
+                        stack[top++] = idx;
                     }
                 }
             }
         }
         int[][] dirs = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-        while (!stack.isEmpty()) {
-            int[] p = stack.pop();
+        while (top > 0) {
+            int cur = stack[--top];
+            int pz = cur % sz;
+            int py = (cur / sz) % sy;
+            int px = cur / sz / sy;
             for (int[] d : dirs) {
-                int nx = p[0] + d[0];
-                int ny = p[1] + d[1];
-                int nz = p[2] + d[2];
+                int nx = px + d[0];
+                int ny = py + d[1];
+                int nz = pz + d[2];
                 if (!grid.inBounds(nx, ny, nz) || grid.isSet(nx, ny, nz)) {
                     continue;
                 }
                 int idx = (nx * sy + ny) * sz + nz;
                 if (!outside.get(idx)) {
                     outside.set(idx);
-                    stack.push(new int[] {nx, ny, nz});
+                    if (top == stack.length) {
+                        stack = Arrays.copyOf(stack, growCapacity(top));
+                    }
+                    stack[top++] = idx;
                 }
             }
         }
@@ -241,6 +261,10 @@ public final class MeshVoxelizer {
                 }
             }
         }
+    }
+
+    private static int growCapacity(int current) {
+        return (int) Math.min(Integer.MAX_VALUE - 8L, current * 2L);
     }
 
     // ---- color selection ----

@@ -145,7 +145,7 @@ public class ExportDAEPlugin implements IBlocksPlugin {
             Point3f normal = Point3fLogic.cross(edge1, edge2);
             vertexNormals.append(" ").append(normal.x).append(" ").append(normal.y).append(" ").append(normal.z);
             vertexNormals.append(" ").append(normal.x).append(" ").append(normal.y).append(" ").append(normal.z);
-            vertexNormals.append(normal.x).append(" " + " ").append(normal.y).append(" ").append(normal.z);
+            vertexNormals.append(" ").append(normal.x).append(" ").append(normal.y).append(" ").append(normal.z);
             if (facePoints == 4) {
                 vertexNormals.append(" ").append(normal.x).append(" ").append(normal.y).append(" ").append(normal.z);
             }

@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 
 import smc.smedit.data.Blocks;
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.scene.SceneModel;
 import smc.smedit.scene.SceneObject;
@@ -201,7 +202,10 @@ public final class ScriptHost {
                 mPanel.getUndoer().clear(); // like the menu: no undo across objects yet
             }
         } else if (active) {
-            onEdt(() -> StarMadeLogic.setModel(result));
+            onEdt(() -> {
+                PluginUtils.handOver(StarMadeLogic.getInstance(), target, result); // keep wiring and meta
+                StarMadeLogic.setModel(result);
+            });
         }
         return result;
     }

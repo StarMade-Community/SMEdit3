@@ -139,6 +139,24 @@ public class BlockInfoPanel extends JPanel {
         return panel == null || p == null ? null : panel.blockMenu(p);
     }
 
+    /**
+     * Appends the part of the viewport's right-click menu that doesn't depend on which block was
+     * clicked (the selection's replace / delete / activate items and Operations), acting on the
+     * active entity. The Scene panel's rows use it, having no block under the cursor.
+     */
+    public static void addEntityItems(JPopupMenu m) {
+        BlockInfoPanel panel = sInstance.get();
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        if (panel == null || grid == null) {
+            return;
+        }
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        m.addSeparator();
+        panel.addSelectionEdits(m, sel, null);
+        panel.addActivationItems(m, grid, null, null, sel);
+        panel.addOperations(m);
+    }
+
     /** @param renderer the viewport, for its undo history (it can be swapped, so it's looked up each edit) */
     public BlockInfoPanel(Supplier<RenderPanel> renderer) {
         super(new BorderLayout(0, 6));
@@ -682,7 +700,6 @@ public class BlockInfoPanel extends JPanel {
         SelectionModel sel = StarMadeLogic.getInstance().getSelection();
         short id = b.getBlockID();
         short key = typeKey(id, mSubShapes.isSelected());
-        int selCount = sel.size();
         JPopupMenu m = new JPopupMenu();
 
         m.add(item("Select Only This Block", () -> {
@@ -699,27 +716,36 @@ public class BlockInfoPanel extends JPanel {
         m.add(item("Copy Position", () -> copy(p.x + ", " + p.y + ", " + p.z)));
         m.add(item("Copy Block ID", () -> copy(String.valueOf(id))));
         m.addSeparator();
-        addReplaceItem(m, "Replace Selected With ", sel::getSelected, selCount > 0);
-        m.add(item("Delete Block", () -> deleteCells(List.of(p))));
-        JMenuItem delSel = item("Delete Selected (" + String.format("%,d", selCount) + ")",
-                () -> deleteCells(sel.getSelected()));
-        delSel.setEnabled(selCount > 0);
-        m.add(delSel);
+        addSelectionEdits(m, sel, item("Delete Block", () -> deleteCells(List.of(p))));
         addActivationItems(m, grid, p, b, sel);
         addOperations(m);
         return m;
     }
 
+    /** "Replace Selected With <brush material>" and "Delete Selected (n)", with {@code between} (if any) between them. */
+    private void addSelectionEdits(JPopupMenu m, SelectionModel sel, JMenuItem between) {
+        int selCount = sel.size();
+        addReplaceItem(m, "Replace Selected With ", sel::getSelected, selCount > 0);
+        if (between != null) {
+            m.add(between);
+        }
+        JMenuItem delSel = item("Delete Selected (" + String.format("%,d", selCount) + ")",
+                () -> deleteCells(sel.getSelected()));
+        delSel.setEnabled(selCount > 0);
+        m.add(delSel);
+    }
+
     /**
      * Open / close a door (its whole group, as the game does) or switch an activatable block,
-     * plus the same for the selection. Doors are closed while active.
+     * plus the same for the selection. Doors are closed while active. With no block
+     * ({@code p} and {@code b} null) only the selection's items are added.
      */
     private void addActivationItems(JPopupMenu m, SparseMatrix<Block> grid, Point3i p, Block b,
             SelectionModel sel) {
-        short id = b.getBlockID();
+        short id = b == null ? -1 : b.getBlockID();
         List<Point3i> selActivatable = new ArrayList<>();
         int selDoors = 0;
-        if (sel.size() > 1) {
+        if (sel.size() > (b == null ? 0 : 1)) {
             for (Point3i q : sel.getSelected()) {
                 Block sb = grid.get(q);
                 if (sb != null && BlockTypeColors.canActivate(sb.getBlockID())) {
@@ -730,12 +756,12 @@ public class BlockInfoPanel extends JPanel {
                 }
             }
         }
-        boolean here = BlockTypeColors.canActivate(id);
+        boolean here = b != null && BlockTypeColors.canActivate(id);
         if (!here && selActivatable.isEmpty()) {
             return;
         }
         m.addSeparator();
-        if (BlockTypeColors.isDoor(id)) {
+        if (here && BlockTypeColors.isDoor(id)) {
             List<Point3i> group = doorGroup(grid, p);
             boolean open = !b.isActive();
             String size = group.size() > 1 ? " (" + String.format("%,d", group.size()) + " blocks)" : "";

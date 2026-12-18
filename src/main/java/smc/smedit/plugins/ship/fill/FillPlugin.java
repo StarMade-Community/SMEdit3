@@ -59,8 +59,10 @@ public class FillPlugin implements IBlocksPlugin {
         if (numBlocks <= 0) {
             return;
         }
-        Collections.sort(interior, fillStrategy);
-        log.log(Level.WARNING, "Sorting for " + BlockGroups.BLOCK_NAMES.get(blockID) + ": " + interior.get(0) + ", " + interior.get(1) + ", " + interior.get(2) + ", ...");
+        // Sorted last-first, so each placement takes the list's end: removing from the front was O(n)
+        // per block, which hung on ships with a large interior.
+        Collections.sort(interior, fillStrategy.reversed());
+        log.log(Level.FINE, "Filling {0} into {1} interior cells", new Object[]{BlockGroups.BLOCK_NAMES.get(blockID), interior.size()});
         if ((controllerID > 0) && (interior.size() > 0)) {
             place(modified, interior, controllerID);
         }
@@ -75,8 +77,7 @@ public class FillPlugin implements IBlocksPlugin {
     private static void place(SparseMatrix<Block> modified, List<Point3i> interior, short blockID) {
         Block b = new Block();
         b.setBlockID(blockID);
-        Point3i p = interior.get(0);
-        interior.remove(0);
+        Point3i p = interior.remove(interior.size() - 1); // the next cell in fill order (see fill)
         modified.set(p, b);
     }
 

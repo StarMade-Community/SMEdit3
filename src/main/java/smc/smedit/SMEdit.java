@@ -23,7 +23,7 @@ import java.util.logging.Logger;
 import javax.swing.SwingUtilities;
 
 import smc.smedit.ui.BugReport;
-import smc.smedit.ui.RenderFrame;
+import smc.smedit.ui.EditorLauncher;
 import smc.smedit.util.GlobalConfiguration;
 import smc.smedit.util.GpuOffload;
 import smc.smedit.util.Paths;
@@ -82,7 +82,7 @@ public class SMEdit {
             GlobalConfiguration.createDirectories();
             BugReport.startFileLog(); // needs the Logs directory created above
             // Resolves the install folder, loads it off the EDT, then opens the editor.
-            RenderFrame.main(args);
+            EditorLauncher.launch(args);
         });
     }
 

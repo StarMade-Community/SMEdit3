@@ -49,7 +49,7 @@ tools (smooth, hull, fill, import/export, …) and Python scripting.
    `starmade.home` → current dir → a bounded list of common install locations →
    a folder picker ([StarMadeDirChooser](https://github.com/StarMade-Community/SMEdit3/blob/master/src/main/java/smc/smedit/ui/StarMadeDirChooser.java)).
    Cancelling quits. A valid install has `StarMade.jar`.
-3. `RenderFrame.main` runs `StarMadeLogic.setBaseDir()` on a worker thread
+3. `EditorLauncher.launch` runs `StarMadeLogic.setBaseDir()` on a worker thread
    (registers the plugins, discovers external plugin jars, loads the block
    config — about a second), then `startup()` builds the window on the EDT,
    starts the update check, and opens the first blueprint in the install's

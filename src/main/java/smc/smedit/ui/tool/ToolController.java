@@ -34,6 +34,7 @@ import java.util.logging.Logger;
 
 import javax.swing.JOptionPane;
 
+import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.data.Blocks;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ui.BlockShapes;
@@ -74,9 +75,12 @@ public final class ToolController {
 
     private static final Logger log = Logger.getLogger(ToolController.class.getName());
 
-    /** StarMade block grids centre symmetry on 8 (a 16-cell segment); mirror = 16 - c. */
-    private static final int SYM_CENTER = 16;
-    private static final int SYM_AXIS = 8;
+    /**
+     * Symmetry mirrors about the ship core, which sits at 16 on each axis in the 32³ format
+     * ({@link ShipLogic#core()}; it was 8 in the old 16³ one): mirror = 2·16 - c.
+     */
+    private static final int SYM_AXIS = ShipLogic.core().x;
+    private static final int SYM_CENTER = 2 * SYM_AXIS;
 
     /** The footprint the brush stamps around the cursor. */
     public enum BrushShape {

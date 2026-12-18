@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import smc.smedit.ui.act.plugin.PluginProgressDlg;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.util.Paths;
 
@@ -184,7 +185,11 @@ public final class PythonRuntime {
                 sha.update(buf, 0, n);
                 pending += n;
                 if (pending >= 1024) {
-                    cb.workTask((int) (pending / 1024));
+                    try {
+                        cb.workTask((int) (pending / 1024));
+                    } catch (PluginProgressDlg.Cancelled e) {
+                        break; // reported below as a cancel, not a failed download
+                    }
                     pending %= 1024;
                 }
             }

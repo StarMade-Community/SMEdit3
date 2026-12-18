@@ -18,6 +18,7 @@
 package smc.smedit.logic.utils;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -25,11 +26,58 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
 public class FileUtils {
+
+    /** Writes a file's content to a stream. */
+    @FunctionalInterface
+    public interface StreamWriter {
+        void write(OutputStream out) throws IOException;
+    }
+
+    /**
+     * Writes {@code target} through a temporary file beside it, then moves that over {@code target}.
+     * If {@code writer} fails, the old {@code target} is left untouched and the temporary file removed,
+     * so a failed or interrupted save never leaves a truncated file in place of a good one.
+     */
+    public static void writeAtomically(File target, StreamWriter writer) throws IOException {
+        File tmp = tempFor(target);
+        try {
+            try (OutputStream os = new BufferedOutputStream(new FileOutputStream(tmp))) {
+                writer.write(os);
+            }
+            replace(tmp, target);
+        } catch (Throwable t) {
+            tmp.delete();
+            throw t;
+        }
+    }
+
+    /** The temporary file {@link #writeAtomically} writes before moving it over {@code target}. */
+    public static File tempFor(File target) {
+        return new File(target.getParentFile(), target.getName() + ".tmp");
+    }
+
+    /**
+     * Moves {@code from} over {@code to}, atomically where the file system allows it (a reader sees the
+     * old or the new file, never a partial one).
+     */
+    public static void replace(File from, File to) throws IOException {
+        try {
+            Files.move(from.toPath(), to.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(from.toPath(), to.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
 
     public static void writeFile(byte[] data, File f) throws IOException {
         try (FileOutputStream fos = new FileOutputStream(f)) {

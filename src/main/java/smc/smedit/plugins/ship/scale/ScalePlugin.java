@@ -17,10 +17,12 @@
  **/
 package smc.smedit.plugins.ship.scale;
 
+import smc.smedit.logic.AttachmentLogic;
 import smc.smedit.logic.PluginUtils;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Iterator;
 import java.util.logging.Level;
@@ -33,6 +35,7 @@ import smc.smedit.data.StarMade;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.vecmath.Point3f;
 import smc.smedit.vecmath.Point3i;
@@ -106,7 +109,7 @@ public class ScalePlugin implements IBlocksPlugin {
             b = original.get(xyz);
             Point3f fPoint;
             fPoint = transform(xyz, core, params);
-            log.log(Level.INFO, "  \"+xyz+\" -> ", fPoint);
+            log.log(Level.FINE, "  {0} -> {1}", new Object[]{xyz, fPoint});
             if (b.getBlockID() != Blocks.SHIP_CORE.getId()) {
                 for (int x = 0; x < size.x; x++) {
                     for (int y = 0; y < size.y; y++) {
@@ -123,18 +126,35 @@ public class ScalePlugin implements IBlocksPlugin {
             }
         }
         ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
+        // Text and docks go to the first cell of their block's scaled copy. Wiring can't follow:
+        // scaling turns controllers into the blocks they control (copies would duplicate them).
+        final Point3i at = core;
+        List<String> notes = new ArrayList<>(AttachmentLogic.remap(sm, original, q -> q.equals(at) ? q : round(transform(q, at, params)), false));
+        Logic logic = PluginUtils.getLogic(sm, original, false);
+        if (logic != null && !logic.getControllers().isEmpty()) {
+            logic.setControllers(new ArrayList<>());
+            notes.add(0, "Scaling replaces controllers (computers, the core's links) with plain blocks, "
+                    + "so the wiring was cleared; re-link them in game.");
+        }
+        AttachmentLogic.report(cb, "Check after scaling", notes);
         return modified;
+    }
+
+    private static Point3i round(Point3f f) {
+        return new Point3i(Math.round(f.x), Math.round(f.y), Math.round(f.z));
     }
 
     private void set(Point3f iPoint, int x, int y, int z,
             SparseMatrix<Block> grid, Block b) {
-        x = (int) (iPoint.x + x + .5);
-        y = (int) (iPoint.y + y + .5);
-        z = (int) (iPoint.z + z + .5);
+        // Round to the nearest cell; a cast truncates toward zero, which shifted every negative
+        // coordinate by one onto its neighbour.
+        x = Math.round(iPoint.x + x);
+        y = Math.round(iPoint.y + y);
+        z = Math.round(iPoint.z + z);
         grid.set(x, y, z, b);
     }
 
-    private Point3f transform(Point3i ori, Point3i core, ScaleParameters params) {
+    private static Point3f transform(Point3i ori, Point3i core, ScaleParameters params) {
         Point3f trans;
         trans = new Point3f();
         trans.x = transform(ori.x, core.x, params.getXScale());
@@ -143,11 +163,8 @@ public class ScalePlugin implements IBlocksPlugin {
         return trans;
     }
 
-    private float transform(int ori, int core, float scale) {
-        ori -= core;
-        ori *= scale;
-        ori += core;
-        return ori;
+    private static float transform(int ori, int core, float scale) {
+        return (ori - core) * scale + core; // in float: an int would truncate the scaled offset
     }
 
     private Point3i findCore(SparseMatrix<Block> grid) {

@@ -17,6 +17,7 @@
  **/
 package smc.smedit.plugins.ship.fill;
 
+import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
@@ -114,7 +115,7 @@ public class DeckPlugin implements IBlocksPlugin {
         Set<Integer> xs;
         xs = new HashSet<>();
         int firstX;
-        firstX = 8 - params.getStairwellXGap() / 2 - sx;
+        firstX = ShipLogic.core().x - params.getStairwellXGap() / 2 - sx;
         for (int x = firstX; x < upper.x; x += sx + params.getStairwellXGap()) {
             xs.add(x);
         }
@@ -122,7 +123,7 @@ public class DeckPlugin implements IBlocksPlugin {
             xs.add(x);
         }
         Set<Integer> zs = new HashSet<>();
-        int firstZ = 8 - params.getStairwellZGap() / 2 - sz;
+        int firstZ = ShipLogic.core().z - params.getStairwellZGap() / 2 - sz;
         for (int z = firstZ; z < upper.z; z += sz + params.getStairwellZGap()) {
             zs.add(z);
         }
@@ -206,7 +207,7 @@ public class DeckPlugin implements IBlocksPlugin {
             SparseMatrix<Block> modified, Point3i lower, Point3i upper,
             List<Point3i> interior, Set<Integer> ys) {
         int firstY;
-        firstY = 8 - params.getSpace() / 2 - params.getThickness();
+        firstY = ShipLogic.core().y - params.getSpace() / 2 - params.getThickness(); // decks either side of the core
         // upper decks
         for (int y = firstY; y < upper.y; y += params.getThickness() + params.getSpace()) {
             ys.add(y);
@@ -219,7 +220,7 @@ public class DeckPlugin implements IBlocksPlugin {
         cb.startTask(ys.size());
         for (Integer y : ys) {
             for (int t = 0; t < params.getThickness(); t++) {
-                placeDeck(modified, y, interior, params.getMaterial());
+                placeDeck(modified, y + t, interior, params.getMaterial());
             }
             cb.workTask(1);
         }

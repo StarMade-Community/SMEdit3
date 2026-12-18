@@ -643,7 +643,8 @@ public class BlockTypeColors {
     public static BufferedImage getTextureImage(int textureID) {
         int j = textureID % 256 % 16;
         int k = textureID % 256 / 16;
-        BufferedImage map = mTextureMaps.get(textureID / 256);
+        // Clamped: with no textures installed there is one plain stand-in sheet.
+        BufferedImage map = mTextureMaps.get(Math.min(textureID / 256, mTextureMaps.size() - 1));
         int hScale = map.getWidth() / 16;
         int vScale = map.getHeight() / 16;
         BufferedImage localBufferedImage = map.getSubimage(j * hScale, k * vScale, hScale, vScale);
@@ -846,10 +847,12 @@ public class BlockTypeColors {
                     }
                 }
             }
+            // Only a load that found the block config is kept: without an install (or before the
+            // StarMade folder is chosen) the next call tries again rather than keeping nothing.
+            mBlockIconsLoaded = true;
         } catch (IOException e) {
             log.log(Level.WARNING, e.toString(), e);
         }
-        mBlockIconsLoaded = true;
     }
 
     private static void loadTextureMaps() throws IOException {
@@ -868,6 +871,12 @@ public class BlockTypeColors {
         // without holding ~4x the memory that the 256px sheets would (they'd only
         // be downscaled away anyway). Fall back to 256 then 64 if 128 is absent.
         File packDir = new File(StarMadeLogic.getInstance().getBaseDir(), "data/textures/block/" + pack);
+        if (!new File(packDir, "64/t000.png").exists() && !new File(packDir, "128/t000.png").exists()
+                && !new File(packDir, "256/t000.png").exists() && !"Default".equals(pack)) {
+            log.warning("Texture pack \"" + pack + "\" not found; using Default");
+            packDir = new File(StarMadeLogic.getInstance().getBaseDir(), "data/textures/block/Default");
+        }
+        mTextureMaps.clear(); // a retry after a failed load must not append the sheets twice
         String res = "64";
         for (String candidate : new String[] {"128", "256", "64"}) {
             if (new File(packDir, candidate + "/t000.png").exists()) {
@@ -882,6 +891,17 @@ public class BlockTypeColors {
             }
             BufferedImage img = ImageIO.read(f);
             mTextureMaps.add(img);
+        }
+        if (mTextureMaps.isEmpty()) {
+            // No install, or no textures in it: one plain sheet keeps the atlas valid (blocks draw in
+            // flat grey) instead of a divide by zero that stopped the editor window from opening.
+            log.warning("No block textures found under " + packDir + "; blocks will be drawn untextured");
+            BufferedImage blank = new BufferedImage(16 * 16, 16 * 16, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D bg = blank.createGraphics();
+            bg.setColor(Color.GRAY);
+            bg.fillRect(0, 0, blank.getWidth(), blank.getHeight());
+            bg.dispose();
+            mTextureMaps.add(blank);
         }
         int numTextures = 16 * 16 * mTextureMaps.size();
         mAllTexturesImagesPerSide = (int) Math.ceil(Math.sqrt(numTextures));

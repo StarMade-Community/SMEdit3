@@ -190,6 +190,9 @@ public final class SceneModel {
             return;
         }
         mActiveId = o.getId();
+        // The selection is cells of the previous object's grid; kept, the selection edits (Delete
+        // Selected, Fill, ...) would act on this object's blocks at those coordinates.
+        mStarMade.getSelection().clear();
         mInternalSwap = true;
         try {
             StarMadeLogic.setModel(o.getGrid());
@@ -246,7 +249,9 @@ public final class SceneModel {
         boolean newLoad = spec != null && spec != mLastSpec; // open, not an undo/redo/plugin swap
         mLastSpec = spec;
         if (newLoad) {
-            // Opening a fresh blueprint starts a document not yet bound to a scene file.
+            // Opening a fresh blueprint starts a document not yet bound to a scene file, and the old
+            // selection's cells mean nothing in it.
+            mStarMade.getSelection().clear();
             mSceneFile = null;
             clearDockHistory(); // it replaces the active object's grid and children outside the history
         }
@@ -350,18 +355,34 @@ public final class SceneModel {
     /** {@link #importObject(String, SparseMatrix, Smbp5Logic.EntityKind)}, saving back to {@code spec}. */
     public SceneObject importObject(String name, SparseMatrix<Block> grid, Smbp5Logic.EntityKind kind,
             ShipSpec spec) {
+        // Like openEntity, an import takes the place of a lone empty placeholder (the blank
+        // left by startup or by removing the last object) instead of landing beside it.
+        SceneObject placeholder = loneEmptyPlaceholder();
+        int count = placeholder == null ? mScene.getObjects().size() : 0;
         SceneObject o = new SceneObject();
         o.setSaveTarget(spec);
-        o.setName(name == null || name.isEmpty() ? "Object " + (mScene.getObjects().size() + 1) : name);
+        o.setName(name == null || name.isEmpty() ? "Object " + (count + 1) : name);
         o.setGrid(grid);
         o.setKind(kind);
         Matrix4f t = o.getTransform();
         t.setIdentity();
-        t.m03 = IMPORT_SPACING * mScene.getObjects().size();
+        t.m03 = IMPORT_SPACING * count;
         checkpointScene();
-        mScene.getObjects().add(o);
+        if (placeholder == null) {
+            mScene.getObjects().add(o);
+        } else {
+            mScene.getObjects().set(0, o);
+            for (SceneGroup g : mScene.getGroups()) {
+                Collections.replaceAll(g.getMemberIds(), placeholder.getId(), o.getId());
+            }
+        }
         adoptLoaded(o); // after placing it: its docked children are placed relative to it
-        fireChanged();
+        if (placeholder != null && isActive(placeholder)) {
+            mActiveId = null;
+            setActive(o); // the document it replaced was the editable one; fires
+        } else {
+            fireChanged();
+        }
         return o;
     }
 
@@ -421,6 +442,17 @@ public final class SceneModel {
             return;
         }
         checkpointScene();
+        // Take it off its parent's rail: the parent's meta still listing it would bring it back on
+        // the next save (its ATTACHED_n folder is still on disk) and on reopen.
+        SceneObject parent = mScene.objectById(o.getDockParentId());
+        if (o.getAttachedName() != null && parent != null && parent.getMeta() != null) {
+            parent.getMeta().removeRailChild(o.getAttachedName());
+        }
+        // What was docked on it stays, released where it is, rather than pointing at a removed parent.
+        for (SceneObject child : new ArrayList<>(mScene.childrenOf(o.getId()))) {
+            release(child, o);
+            child.setDockParentId(null);
+        }
         detach(o);
     }
 
@@ -431,16 +463,26 @@ public final class SceneModel {
         }
         if (o.getId().equals(mActiveId)) {
             List<SceneObject> rest = mScene.getObjects();
-            if (rest.isEmpty()) {
-                mActiveId = null;
-            } else {
-                // Reactivate another object so there is always an editable document.
-                mActiveId = null;
-                setActive(rest.get(0));
-                return; // setActive already fired
-            }
+            // Reactivate another object so there is always an editable document. With none
+            // left, a blank one takes over: the model grid is what the viewport draws and
+            // the tools edit, so leaving it pointed at the removed object would keep that
+            // object on screen (and editable) with no row in the scene.
+            mActiveId = null;
+            setActive(rest.isEmpty() ? addBlankObject() : rest.get(0));
+            return; // setActive already fired
         }
         fireChanged();
+    }
+
+    /** Adds an empty object, like the startup blank document; opening an entity replaces it. */
+    private SceneObject addBlankObject() {
+        SceneObject o = new SceneObject();
+        o.getTransform().setIdentity();
+        o.setName("Object 1");
+        o.setGrid(new SparseMatrix<>());
+        o.setPlaceholder(true); // scene saves leave it out while it stays empty
+        mScene.getObjects().add(o);
+        return o;
     }
 
     public void renameObject(SceneObject o, String name) {
@@ -466,19 +508,24 @@ public final class SceneModel {
                 return;
             }
             checkpointDock(Map.of());
-            if (child.getAttachedName() != null) {
-                if (child.getMeta() != null) {
-                    child.getMeta().markRailChanged(); // a root again: its saved rail bounds are recomputed
-                }
-                // Leaving its rail: the old parent no longer lists it, and it keeps its place in space.
-                if (old != null && old.getMeta() != null) {
-                    old.getMeta().removeRailChild(child.getAttachedName());
-                }
-                child.setAttachedName(null);
-                child.setVisible(true);
-            }
+            release(child, old);
             child.setDockParentId(parent == null ? null : parent.getId());
             fireChanged();
+        }
+    }
+
+    /** Takes {@code child} off {@code old}'s rail, if it is rail-docked there; it keeps its place in space. */
+    private void release(SceneObject child, SceneObject old) {
+        if (child.getAttachedName() != null) {
+            if (child.getMeta() != null) {
+                child.getMeta().markRailChanged(); // a root again: its saved rail bounds are recomputed
+            }
+            // Leaving its rail: the old parent no longer lists it.
+            if (old != null && old.getMeta() != null) {
+                old.getMeta().removeRailChild(child.getAttachedName());
+            }
+            child.setAttachedName(null);
+            child.setVisible(true);
         }
     }
 
@@ -1084,11 +1131,9 @@ public final class SceneModel {
             List<SceneObject> roots = mScene.roots();
             first = roots.isEmpty() ? mScene.getObjects().get(0) : roots.get(0);
         }
-        if (first != null) {
-            setActive(first); // fires + swaps the model
-        } else {
-            fireChanged();
-        }
+        // An empty scene still gets a blank document, so the previous scene's grid
+        // doesn't stay behind as the model.
+        setActive(first != null ? first : addBlankObject()); // fires + swaps the model
     }
 
     // ---- helpers ----

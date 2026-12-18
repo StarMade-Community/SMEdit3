@@ -48,6 +48,20 @@ public final class SceneObject {
     private String dockParentId;
     private final Matrix4f transform = new Matrix4f();
 
+    /**
+     * True for the blank document the editor adds itself when a scene would otherwise have no
+     * object to edit. Not persisted: a scene save leaves it out while it is still empty.
+     */
+    private boolean placeholder;
+
+    public boolean isPlaceholder() {
+        return placeholder;
+    }
+
+    public void setPlaceholder(boolean placeholder) {
+        this.placeholder = placeholder;
+    }
+
     /** The object's own origin-relative block grid. */
     private SparseMatrix<Block> grid = new SparseMatrix<>();
     /** Preserved control map, when this object came from a blueprint. May be {@code null}. */

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import smc.smedit.ui.lwjgl.PickMatrices;
 import smc.smedit.util.jgl.obj.JGLGroup;
@@ -115,6 +116,26 @@ public final class DrawLogic {
     }
 
     /**
+     * The {@code {near, far}} clip distances for {@code view}: the scene's defaults,
+     * with the far plane pushed out to cover {@code bounds} ({@code {x, y, z,
+     * radius}}, world space; null for none) and the near plane pulled up towards
+     * the content when the camera stands well back from it, which keeps depth
+     * precision as the range grows.
+     */
+    static float[] clipRange(Matrix4f view, float[] bounds, float minZ, float maxZ) {
+        if (bounds == null) {
+            return new float[]{minZ, maxZ};
+        }
+        // How far in front of the eye the content's centre is.
+        float depth = -view.transformPosition(bounds[0], bounds[1], bounds[2], new Vector3f()).z;
+        float radius = bounds[3];
+        float far = Math.max(maxZ, depth + radius);
+        // A quarter of the gap to the content: room for things drawn outside its bounds.
+        float near = Math.max(minZ, (depth - radius) * 0.25f);
+        return new float[]{near, far};
+    }
+
+    /**
      * Draws the scene from {@code view} into the logical rectangle {@code r}
      * (top-left origin), capturing its matrices into pick slot {@code slot} (-1: none).
      */
@@ -126,12 +147,13 @@ public final class DrawLogic {
         int[] viewport = {r[0], canvasH - r[1] - r[3], r[2], r[3]};
         drawSky(device, scene, view, aspect, viewport, tick);
         Matrix4f proj = new Matrix4f();
+        float[] clip = clipRange(view, scene.getContentBounds(), scene.getMinZ(), scene.getMaxZ());
         if (ortho) {
             float hh = orthoHalfHeight > 0f ? orthoHalfHeight : 1f;
-            proj.setOrtho(-hh * aspect, hh * aspect, -hh, hh, scene.getMinZ(), scene.getMaxZ());
+            // Depth is linear here, so the near plane can stay put.
+            proj.setOrtho(-hh * aspect, hh * aspect, -hh, hh, scene.getMinZ(), clip[1]);
         } else {
-            proj.setPerspective((float) Math.toRadians(scene.getFieldOfView()), aspect,
-                    scene.getMinZ(), scene.getMaxZ());
+            proj.setPerspective((float) Math.toRadians(scene.getFieldOfView()), aspect, clip[0], clip[1]);
         }
         // The camera node's own transform is the view: draw its children under ours.
         JGLNode camera = scene.getNode();

@@ -5,9 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
@@ -17,9 +15,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.Set;
 import java.util.zip.InflaterInputStream;
 
+import smc.smedit.logic.utils.FileUtils;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
 import smc.smedit.vecmath.Point3i;
@@ -332,9 +332,11 @@ public final class BlueprintMeta {
      */
     public void write(File dir, boolean keepAllSections) throws IOException {
         if (modMappings != null) {
-            Files.write(new File(dir, MOD_MAPPINGS).toPath(), modMappings);
+            FileUtils.writeAtomically(new File(dir, MOD_MAPPINGS), os -> os.write(modMappings));
         }
-        try (OutputStream os = new FileOutputStream(new File(dir, "meta.smbpm"))) {
+        // Through a temporary file: a failed write must not truncate the blueprint's only meta (a
+        // truncated one is dropped on the next load, and with it every rail dock and block text).
+        FileUtils.writeAtomically(new File(dir, "meta.smbpm"), os -> {
             DataOutputStream out = new DataOutputStream(os);
             out.writeInt(version);
             for (Section s : sections) {
@@ -351,7 +353,7 @@ public final class BlueprintMeta {
                 out.write(manager);
             }
             out.flush();
-        }
+        });
     }
 
     /**
@@ -473,14 +475,24 @@ public final class BlueprintMeta {
      * relocating the core. Does nothing when this meta has no text this reader can rewrite.
      */
     public void moveText(Point3i delta) throws IOException {
+        mapText(p -> new Point3i(p.x + delta.x, p.y + delta.y, p.z + delta.z));
+    }
+
+    /**
+     * Moves every block text from position p to {@code map.apply(p)}; text whose block maps to null
+     * (it no longer exists) is dropped.
+     */
+    public void mapText(UnaryOperator<Point3i> map) throws IOException {
         int[] span = textSpan();
         if (span == null) {
             return;
         }
         Map<Long, String> entries = new LinkedHashMap<>();
         rawText().forEach((key, value) -> {
-            Point3i p = position(key);
-            entries.put((key & ~0xFFFFFFFFFFFFL) | TemplateLogic.pack(p.x + delta.x, p.y + delta.y, p.z + delta.z), value);
+            Point3i to = map.apply(position(key));
+            if (to != null) {
+                entries.put((key & ~0xFFFFFFFFFFFFL) | TemplateLogic.pack(to.x, to.y, to.z), value);
+            }
         });
         writeText(entries, span);
     }

@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.StringTokenizer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -66,55 +65,62 @@ public class OBJLogic {
                 if (inbuf == null) {
                     break;
                 }
-                if (inbuf.startsWith("v ")) {   // vertex
-                    StringTokenizer st;
-                    st = new StringTokenizer(inbuf, " ");
-                    if (st.countTokens() != 4) {
+                inbuf = inbuf.trim();
+                if (inbuf.startsWith("v ") || inbuf.startsWith("v\t")) {   // vertex
+                    // x y z, optionally followed by w and/or vertex colors
+                    String[] tok = inbuf.split("\\s+");
+                    if (tok.length < 4) {
                         log.log(Level.WARNING, "Unrecognized vertex line '" + inbuf + "'");
-                        break;
+                        verts.add(null); // keep later indices aligned; faces using it are dropped
+                        continue;
                     }
-                    st.nextToken(); // skip label
                     Point3f v;
                     v = new Point3f();
-                    v.x = Float.parseFloat(st.nextToken());
-                    v.y = Float.parseFloat(st.nextToken());
-                    v.z = Float.parseFloat(st.nextToken());
+                    v.x = Float.parseFloat(tok[1]);
+                    v.y = Float.parseFloat(tok[2]);
+                    v.z = Float.parseFloat(tok[3]);
                     verts.add(v);
-                } else if (inbuf.startsWith("vt ")) {   // vertex texture
-                    StringTokenizer st;
-                    st = new StringTokenizer(inbuf, " ");
-                    if (st.countTokens() != 3) {
-                        log.log(Level.WARNING, "Unrecognized vertex texture line '" + inbuf + "'");
-                        break;
-                    }
-                    st.nextToken(); // skip label
+                } else if (inbuf.startsWith("vt ") || inbuf.startsWith("vt\t")) {   // vertex texture
+                    // u [v [w]]
+                    String[] tok = inbuf.split("\\s+");
                     Point2f v;
                     v = new Point2f();
-                    v.x = Float.parseFloat(st.nextToken());
-                    v.y = Float.parseFloat(st.nextToken());
+                    if (tok.length < 2) {
+                        log.log(Level.WARNING, "Unrecognized vertex texture line '" + inbuf + "'");
+                    } else {
+                        v.x = Float.parseFloat(tok[1]);
+                        if (tok.length > 2) {
+                            v.y = Float.parseFloat(tok[2]);
+                        }
+                    }
                     textures.add(v);
-                } else if (inbuf.startsWith("f ")) {   // poly
+                } else if (inbuf.startsWith("f ") || inbuf.startsWith("f\t")) {   // poly
                     List<Point3f> points;
                     points = new ArrayList<>();
                     List<Point2f> uvs;
                     uvs = new ArrayList<>();
-                    StringTokenizer st;
-                    st = new StringTokenizer(inbuf, " ");
-                    st.nextToken(); // skip label
-                    while (st.hasMoreTokens()) {
-                        String v;
-                        v = st.nextToken();
-                        StringTokenizer st2;
-                        st2 = new StringTokenizer(v, "/");
-                        if (st2.hasMoreTokens()) {
-                            int idx;
-                            idx = Integer.parseInt(st2.nextToken());
-                            points.add(verts.get(idx - 1));
-                            if (st2.hasMoreTokens()) {
-                                idx = Integer.parseInt(st2.nextToken());
-                                uvs.add(textures.get(idx - 1));
-                            }
+                    String[] tok = inbuf.split("\\s+");
+                    for (int i = 1; i < tok.length; i++) {
+                        // v, v/vt, v//vn or v/vt/vn. Split (rather than tokenize) so the
+                        // empty vt field in "v//vn" isn't mistaken for the normal index.
+                        String[] ref = tok[i].split("/", -1);
+                        Point3f p = resolve(verts, ref[0]);
+                        if (p == null) {
+                            // Fanning the remaining vertices would import a different shape,
+                            // so the whole face goes.
+                            log.log(Level.WARNING, "Bad vertex reference '" + tok[i] + "'; skipping face '"
+                                    + inbuf + "'");
+                            points.clear();
+                            break;
                         }
+                        points.add(p);
+                        Point2f uv = ref.length > 1 ? resolve(textures, ref[1]) : null;
+                        if (uv != null) {
+                            uvs.add(uv);
+                        }
+                    }
+                    if (uvs.size() != points.size()) {
+                        uvs.clear(); // no (or incomplete) texture coordinates on this face
                     }
                     for (int third = 2; third < points.size(); third++) {
                         Triangle3f tri;
@@ -148,6 +154,21 @@ public class OBJLogic {
             }
         }
         return hull;
+    }
+
+    /** Looks up a 1-based (or negative, relative-to-end) OBJ index; null if absent or out of range. */
+    private static <T> T resolve(List<T> list, String ref) {
+        if (ref.isEmpty()) {
+            return null;
+        }
+        int idx;
+        try {
+            idx = Integer.parseInt(ref);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        idx = (idx < 0) ? list.size() + idx : idx - 1;
+        return (idx >= 0 && idx < list.size()) ? list.get(idx) : null;
     }
 
     private static void ensureImage(OBJMaterial material) {

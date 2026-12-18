@@ -128,8 +128,7 @@ public class DuplicatePlugin implements IBlocksPlugin {
             }
             short ori;
             ori = b.getOrientation();
-            b = new Block(b.getBlockID());
-            b.setOrientation(ori);
+            b = new Block(b); // a copy: keeps orientation, hit points, active state
             if (!ShapeTable.transform(b, ShapeTable.mirror(0))) {
                 log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + ori);
             }
@@ -190,8 +189,7 @@ public class DuplicatePlugin implements IBlocksPlugin {
             }
             short ori;
             ori = b.getOrientation();
-            b = new Block(b.getBlockID());
-            b.setOrientation(ori);
+            b = new Block(b); // a copy: keeps orientation, hit points, active state
             if (!ShapeTable.transform(b, ShapeTable.mirror(1))) {
                 log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + ori);
             }
@@ -239,7 +237,7 @@ public class DuplicatePlugin implements IBlocksPlugin {
             if (b.getBlockID() == Blocks.SHIP_CORE.getId()) {
                 continue;
             }
-            if (params.getXReflect() > 0) {
+            if (params.getZReflect() > 0) {
                 int delta;
                 delta = upper.z - xyz.z;
                 xyz.z = upper.z + 1 + delta;
@@ -248,10 +246,9 @@ public class DuplicatePlugin implements IBlocksPlugin {
                 delta = xyz.z - lower.z;
                 xyz.z = lower.z - 1 - delta;
             }
-            b = new Block(b.getBlockID());
             short ori;
             ori = b.getOrientation();
-            b.setOrientation(ori);
+            b = new Block(b); // a copy: keeps orientation, hit points, active state
             if (!ShapeTable.transform(b, ShapeTable.mirror(2))) {
                 log.log(Level.WARNING, "Could not mirror block " + b.getBlockID() + " ori=" + ori);
             }

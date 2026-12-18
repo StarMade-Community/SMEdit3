@@ -30,6 +30,7 @@ import javax.swing.JFrame;
 
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
+import smc.smedit.logic.PluginUtils;
 import smc.smedit.logic.RunnableLogic;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.logic.utils.ConvertLogic;
@@ -92,6 +93,7 @@ public class BlocksPluginAction extends GenericAction {
                                     sm.getSceneModel().openEntity(importName(), modified, null);
                                     mPanel.getUndoer().clear(); // no cross-object undo yet
                                 } else {
+                                    PluginUtils.handOver(sm, original, modified); // keep wiring and meta
                                     StarMadeLogic.setModel(modified);
                                 }
                             } else {
@@ -110,6 +112,8 @@ public class BlocksPluginAction extends GenericAction {
                                     description.toString(), ((PluginProgressDlg) cb).getError());
                         } else {
                         }
+                    } catch (PluginProgressDlg.Cancelled c) {
+                        throw c; // a stop the user asked for, not an error
                     } catch (Throwable t) {
                         DlgError.showError(getFrame(), "Error executing plugin",
                                 composeDescription(params), t);

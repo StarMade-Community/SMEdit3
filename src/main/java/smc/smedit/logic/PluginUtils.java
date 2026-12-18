@@ -125,6 +125,26 @@ public class PluginUtils {
         }
     }
 
+    /**
+     * Carries {@code from}'s wiring and meta over to {@code to}, a plugin's or script's result that
+     * replaces it as the same ship. Without this the scene treats the new grid as a different ship
+     * and drops them (see {@code SceneModel.onExternalModelChanged}), so the next save would lose
+     * every control link, block text and rail dock. Call before {@link StarMadeLogic#setModel}.
+     */
+    public static void handOver(StarMade sm, SparseMatrix<Block> from, SparseMatrix<Block> to) {
+        if (from == null || to == null || from == to) {
+            return;
+        }
+        Logic logic = getLogic(sm, from, false);
+        if (logic != null) {
+            sm.setLoadedLogic(logic, to);
+        }
+        BlueprintMeta meta = getMeta(sm, from);
+        if (meta != null) {
+            sm.setLoadedMeta(meta, to);
+        }
+    }
+
     /** The scene object whose grid this is (only the active one can be edited), or null. */
     public static SceneObject owner(StarMade sm, SparseMatrix<Block> grid) {
         SceneObject obj = sm.getSceneModel() == null ? null : sm.getSceneModel().getActiveObject();

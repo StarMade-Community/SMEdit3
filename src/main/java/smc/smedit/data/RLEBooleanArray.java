@@ -227,7 +227,7 @@ public class RLEBooleanArray implements Iterable<Integer>
             hit.mHighCell = null;
             return true;
         }
-        if (hit.mLowCell[0] <= targetValue)
+        if (hit.mHighCell[0] <= targetValue)
         {   // target is in high range
             hit.mTargetFound = true;
             hit.mTargetCellIdx = hit.mHighCellIdx;

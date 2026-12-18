@@ -144,7 +144,7 @@ public class MaterialPlugin implements IBlocksPlugin {
     private boolean doWeReplace(int y, int lowY, int highY, Block b) {
         MaterialEntry oldEntry = mOldBlockMap.get(b.getBlockID());
         if (oldEntry == null) {
-            oldEntry = mOldBlockMap.get(-1);
+            oldEntry = mOldBlockMap.get((short) -1); // the "*" wildcard (an int key never matches)
             if (oldEntry == null) {
                 return false;
             }

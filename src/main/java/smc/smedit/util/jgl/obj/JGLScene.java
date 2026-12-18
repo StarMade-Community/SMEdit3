@@ -41,6 +41,7 @@ public class JGLScene {
     private float mFieldOfView;
     private float mMinZ;
     private float mMaxZ;
+    private volatile float[] mContentBounds;
     private JGLColorMaterialFace mColorMaterialFace;
     private JGLColorMaterialMode mColorMaterialMode;
     private Color4f mMaterialAmbient;
@@ -161,6 +162,19 @@ public class JGLScene {
 
     public void setFieldOfView(float fieldOfView) {
         mFieldOfView = fieldOfView;
+    }
+
+    /**
+     * The sphere enclosing everything drawn, as {@code {x, y, z, radius}} in world
+     * space, or null when unknown. The renderer fits the clip planes to it, so a
+     * scene larger than {@link #getMaxZ()} is not cut off.
+     */
+    public float[] getContentBounds() {
+        return mContentBounds;
+    }
+
+    public void setContentBounds(float[] bounds) {
+        mContentBounds = bounds;
     }
 
     public float getMinZ() {

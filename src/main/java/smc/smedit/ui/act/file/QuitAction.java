@@ -41,6 +41,9 @@ public class QuitAction extends GenericAction {
 
     @Override
     public void actionPerformed(ActionEvent ev) {
+        if (!mFrame.safeClose()) {
+            return; // same prompt as the close button and the macOS Quit menu
+        }
         mFrame.dispose();
         log.fine("Exit");
         System.exit(0);

@@ -20,6 +20,7 @@ package smc.smedit.logic;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 
 import smc.smedit.mods.IRunnableWithProgress;
 import smc.smedit.ui.DlgError;
@@ -30,29 +31,47 @@ public class RunnableLogic {
 
     private static final Logger log = Logger.getLogger(RunnableLogic.class.getName());
 
+    /**
+     * Runs {@code runnable} on a worker thread. A progress dialog (modal, with Cancel) appears if the
+     * work takes more than a second; quicker work shows nothing and returns as soon as it is done.
+     * Failures are shown to the user; a Cancel is not a failure.
+     */
     public static void run(JFrame frame, String title, final IRunnableWithProgress runnable) {
         final PluginProgressDlg progress = new PluginProgressDlg(frame, title);
         Thread t = new Thread(title) {
             @Override
             public void run() {
-                runnable.run(progress);
-                progress.dispose();
+                try {
+                    runnable.run(progress);
+                } catch (PluginProgressDlg.Cancelled e) {
+                    log.fine(title + " canceled");
+                } catch (Throwable e) {
+                    log.log(Level.WARNING, title + " failed", e);
+                    if (progress.getError() == null) {
+                        progress.setError(e);
+                    }
+                } finally {
+                    // On the EDT: it closes the modal dialog even when that is shown after this runs.
+                    SwingUtilities.invokeLater(progress::dispose);
+                }
             }
         };
         t.start();
         try {
-            Thread.sleep(1000);
+            t.join(1000); // returns as soon as the work is done: quick work doesn't block the UI for long
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
         if (t.isAlive() && !progress.isPleaseCancel()) {
-            progress.setVisible(true);
-            try {
-                t.join();
-            } catch (InterruptedException e) {
-                log.log(Level.WARNING, "run failed!", e);
-            }
+            progress.setVisible(true); // modal: returns once the worker's dispose runs
         }
-        if (!t.isAlive() && progress.getError() != null) {
+        try {
+            t.join();
+        } catch (InterruptedException e) {
+            log.log(Level.WARNING, "run failed!", e);
+            Thread.currentThread().interrupt();
+        }
+        if (progress.getError() != null) {
             String errorTitle = progress.getErrorTitle() != null ? progress.getErrorTitle() : title + " failed";
             DlgError.showError(frame, errorTitle, progress.getErrorDescription(), progress.getError());
         }

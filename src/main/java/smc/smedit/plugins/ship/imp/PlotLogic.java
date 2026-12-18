@@ -41,7 +41,6 @@ import smc.smedit.logic.utils.ShortUtils;
 import smc.smedit.logic.utils.XMLUtils;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
-import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ui.BlockTypeColors;
 import smc.smedit.util.Paths;
 import smc.smedit.vecmath.Color3f;
@@ -88,8 +87,7 @@ public class PlotLogic {
             }
             cb.workTask(1);
         }
-        ShipLogic.ensureCore(modified);
-        cb.endTask();
+        cb.endTask(); // the caller places the core, as the entity type requires
     }
 
     private static short uvToColor(Point2f uv, BufferedImage img) {
@@ -108,13 +106,9 @@ public class PlotLogic {
         Point3f fA;
         fA = new Point3f(f);
         fA = Point3fLogic.scale(fA, scale);
-        Point3i iA;
-        iA = new Point3i(fA);
-        iA.sub(center);
-        iA.x += 8;
-        iA.y += 8;
-        iA.z += 8;
-        return iA;
+        // The hull is built around the origin: place it on the grid centre it was asked for.
+        return new Point3i(Math.round(fA.x) + center.x, Math.round(fA.y) + center.y,
+                Math.round(fA.z) + center.z);
     }
 
     public static void drawTriangle(SparseMatrix<Block> grid, Point3i a, Point3i b, Point3i c, short color) {

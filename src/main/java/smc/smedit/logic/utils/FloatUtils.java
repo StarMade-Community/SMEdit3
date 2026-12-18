@@ -35,9 +35,22 @@ public class FloatUtils {
         return parseFloat(o.toString());
     }
 
+    /**
+     * Parses a number, exponent form included ({@code -4.37e-08}), ignoring any trailing junk after
+     * it (a unit, a stray character); 0 when there is no number.
+     */
     public static float parseFloat(String str) {
+        if (str == null) {
+            return 0;
+        }
+        str = str.trim();
         try {
-            int o = StringUtils.indexNotOf(str, "-+0123456789.");
+            return Float.parseFloat(str);
+        } catch (NumberFormatException e) {
+            // fall through: trim trailing junk
+        }
+        try {
+            int o = StringUtils.indexNotOf(str, "-+0123456789.eE");
             if (o >= 0) {
                 str = str.substring(0, o);
             }

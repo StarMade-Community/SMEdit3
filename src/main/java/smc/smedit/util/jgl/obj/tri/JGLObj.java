@@ -165,6 +165,10 @@ public class JGLObj extends JGLNode {
     }
 
     public void setNormals(Collection<?> normals) {
+        if (normals.isEmpty()) {
+            setNormals(new float[0]); // an empty mesh (e.g. a blank object's grid)
+            return;
+        }
         Object first = normals.iterator().next();
         if (first instanceof Point3f) {
             float[] cs = new float[normals.size() * 3];
@@ -192,6 +196,10 @@ public class JGLObj extends JGLNode {
     }
 
     public void setTextures(Collection<?> textures) {
+        if (textures.isEmpty()) {
+            setTextures(new float[0]); // an empty mesh (e.g. a blank object's grid)
+            return;
+        }
         Object first = textures.iterator().next();
         if (first instanceof Point2f) {
             float[] cs = new float[textures.size() * 2];
@@ -225,6 +233,10 @@ public class JGLObj extends JGLNode {
     }
 
     public void setColors(Collection<?> colors) {
+        if (colors.isEmpty()) {
+            setColors(new float[0]); // an empty mesh (e.g. a blank object's grid)
+            return;
+        }
         Object first = colors.iterator().next();
         if (first instanceof Tuple4f) {
             float[] cs = new float[colors.size() * 4];

@@ -36,6 +36,7 @@ import smc.smedit.scene.SceneLogic;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.ui.RenderFrame;
 import smc.smedit.ui.act.GenericAction;
+import smc.smedit.ui.act.plugin.PluginProgressDlg;
 import smc.smedit.ui.logic.ShipSpec;
 
 /**
@@ -69,11 +70,32 @@ public class SaveAsBlueprintAction extends GenericAction {
         if (StringUtils.isTrivial(name)) {
             return;
         }
+        name = name.trim();
+        // The name becomes a folder under blueprints/: a path in it would save somewhere else.
+        if (name.equals(".") || name.equals("..") || name.contains("/") || name.contains("\\")
+                || name.contains(File.separator)) {
+            JOptionPane.showMessageDialog(mFrame, "A blueprint name cannot contain \"/\" or \"\\\" or be \".\" or \"..\".",
+                    "Invalid Name", JOptionPane.WARNING_MESSAGE);
+            actionPerformed(ev);
+            return;
+        }
         File prints;
         if (mDef) {
             prints = new File(StarMadeLogic.getInstance().getBaseDir(), "blueprints-default");
         } else {
             prints = new File(StarMadeLogic.getInstance().getBaseDir(), "blueprints");
+        }
+        File target = new File(prints, name);
+        boolean ownFolder = oriSpec.getFile() != null
+                && oriSpec.getFile().getAbsoluteFile().equals(target.getAbsoluteFile());
+        if (target.exists() && !ownFolder) {
+            int n = JOptionPane.showConfirmDialog(mFrame,
+                    "A blueprint named \"" + name + "\" already exists. Replace it?",
+                    "Replace Blueprint", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (n != JOptionPane.YES_OPTION) { // No, Esc and the window X all keep it
+                actionPerformed(ev);
+                return;
+            }
         }
         StarMade sm = StarMadeLogic.getInstance();
         SceneObject obj = PluginUtils.owner(sm, StarMadeLogic.getModel());
@@ -83,7 +105,7 @@ public class SaveAsBlueprintAction extends GenericAction {
         if (format == null) {
             return;
         }
-        File dir = new File(prints, name);
+        File dir = target;
         final ShipSpec spec = new ShipSpec();
         spec.setType(mDef ? ShipSpec.DEFAULT_BLUEPRINT : ShipSpec.BLUEPRINT);
         spec.setKind(PluginUtils.getKind(StarMadeLogic.getInstance(), StarMadeLogic.getModel()));
@@ -94,6 +116,9 @@ public class SaveAsBlueprintAction extends GenericAction {
             @Override
             public void run(IPluginCallback cb) {
                 BlueprintLogic.saveBlueprint(StarMadeLogic.getModel(), spec, mDef, format.version(), format.strip(), cb);
+                if (cb instanceof PluginProgressDlg dlg && dlg.getError() != null) {
+                    return; // failed: Save keeps writing where it did, not to a broken folder
+                }
                 // From now on Save writes this object here.
                 SwingUtilities.invokeLater(() -> {
                     if (obj != null) {

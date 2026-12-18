@@ -30,6 +30,7 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import java.util.zip.Inflater;
 
 import net.jpountz.lz4.LZ4Factory;
 
+import smc.smedit.logic.utils.FileUtils;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.Chunk;
@@ -215,7 +217,7 @@ public final class Smd3Logic {
     /**
      * Writes a {@link SparseMatrix} of blocks to {@code .smd3} region files in
      * {@code dataDir}, named {@code <baseName>.<fx>.<fy>.<fz>.smd3}. Existing
-     * {@code .smd3}/{@code .smd2} files for this blueprint are removed first.
+     * {@code .smd3}/{@code .smd2} files for this blueprint are replaced only once every new file is written.
      */
     public static void writeFiles(SparseMatrix<Block> grid, File dataDir, String baseName) throws IOException {
         writeFiles(grid, dataDir, baseName, existingVersion(dataDir));
@@ -227,26 +229,42 @@ public final class Smd3Logic {
         if (version != VERSION && version != VERSION_6) {
             throw new IOException("Cannot write .smd3 version " + version);
         }
-        final File[] existing = dataDir.listFiles();
-        if (existing != null) {
-            // DATA holds one blueprint's data, whatever its files are named: clear all of it (and the
-            // AppleDouble companions) so no stale region is left beside the new files.
-            for (final File f : existing) {
-                if (f.getName().endsWith(".smd3") || f.getName().endsWith(".smd2")) {
-                    f.delete();
-                }
-            }
-        }
         final Map<Point3i, List<Smd3Segment>> byRegion = new HashMap<>();
         for (final Smd3Segment seg : segmentsFromGrid(grid)) {
             byRegion.computeIfAbsent(regionIndex(seg.x, seg.y, seg.z), k -> new ArrayList<>()).add(seg);
         }
-        for (final Map.Entry<Point3i, List<Smd3Segment>> e : byRegion.entrySet()) {
-            final Point3i f = e.getKey();
-            final File out = new File(dataDir, baseName + "." + f.x + "." + f.y + "." + f.z + ".smd3");
-            try (OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
-                writeRegionFile(e.getValue(), os, version);
+        // Encode and write every region to a temporary file first. Only once all of them are written
+        // are the old files replaced, so a failure part-way (a block that cannot be encoded, a full
+        // segment sector, a full disk) leaves the previous block data intact.
+        final Map<File, File> staged = new LinkedHashMap<>(); // temporary -> final
+        try {
+            for (final Map.Entry<Point3i, List<Smd3Segment>> e : byRegion.entrySet()) {
+                final Point3i f = e.getKey();
+                final File out = new File(dataDir, baseName + "." + f.x + "." + f.y + "." + f.z + ".smd3");
+                final File tmp = FileUtils.tempFor(out);
+                staged.put(tmp, out);
+                try (OutputStream os = new BufferedOutputStream(new FileOutputStream(tmp))) {
+                    writeRegionFile(e.getValue(), os, version);
+                }
             }
+        } catch (Throwable t) {
+            for (final File tmp : staged.keySet()) {
+                tmp.delete();
+            }
+            throw t;
+        }
+        final File[] existing = dataDir.listFiles();
+        if (existing != null) {
+            // DATA holds one blueprint's data, whatever its files are named: clear the rest of it (and
+            // the AppleDouble companions) so no stale region is left beside the new files.
+            for (final File f : existing) {
+                if ((f.getName().endsWith(".smd3") || f.getName().endsWith(".smd2")) && !staged.containsValue(f)) {
+                    f.delete();
+                }
+            }
+        }
+        for (final Map.Entry<File, File> e : staged.entrySet()) {
+            FileUtils.replace(e.getKey(), e.getValue());
         }
     }
 

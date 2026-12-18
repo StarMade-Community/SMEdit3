@@ -21,6 +21,8 @@ import java.awt.event.ActionEvent;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
 
 import javax.swing.JFileChooser;
@@ -70,36 +72,52 @@ public class SaveAsFileAction extends GenericAction {
         if (StarMadeLogic.getInstance().getCurrentModel() == null) {
             return;
         }
-        File dir;
-        if (StarMadeLogic.getProps().contains("open.file.dir")) {
-            dir = new File(StarMadeLogic.getProps().getProperty("open.file.dir"));
-        } else {
-            dir = StarMadeLogic.getInstance().getBaseDir();
+        SparseMatrix<Block> grid = StarMadeLogic.getModel();
+        if (grid == null) {
+            return;
         }
-        JFileChooser chooser = new JFileChooser(StarMadeLogic.getInstance().getBaseDir());
-        chooser.setSelectedFile(dir);
-        FileNameExtensionFilter filter1 = new FileNameExtensionFilter(
-                "Ship File", "smd2");
-        //FileNameExtensionFilter filter2 = new FileNameExtensionFilter(
-        //        "Starmade Exported Ship File", "sment");
-        chooser.addChoosableFileFilter(filter1);
-        //chooser.addChoosableFileFilter(filter2);
-        int returnVal = chooser.showSaveDialog(mFrame);
-        File selFile = chooser.getSelectedFile();
-        if (returnVal != JFileChooser.APPROVE_OPTION) {
-        } else 
-            if (returnVal == JFileChooser.APPROVE_OPTION && selFile!=null) {
-                if (!selFile.getName().endsWith("smd2")) selFile = new File(selFile.getPath()+".smd2");
-                if (selFile.exists()) {
-                    int n;
-                    n = showConfirmDialog(mFrame,
-                            "File " + selFile.getPath() + " already exists. Overwrite?",
-                            "Question",
-                            JOptionPane.YES_NO_OPTION,
-                            JOptionPane.QUESTION_MESSAGE);
-                    if (n==1) {actionPerformed(ev); return;}
-                }
-            final File smb2 = chooser.getSelectedFile();
+        // An .smd2 ship file holds exactly one super-chunk, the one around the core. Anything
+        // outside it cannot be stored, so refuse rather than silently write a truncated ship.
+        Map<Point3i, Data> data = ShipLogic.getData(grid);
+        final Point3i p = new Point3i();
+        final Data d = data.get(p);
+        if (d == null || data.size() > 1) {
+            JOptionPane.showMessageDialog(mFrame,
+                    d == null
+                            ? "This object has no blocks in the central region around the core, so it\n"
+                            + "cannot be saved as a single .smd2 ship file."
+                            : "This object extends beyond the single region an .smd2 ship file can hold\n"
+                            + "(" + data.size() + " regions). Saving it as a ship file would lose blocks.",
+                    "Cannot Save as Ship File", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        File dir = StarMadeLogic.getInstance().getBaseDir();
+        String lastDir = StarMadeLogic.getProps().getProperty("open.file.dir");
+        if (lastDir != null && new File(lastDir).isDirectory()) {
+            dir = new File(lastDir);
+        }
+        JFileChooser chooser = new JFileChooser(dir);
+        chooser.addChoosableFileFilter(new FileNameExtensionFilter("Ship File", "smd2"));
+        if (chooser.showSaveDialog(mFrame) != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
+            return;
+        }
+        File chosen = chooser.getSelectedFile();
+        if (!chosen.getName().toLowerCase().endsWith(".smd2")) {
+            chosen = new File(chosen.getPath() + ".smd2");
+        }
+        // The file checked for overwrite is the file written.
+        final File smb2 = chosen;
+        if (smb2.exists()) {
+            int n = showConfirmDialog(mFrame,
+                    "File " + smb2.getPath() + " already exists. Overwrite?",
+                    "Question",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE);
+            if (n != JOptionPane.YES_OPTION) { // No, Esc and the window X all keep the file
+                actionPerformed(ev);
+                return;
+            }
+        }
         StarMadeLogic.getProps().setProperty("open.file.dir", smb2.getParent());
         StarMadeLogic.saveProps();
         String name = smb2.getName();
@@ -107,19 +125,18 @@ public class SaveAsFileAction extends GenericAction {
         spec.setType(ShipSpec.FILE);
         spec.setName(name);
         spec.setFile(smb2);
-        SparseMatrix<Block> grid = StarMadeLogic.getModel();
-        Map<Point3i, Data> data = ShipLogic.getData(grid);
-        final Point3i p = new Point3i();
-        final Data d = data.get(p);
-        if (d == null) {
-            throw new IllegalArgumentException("No core element to ship!");
-        }
         IRunnableWithProgress t = new IRunnableWithProgress() {
             @Override
             public void run(IPluginCallback cb) {
+                // Write beside the target, then move it into place, so a failure never leaves
+                // a half-written file where the old one was.
+                File tmp = new File(smb2.getParentFile(), smb2.getName() + ".tmp");
                 try {
-                    DataLogic.writeFile(p, d, new FileOutputStream(smb2), true, cb);
+                    DataLogic.writeFile(p, d, new FileOutputStream(tmp), true, cb);
+                    Files.move(tmp.toPath(), smb2.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE);
                 } catch (IOException e) {
+                    tmp.delete();
                     throw new IllegalStateException("Cannot save to '" + spec.getFile() + "'", e);
                 }
                 SceneObject obj = PluginUtils.owner(
@@ -134,9 +151,5 @@ public class SaveAsFileAction extends GenericAction {
             }
         };
         RunnableLogic.run(mFrame, name, t);
-            
-        }
-        
-        
     }
 }

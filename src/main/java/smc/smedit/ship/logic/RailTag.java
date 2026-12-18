@@ -1,6 +1,7 @@
 package smc.smedit.ship.logic;
 
 import java.io.ByteArrayInputStream;
+import java.util.function.UnaryOperator;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -120,6 +121,15 @@ public final class RailTag {
      * {@code parentSide}, else the docker block. Everything else is kept. Null if the tag holds no dock.
      */
     public static byte[] shifted(byte[] tag, boolean parentSide, Point3i delta) {
+        return mapped(tag, parentSide, p -> new Point3i(p.x + delta.x, p.y + delta.y, p.z + delta.z));
+    }
+
+    /**
+     * {@link #shifted}, for any change of block positions: each position on that side goes to
+     * {@code map.apply(p)} (kept where it was when that is null). Only positions change; a rail
+     * block's facing is not turned.
+     */
+    public static byte[] mapped(byte[] tag, boolean parentSide, UnaryOperator<Point3i> map) {
         if (RailPose.dock(tag) == null) {
             return null;
         }
@@ -132,19 +142,21 @@ public final class RailTag {
         Tag[] request = (Tag[]) ((Tag[]) ((Tag[]) root.getValue())[1].getValue())[0].getValue();
         for (Tag m : (Tag[]) request[parentSide ? 0 : 1].getValue()) {
             if (m.getType() == TagType.VECTOR3i) {
-                move(m, delta);
+                move(m, map);
                 break;
             }
         }
         if (parentSide && request.length > 4 && request[4].getType() == TagType.VECTOR3i) {
-            move(request[4], delta);
+            move(request[4], map);
         }
         return encode(root);
     }
 
-    private static void move(Tag t, Point3i delta) {
-        Point3i p = (Point3i) t.getValue();
-        t.setValue(new Point3i(p.x + delta.x, p.y + delta.y, p.z + delta.z));
+    private static void move(Tag t, UnaryOperator<Point3i> map) {
+        Point3i to = map.apply(new Point3i((Point3i) t.getValue()));
+        if (to != null) {
+            t.setValue(new Point3i(to));
+        }
     }
 
     /** SM: VoidUniqueSegmentPiece.getUniqueTag. */

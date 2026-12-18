@@ -17,16 +17,14 @@
  **/
 package smc.smedit.scene;
 
+import smc.smedit.logic.utils.FileUtils;
 import smc.smedit.vecmath.Point3i;
 
 import smc.smedit.vecmath.Point3f;
 
-import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -89,7 +87,7 @@ public final class SceneLogic {
         Path stage = Files.createTempDirectory("smedit-write-");
         try {
             // 1. per-object blueprint folders under objects/<id>/
-            for (SceneObject obj : scene.getObjects()) {
+            for (SceneObject obj : persisted(scene)) {
                 File objDir = new File(new File(stage.toFile(), OBJECTS_DIR), obj.getId());
                 // Children are separate objects here, so keep every rail section as-is.
                 writeObjectFolder(obj, objDir, obj.getId(), true, Smd3Logic.VERSION, Set.of());
@@ -101,6 +99,28 @@ public final class SceneLogic {
         } finally {
             deleteRecursively(stage.toFile());
         }
+    }
+
+    /**
+     * The objects a scene save writes: all of them, except an editor-added blank document
+     * ({@link SceneObject#isPlaceholder}) that is still empty and that nothing refers to, so
+     * opening an empty scene and saving it again doesn't add an object to the file.
+     */
+    static List<SceneObject> persisted(Scene scene) {
+        List<SceneObject> out = new ArrayList<>();
+        for (SceneObject obj : scene.getObjects()) {
+            boolean blank = obj.isPlaceholder() && (obj.getGrid() == null || obj.getGrid().size() == 0)
+                    && scene.childrenOf(obj.getId()).isEmpty();
+            if (blank) {
+                for (SceneGroup g : scene.getGroups()) {
+                    blank &= !g.getMemberIds().contains(obj.getId());
+                }
+            }
+            if (!blank) {
+                out.add(obj);
+            }
+        }
+        return out;
     }
 
     /**
@@ -216,23 +236,20 @@ public final class SceneLogic {
             int version, Set<Short> strip) throws IOException {
         dir.mkdirs();
         SparseMatrix<Block> grid = SaveFormat.without(obj.getGrid(), strip);
-        try (OutputStream headerOut = new FileOutputStream(new File(dir, "header.smbph"))) {
-            Smbp5Logic.writeHeader(grid, obj.getKind(), headerOut);
-        }
-        try (OutputStream logicOut = new FileOutputStream(new File(dir, "logic.smbpl"))) {
+        FileUtils.writeAtomically(new File(dir, "header.smbph"),
+                headerOut -> Smbp5Logic.writeHeader(grid, obj.getKind(), headerOut));
+        FileUtils.writeAtomically(new File(dir, "logic.smbpl"), logicOut -> {
             Logic preserved = obj.getLogic();
             if (preserved != null && !preserved.getControllers().isEmpty()) {
                 LogicLogic.writeFile(preserved, logicOut, false);
             } else {
                 Smbp5Logic.writeLogic(logicOut);
             }
-        }
+        });
         if (obj.getMeta() != null) {
             obj.getMeta().write(dir, keepAllMeta);
         } else {
-            try (OutputStream metaOut = new FileOutputStream(new File(dir, "meta.smbpm"))) {
-                Smbp5Logic.writeMeta(metaOut);
-            }
+            FileUtils.writeAtomically(new File(dir, "meta.smbpm"), Smbp5Logic::writeMeta);
         }
         File dataDir = new File(dir, "DATA");
         dataDir.mkdirs();
@@ -257,7 +274,7 @@ public final class SceneLogic {
 
         Element objects = doc.createElement("objects");
         root.appendChild(objects);
-        for (SceneObject obj : scene.getObjects()) {
+        for (SceneObject obj : persisted(scene)) {
             Element oe = doc.createElement("object");
             oe.setAttribute("id", obj.getId());
             oe.setAttribute("name", nz(obj.getName()));
@@ -425,16 +442,18 @@ public final class SceneLogic {
 
     private static void zipDir(File srcDir, File zipFile) throws IOException {
         Path root = srcDir.toPath();
-        try (ZipOutputStream zos = new ZipOutputStream(
-                new BufferedOutputStream(new FileOutputStream(zipFile)));
-                Stream<Path> walk = Files.walk(root)) {
-            for (Path p : (Iterable<Path>) walk.filter(Files::isRegularFile)::iterator) {
-                String name = root.relativize(p).toString().replace(File.separatorChar, '/');
-                zos.putNextEntry(new ZipEntry(name));
-                Files.copy(p, zos);
-                zos.closeEntry();
+        // Through a temporary file, so a failed save never truncates the user's only scene file.
+        FileUtils.writeAtomically(zipFile, os -> {
+            try (ZipOutputStream zos = new ZipOutputStream(os);
+                    Stream<Path> walk = Files.walk(root)) {
+                for (Path p : (Iterable<Path>) walk.filter(Files::isRegularFile)::iterator) {
+                    String name = root.relativize(p).toString().replace(File.separatorChar, '/');
+                    zos.putNextEntry(new ZipEntry(name));
+                    Files.copy(p, zos);
+                    zos.closeEntry();
+                }
             }
-        }
+        });
     }
 
     /** Unzips into {@code destRoot}, guarding against zip-slip path traversal. */

@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui;
 
+import java.awt.Point;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -344,16 +345,48 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
             MouseAdapter click = new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
+                    if (!SwingUtilities.isLeftMouseButton(e)) {
+                        return; // right-click is the menu (below)
+                    }
                     if (e.getClickCount() == 2) {
                         renameObject(o);
                     } else {
                         activate(o);
                     }
                 }
+
+                // The popup trigger is the press on macOS / Linux and the release on Windows.
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    maybeShowContextMenu(o, e);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    maybeShowContextMenu(o, e);
+                }
             };
             addMouseListener(click);
             name.addMouseListener(click);
         }
+    }
+
+    /**
+     * Right-clicking a row is right-clicking that entity in the viewport: it becomes the edit
+     * target, and the menu offers the viewport menu's entity-level items (selection edits,
+     * Operations) after the row's own actions. The block-specific items need a block under the
+     * cursor, so they stay in the viewport.
+     */
+    private void maybeShowContextMenu(SceneObject o, MouseEvent e) {
+        if (!e.isPopupTrigger()) {
+            return;
+        }
+        // Activating rebuilds the rows, so anchor the menu to the panel rather than the row.
+        Point at = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), this);
+        activate(o);
+        JPopupMenu m = objectMenu(o);
+        BlockInfoPanel.addEntityItems(m);
+        m.show(this, at.x, at.y);
     }
 
     private JPopupMenu objectMenu(SceneObject o) {
@@ -428,6 +461,9 @@ public class ScenePanel extends JPanel implements SceneModel.Listener {
     // ---- actions ----
 
     private void activate(SceneObject o) {
+        if (o == model().getActiveObject()) {
+            return; // already the document: keep its undo history
+        }
         model().setActive(o);
         if (mFrame.getClient() != null && mFrame.getClient().getUndoer() != null) {
             mFrame.getClient().getUndoer().clear();

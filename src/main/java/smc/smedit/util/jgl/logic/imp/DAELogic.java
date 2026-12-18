@@ -68,7 +68,7 @@ public class DAELogic {
                 }
                 Map<Integer, String> offsetToSemantic;
                 offsetToSemantic = new HashMap<>();
-                Map<String, List<Short>> semanticToTriangles;
+                Map<String, List<Integer>> semanticToTriangles;
                 semanticToTriangles = new HashMap<>();
                 Map<String, List<Point3f>> semanticToFloats;
                 semanticToFloats = new HashMap<>();
@@ -87,7 +87,7 @@ public class DAELogic {
                         continue;
                     }
                     offsetToSemantic.put(offset, semantic);
-                    semanticToTriangles.put(semantic, new ArrayList<Short>());
+                    semanticToTriangles.put(semantic, new ArrayList<Integer>());
                     semanticToFloats.put(semantic, positions);
                 }
                 Node p = XMLUtils.findFirstNode(t, "p");
@@ -108,12 +108,12 @@ public class DAELogic {
                 for (int i = 0; i < triCount * 3; i++) {
                     for (int offset = 0; offset < offsetToSemantic.size(); offset++) {
                         String sem = offsetToSemantic.get(offset);
-                        semanticToTriangles.get(sem).add(Short.parseShort(st.nextToken()));
+                        semanticToTriangles.get(sem).add(Integer.parseInt(st.nextToken())); // int: meshes pass 32767 vertices
                     }
                 }
                 List<Point3f> oVerts = new ArrayList<>();
                 List<Point3f> oNorms = new ArrayList<>();
-                List<Short> oTris = new ArrayList<>();
+                List<Integer> oTris = new ArrayList<>();
                 Map<String, Integer> combos = new HashMap<>();
                 for (int i = 0; i < triCount * 3; i++) {
                     int vv = semanticToTriangles.get("VERTEX").get(i);
@@ -123,7 +123,7 @@ public class DAELogic {
                     }
                     String id = vv + "-" + nn;
                     if (combos.containsKey(id)) {
-                        oTris.add(combos.get(id).shortValue());
+                        oTris.add(combos.get(id));
                     } else {
                         if (vv >= semanticToFloats.get("VERTEX").size()) {
                             log.fine("Bad position index " + vv + " (out of " + semanticToFloats.get("VERTEX").size() + ")");
@@ -139,9 +139,9 @@ public class DAELogic {
                             Point3f nnp = semanticToFloats.get("NORMAL").get(nn);
                             oNorms.add(nnp);
                         }
-                        int idx = oVerts.size();
+                        int idx = oVerts.size() - 1; // the vertex just added
                         combos.put(id, idx);
-                        oTris.add((short) idx);
+                        oTris.add(idx);
                     }
                 }
                 o.setVertices(oVerts);
@@ -193,7 +193,7 @@ public class DAELogic {
         int stride = IntegerUtils.parseInt(XMLUtils.getAttribute(asrc, "stride"));
         List<Point3f> floats = new ArrayList<>();
         StringTokenizer st = new StringTokenizer(XMLUtils.getText(fsrc), " \r\n\t");
-        while (st.countTokens() > 0) {
+        while (st.hasMoreTokens()) { // countTokens() rescans the rest each call: quadratic
             Point3f p = new Point3f();
             p.x = FloatUtils.parseFloat(st.nextToken());
             p.y = FloatUtils.parseFloat(st.nextToken());

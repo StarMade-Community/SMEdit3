@@ -85,6 +85,11 @@ public final class Block {
         }
     }
 
+    /** The hit points as stored: -1 when unset (then {@link #getHitPoints} gives the type's default). */
+    public short getStoredHitPoints() {
+        return mHitPoints;
+    }
+
     public void setHitPoints(short hitPoints) {
         mHitPoints = hitPoints;
     }

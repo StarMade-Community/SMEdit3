@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'smc.smedit'
-// Release builds pass -PreleaseVersion=<version> (see .github/workflows/release.yml, scripts/release.sh).
+// Release builds pass -PreleaseVersion=<version> (see .github/workflows/release.yml).
 version = providers.gradleProperty('releaseVersion').getOrElse('3.0.0')
 
 repositories {
@@ -165,7 +165,10 @@ jar {
         attributes 'Main-Class': 'smc.smedit.SMEdit',
                 'Implementation-Version': project.version,
                 // LWJGL, FlatLaf and GraalPy load native code; allow it without warnings.
-                'Enable-Native-Access': 'ALL-UNNAMED'
+                'Enable-Native-Access': 'ALL-UNNAMED',
+                // The bundled LWJGL and FlatLaf are multi-release jars: without this the fat jar runs
+                // their Java 8 fallback classes instead of the META-INF/versions ones `run` uses.
+                'Multi-Release': 'true'
     }
     // Build a runnable "fat" jar so the app can be launched with `java -jar`:
     // bundle the runtime dependencies (FlatLaf, Modern Docking, LWJGL and its

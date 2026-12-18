@@ -110,39 +110,46 @@ public class HullPlugin implements IBlocksPlugin {
             center = Point3iLogic.interpolate(lower, upper, .5f);
             modified = new SparseMatrix<>(original);
         }
+        // The new hull is built and hollowed on its own, then added: hollowing the combined grid
+        // would also empty the existing ship's interior (reactors, shields, decks).
+        SparseMatrix<Block> shell = new SparseMatrix<>();
         switch (params.getType()) {
             case HullParameters.OPEN_FRAME:
-                generateOpenFrame(modified, center, lower, upper, cb);
+                generateOpenFrame(shell, center, lower, upper, cb);
                 break;
             case HullParameters.NEEDLE:
-                generateNeedle(modified, center, lower, upper, cb);
+                generateNeedle(shell, center, lower, upper, cb);
                 break;
             case HullParameters.CONE:
-                generateCone(modified, center, lower, upper, cb);
+                generateCone(shell, center, lower, upper, cb);
                 break;
             case HullParameters.CYLINDER:
-                generateCylinder(modified, center, lower, upper, cb);
+                generateCylinder(shell, center, lower, upper, cb);
                 break;
             case HullParameters.BOX:
-                generateBox(modified, center, lower, upper, cb);
+                generateBox(shell, center, lower, upper, cb);
                 break;
             case HullParameters.SPHERE:
-                generateSphere(modified, center, lower, upper, cb, false);
+                generateSphere(shell, center, lower, upper, cb, false);
                 break;
             case HullParameters.HEMISPHERE:
-                generateSphere(modified, center, lower, upper, cb, true);
+                generateSphere(shell, center, lower, upper, cb, true);
                 break;
             case HullParameters.DISC:
-                generateDisc(modified, center, lower, upper, cb);
+                generateDisc(shell, center, lower, upper, cb);
                 break;
             case HullParameters.IRREGULAR:
-                generateIrregular(modified, center, lower, upper, cb);
+                generateIrregular(shell, center, lower, upper, cb);
                 break;
             case HullParameters.TORUS:
-                generateTorus(modified, center, lower, upper, cb);
+                generateTorus(shell, center, lower, upper, cb);
                 break;
         }
-        HollowPlugin.doHollow(modified, cb);
+        HollowPlugin.doHollow(shell, cb);
+        for (Iterator<Point3i> i = shell.iteratorNonNull(); i.hasNext();) {
+            Point3i xyz = i.next();
+            modified.set(xyz, shell.get(xyz));
+        }
         ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
         return modified;
     }
@@ -165,7 +172,7 @@ public class HullPlugin implements IBlocksPlugin {
         float maxDiam = Math.max(Math.max(radius.x, radius.y), radius.z);
         float resolution = 2.5f / maxDiam;
         Hull3f torus = PlotLogic.makeTorus(resolution);
-        PlotLogic.mapHull(grid, torus, radius, new Point3i(), new Point3i(), cb);
+        PlotLogic.mapHull(grid, torus, radius, lower, upper, cb);
     }
 
     private void generateSphere(SparseMatrix<Block> grid, Point3i center, Point3i lower, Point3i upper, IPluginCallback cb, boolean hemi) {
@@ -175,7 +182,7 @@ public class HullPlugin implements IBlocksPlugin {
         float maxDiam = Math.max(Math.max(radius.x, radius.y), radius.z);
         float resolution = 2.50f / maxDiam;
         Hull3f sphere = PlotLogic.makeSphere(resolution, hemi);
-        PlotLogic.mapHull(grid, sphere, radius, new Point3i(), new Point3i(), cb);
+        PlotLogic.mapHull(grid, sphere, radius, lower, upper, cb);
     }
 
     private void generateCone(SparseMatrix<Block> grid, Point3i center, Point3i lower, Point3i upper, IPluginCallback cb) {

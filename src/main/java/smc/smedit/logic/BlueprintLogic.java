@@ -17,14 +17,13 @@
  **/
 package smc.smedit.logic;
 
+import smc.smedit.logic.utils.FileUtils;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.scene.SceneLogic;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -194,27 +193,25 @@ public class BlueprintLogic {
             grid = SaveFormat.without(grid, strip);
             // header.smbph, logic.smbpl, meta.smbpm all in the modern format so
             // StarMade can load the blueprint.
-            try (OutputStream headerOut = new FileOutputStream(new File(baseDir, "header.smbph"))) {
-                Smbp5Logic.writeHeader(grid, spec.getKind(), headerOut);
-            }
+            final SparseMatrix<Block> headerGrid = grid;
+            FileUtils.writeAtomically(new File(baseDir, "header.smbph"),
+                    headerOut -> Smbp5Logic.writeHeader(headerGrid, spec.getKind(), headerOut));
             // Preserve the ship's control map when we're saving the same grid we
             // loaded it with; otherwise (edited/imported/new grid) fall back to a
             // valid but empty map rather than risk writing a stale one.
-            try (OutputStream logicOut = new FileOutputStream(new File(baseDir, "logic.smbpl"))) {
+            FileUtils.writeAtomically(new File(baseDir, "logic.smbpl"), logicOut -> {
                 if (preservedLogic != null && !preservedLogic.getControllers().isEmpty()) {
                     LogicLogic.writeFile(preservedLogic, logicOut, false);
                 } else {
                     Smbp5Logic.writeLogic(logicOut);
                 }
-            }
+            });
             // Keep rails, docks, AI, cargo and manager state (text, inventories, ...) from the loaded
             // blueprint; a grid that didn't come from one gets a valid empty meta.
             if (preservedMeta != null) {
                 preservedMeta.write(baseDir);
             } else {
-                try (OutputStream metaOut = new FileOutputStream(new File(baseDir, "meta.smbpm"))) {
-                    Smbp5Logic.writeMeta(metaOut);
-                }
+                FileUtils.writeAtomically(new File(baseDir, "meta.smbpm"), Smbp5Logic::writeMeta);
             }
             // data files: .smd3 (32³) at the chosen version. With the v5
             // header/meta and v0 logic written above, this is a full

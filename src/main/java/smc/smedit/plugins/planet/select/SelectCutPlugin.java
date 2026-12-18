@@ -84,7 +84,7 @@ public class SelectCutPlugin implements IBlocksPlugin, ClipboardOwner {
             SparseMatrix<Block> clip = GridLogic.extract(original, lower, upper);
             String xml = GridLogic.toString(clip);
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(xml), this);
-            GridLogic.delete(original, lower, upper);
+            GridLogic.deleteKeepingCore(original, lower, upper);
             return original;
         }
         return null;

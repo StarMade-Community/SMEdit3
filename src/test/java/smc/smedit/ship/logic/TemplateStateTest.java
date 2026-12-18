@@ -46,6 +46,26 @@ class TemplateStateTest {
     }
 
     @Test
+    void aPluginResultHandedOverKeepsTheShipsMetaAndLogic() throws IOException {
+        StarMade sm = new StarMade();
+        sm.getSceneModel();
+        SparseMatrix<Block> a = new SparseMatrix<>();
+        Logic logic = new Logic();
+        BlueprintMeta meta = meta();
+        sm.setLoadedLogic(logic, a);
+        sm.setLoadedMeta(meta, a);
+        sm.setModel(a);
+
+        SparseMatrix<Block> smoothed = new SparseMatrix<>(); // e.g. Smooth's result for the same ship
+        PluginUtils.handOver(sm, a, smoothed);
+        sm.setModel(smoothed);
+        assertSame(logic, sm.getSceneModel().getActiveObject().getLogic());
+        assertSame(meta, sm.getSceneModel().getActiveObject().getMeta());
+        assertSame(logic, PluginUtils.getLogic(sm, smoothed, false));
+        assertSame(meta, PluginUtils.getMeta(sm, smoothed));
+    }
+
+    @Test
     void creatingLogicForTheActiveObjectLeavesOtherRegistrationsAlone() {
         StarMade sm = new StarMade();
         sm.getSceneModel();

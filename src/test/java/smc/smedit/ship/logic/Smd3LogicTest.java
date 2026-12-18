@@ -18,6 +18,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -504,5 +505,28 @@ class Smd3LogicTest {
         } finally {
             BlockTypeColors.BLOCK_RESOURCE_INJECTED.remove(rock);
         }
+    }
+    @Test
+    void aFailedSaveLeavesThePreviousBlockDataInPlace(@TempDir Path tmp) throws IOException {
+        File dataDir = tmp.toFile();
+        SparseMatrix<Block> good = new SparseMatrix<>();
+        good.set(16, 16, 16, new Block((short) 1));
+        Smd3Logic.writeFiles(good, dataDir, "ship", Smd3Logic.VERSION_6);
+        File[] before = dataDir.listFiles();
+        assertNotNull(before);
+        assertEquals(1, before.length);
+        byte[] bytes = Files.readAllBytes(before[0].toPath());
+
+        // An id the v6 format cannot hold: encoding throws after the write has started.
+        SparseMatrix<Block> bad = new SparseMatrix<>();
+        bad.set(16, 16, 16, new Block((short) 3000));
+        assertThrows(IOException.class, () -> Smd3Logic.writeFiles(bad, dataDir, "ship", Smd3Logic.VERSION_6));
+
+        File[] after = dataDir.listFiles();
+        assertNotNull(after);
+        assertEquals(1, after.length, "no temporary file left behind");
+        assertEquals(before[0], after[0]);
+        assertTrue(Arrays.equals(bytes, Files.readAllBytes(after[0].toPath())),
+                "the old block data is untouched");
     }
 }

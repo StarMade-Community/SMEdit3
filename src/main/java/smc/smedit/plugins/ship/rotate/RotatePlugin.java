@@ -17,13 +17,16 @@
  **/
 package smc.smedit.plugins.ship.rotate;
 
+import smc.smedit.logic.AttachmentLogic;
 import smc.smedit.logic.PluginUtils;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Iterator;
-import java.util.logging.Level;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.logging.Logger;
 
 import smc.smedit.data.SparseMatrix;
@@ -32,7 +35,6 @@ import smc.smedit.logic.GridLogic;
 import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.ship.data.Block;
-import smc.smedit.ship.shape.ShapeTable;
 import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.vecmath.Point3i;
 import smc.smedit.vecmath.Point4i;
@@ -51,37 +53,23 @@ public class RotatePlugin implements IBlocksPlugin {
             = Classification.of(Subtype.MODIFY, EntityType.SHIP, EntityType.STATION);
     private static final Logger log = Logger.getLogger(RotatePlugin.class.getName());
 
+    /** {@code original} turned as a whole about {@code around}. */
     public static SparseMatrix<Block> rotateAround(SparseMatrix<Block> original, RotateParameters params, Point3i around) {
-        Point4i inPoint;
-        inPoint = new Point4i();
-        Point4i outPoint;
-        outPoint = new Point4i();
-        TransformInteger t;
-        t = new TransformInteger();
+        return GridLogic.transform(original, p -> true, rotation(params, around), turnOf(params), null);
+    }
+
+    /** Where the block at p goes when turned by {@code params} about {@code around}. */
+    static UnaryOperator<Point3i> rotation(RotateParameters params, Point3i around) {
+        TransformInteger t = new TransformInteger();
         t.setIdentity();
         t.translate(-around.x, -around.y, -around.z);
         t.rotateEuler(params.getXRotate(), params.getYRotate(), params.getZRotate());
         t.translate(around.x, around.y, around.z);
-        log.log(Level.INFO, "Matrix: ", t);
-        int[] turn = turnOf(params);
-        SparseMatrix<Block> modified = new SparseMatrix<Block>();
-        for (Iterator<Point3i> i = original.iteratorNonNull(); i.hasNext();) {
-            Point3i xyz;
-            xyz = i.next();
-            inPoint.x = xyz.x;
-            inPoint.y = xyz.y;
-            inPoint.z = xyz.z;
-            inPoint.w = 1;
-            Block b;
-            b = original.get(xyz);
-            t.transform(inPoint, outPoint);
-            log.log(Level.INFO, "  "+inPoint+" -> "+outPoint);
-            if (!ShapeTable.transform(b, turn)) {
-                log.log(Level.INFO, "Could not turn block " + b.getBlockID() + " ori=" + b.getOrientation());
-            }
-            modified.set(outPoint.x, outPoint.y, outPoint.z, b);
-        }
-        return modified;
+        return p -> {
+            Point4i out = new Point4i();
+            t.transform(new Point4i(p.x, p.y, p.z, 1), out);
+            return new Point3i(out.x, out.y, out.z);
+        };
     }
 
     /** The quarter-turn the positions go through, as a 3x3 signed permutation (new = m * old). */
@@ -123,31 +111,29 @@ public class RotatePlugin implements IBlocksPlugin {
 
     @Override
     public SparseMatrix<Block> modify(SparseMatrix<Block> original, Object p, StarMade sm, IPluginCallback cb) {
-        RotateParameters params;
-        params = (RotateParameters) p;
-        SparseMatrix<Block> modified;
-        if ((sm.getSelectedLower() == null) || (sm.getSelectedUpper() == null)) {
-            Point3i core;
-            core = findCore(original);
-            log.log(Level.INFO, "Core at: ", core);
-            modified = rotateAround(original, params, core);
-        } else {
-            Point3i lower;
-            lower = sm.getSelectedLower();
-            Point3i upper;
-            upper = sm.getSelectedUpper();
-            Point3i center;
-            center = new Point3i(lower);
-            center.add(upper);
-            center.scale(1, 2);
-            modified = new SparseMatrix<>(original);
-            SparseMatrix<Block> grid;
-            grid = GridLogic.extract(modified, lower, upper);
-            GridLogic.delete(modified, lower, upper);
-            grid = rotateAround(grid, params, center);
-            GridLogic.insert(modified, grid, lower);
+        RotateParameters params = (RotateParameters) p;
+        Point3i core = findCore(original);
+        Point3i lower = sm.getSelectedLower();
+        Point3i upper = sm.getSelectedUpper();
+        boolean selection = lower != null && upper != null;
+        Point3i around = core;
+        if (selection) {
+            // A selection turns in place about its own centre.
+            around = new Point3i(lower);
+            around.add(upper);
+            around.scale(1, 2);
         }
+        // The core stays where the game needs it.
+        Predicate<Point3i> scope = selection
+                ? q -> GridLogic.inBox(q, lower, upper) && !q.equals(core)
+                : q -> !q.equals(core);
+        UnaryOperator<Point3i> turn = rotation(params, around);
+        Set<Point3i> overwritten = new HashSet<>();
+        SparseMatrix<Block> modified = GridLogic.transform(original, scope, turn, turnOf(params), overwritten);
         ShipLogic.ensureCore(modified, PluginUtils.getKind(sm, original));
+        // Wiring, text and docks follow the blocks.
+        AttachmentLogic.report(cb, "Check after rotating", AttachmentLogic.remap(sm, original,
+                AttachmentLogic.follow(scope, turn, overwritten), true));
         return modified;
     }
 

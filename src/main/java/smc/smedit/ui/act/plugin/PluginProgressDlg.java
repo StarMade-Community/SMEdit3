@@ -22,6 +22,8 @@ import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -29,6 +31,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
+import javax.swing.SwingUtilities;
 
 import smc.smedit.logic.utils.StringUtils;
 import smc.smedit.mods.IPluginCallback;
@@ -49,9 +52,19 @@ public class PluginProgressDlg extends JDialog implements IPluginCallback {
     private String mErrorDescription;
     private Throwable mError;
 
-    private int mTotalUnits;
-    private int mUnitsDone;
-    private boolean mPleaseCancel;
+    // Written by the worker thread, read by the EDT (and the reverse for the cancel flag).
+    private volatile int mTotalUnits;
+    private volatile int mUnitsDone;
+    private volatile boolean mPleaseCancel;
+
+    /** What {@link #workTask} throws once the user pressed Cancel: a stop, not a failure. */
+    public static final class Cancelled extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        public Cancelled() {
+            super("Operation canceled at user request");
+        }
+    }
 
     public PluginProgressDlg(JFrame base, String title) {
         super(base, title, Dialog.ModalityType.DOCUMENT_MODAL);
@@ -74,26 +87,37 @@ public class PluginProgressDlg extends JDialog implements IPluginCallback {
                 mPleaseCancel = true;
             }
         });
+        // Closing the window asks the work to stop, like Cancel; the dialog goes once it has.
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                mPleaseCancel = true;
+            }
+        });
         setSize(320, 240);
         setLocationRelativeTo(base);
     }
 
+    /** Called from the worker thread: the bar is updated on the EDT. */
     private void updateProgress() {
-        mProgress.setMaximum(mTotalUnits);
-        mProgress.setValue(mUnitsDone);
+        SwingUtilities.invokeLater(() -> {
+            mProgress.setMaximum(mTotalUnits);
+            mProgress.setValue(mUnitsDone);
+        });
     }
 
     @Override
     public void setStatus(String status) {
         log.fine(String.valueOf(status));
-        mMessage.setText(status);
+        SwingUtilities.invokeLater(() -> mMessage.setText(status));
     }
 
     @Override
     public void startTask(int size) {
         mTotalUnits = size;
         mUnitsDone = 0;
-        mProgress.setVisible(true);
+        SwingUtilities.invokeLater(() -> mProgress.setVisible(true));
         updateProgress();
     }
 
@@ -102,7 +126,7 @@ public class PluginProgressDlg extends JDialog implements IPluginCallback {
         mUnitsDone += amnt;
         updateProgress();
         if (mPleaseCancel) {
-            throw new IllegalStateException("Operation canceled at user request");
+            throw new Cancelled();
         }
     }
 
@@ -110,7 +134,7 @@ public class PluginProgressDlg extends JDialog implements IPluginCallback {
     public void endTask() {
         mUnitsDone = mTotalUnits;
         updateProgress();
-        mProgress.setVisible(false);
+        SwingUtilities.invokeLater(() -> mProgress.setVisible(false));
     }
 
     @Override
@@ -148,7 +172,7 @@ public class PluginProgressDlg extends JDialog implements IPluginCallback {
     public void setError(Throwable error) {
         mError = error;
         if (StringUtils.isTrivial(mErrorTitle)) {
-            setTitle(mError.toString());
+            SwingUtilities.invokeLater(() -> setTitle(String.valueOf(error)));
         }
     }
 }

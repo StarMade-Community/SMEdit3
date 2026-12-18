@@ -22,7 +22,9 @@ import java.awt.Component;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Formatter;
@@ -53,8 +55,9 @@ public class LogTextArea extends JList {
 	private static final long serialVersionUID = 568094664651684086L;
     private static final Formatter formatter = new Formatter() {
         
-        private final SimpleDateFormat dateFormat = new SimpleDateFormat(
-                "hh:mm:ss");
+        // Every logging thread formats through this: DateTimeFormatter is thread-safe, SimpleDateFormat isn't.
+        private final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("HH:mm:ss")
+                .withZone(ZoneId.systemDefault());
         
         @Override
         public String format(final LogRecord record) {
@@ -65,10 +68,10 @@ public class LogTextArea extends JList {
             
             return String.format(
                     "[%s] %-" + maxLen + "s %s %s",
-                    dateFormat.format(record.getMillis()),
+                    dateFormat.format(Instant.ofEpochMilli(record.getMillis())),
                     name.length() > maxLen ? name.substring(0,
                             maxLen - append.length())
-                            + append : name, record.getMessage(),
+                            + append : name, formatMessage(record), // fills in {0}-style parameters
                             StringUtil.throwableToString(record.getThrown()));
         }
     };
@@ -189,15 +192,17 @@ public class LogTextArea extends JList {
         private List<WrappedLogRecord> records = new ArrayList<>(
                 LogTextArea.MAX_ENTRIES);
 
+        /** On the EDT only: the list paints from these records. */
         public void addAllElements(final List<WrappedLogRecord> obj) {
+            int before = records.size();
             records.addAll(obj);
-            if (getSize() > LogTextArea.MAX_ENTRIES) {
-                records = records.subList(
-                        (getSize() - LogTextArea.MAX_ENTRIES), getSize());
-                
-                fireContentsChanged(this, 0, (getSize() - 1));
-            } else {
-                fireIntervalAdded(this, (getSize() - 1), (getSize() - 1));
+            int excess = records.size() - LogTextArea.MAX_ENTRIES;
+            if (excess > 0) {
+                // Drop the oldest from the list itself; a subList view would keep them all alive.
+                records.subList(0, excess).clear();
+                fireContentsChanged(this, 0, getSize() - 1);
+            } else if (records.size() > before) {
+                fireIntervalAdded(this, before, records.size() - 1);
             }
         }
 
@@ -235,14 +240,17 @@ public class LogTextArea extends JList {
                 
                 synchronized (lock) {
                     if (!queue.isEmpty()) {
-                        toFlush = new ArrayList<>(queue);
-                        queue = queue.subList(0, 0);
+                        toFlush = queue;
+                        queue = new ArrayList<>(100); // a fresh list: a subList view kept every record
                     }
                 }
                 if (toFlush != null) { // Hold the lock for as little time as
                     // possible
-                    model.addAllElements(toFlush);
-                    SwingUtilities.invokeLater(scrollToBottom);
+                    final List<WrappedLogRecord> batch = toFlush;
+                    SwingUtilities.invokeLater(() -> { // the model is Swing's: change it on the EDT
+                        model.addAllElements(batch);
+                        scrollToBottom.run();
+                    });
                 }
                 try {
                     Thread.sleep(LogQueue.FLUSH_RATE);

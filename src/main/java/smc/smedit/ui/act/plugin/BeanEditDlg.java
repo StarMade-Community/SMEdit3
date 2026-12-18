@@ -51,6 +51,8 @@ public class BeanEditDlg extends JDialog {
     private static final Logger log = Logger.getLogger(BeanEditDlg.class.getName());
 
     private Object mBean;
+    /** Set only by OK. */
+    private boolean mConfirmed;
     private final Class<?> mBeanClass;
     private BeanInfo mBeanInfo;
     private Customizer mCustomizer;
@@ -128,6 +130,7 @@ public class BeanEditDlg extends JDialog {
     }
 
     private void doOK() {
+        mConfirmed = true;
         setVisible(false);
         dispose();
     }
@@ -138,7 +141,11 @@ public class BeanEditDlg extends JDialog {
         dispose();
     }
 
+    /**
+     * The edited bean if the user pressed OK, else null. Closing the dialog any other way (the
+     * window X, Esc, or a failed introspection) counts as Cancel, so the operation does not run.
+     */
     public Object getBean() {
-        return mBean;
+        return mConfirmed ? mBean : null;
     }
 }

@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
+import smc.smedit.ui.act.plugin.PluginProgressDlg;
 import smc.smedit.data.BlockGroups;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.script.NullPluginCallback;
@@ -76,7 +77,7 @@ public final class BlueprintMigration {
             if (out.exists()) {
                 report.append("FAILED   ").append(bp.getName()).append(": already exists in the output folder\n");
                 tally[2]++;
-                cb.workTask(1);
+                tick(cb);
                 continue;
             }
             // Lines for this blueprint (and its docked children) only land in the report once it's done.
@@ -98,7 +99,7 @@ public final class BlueprintMigration {
                 report.append("FAILED   ").append(bp.getName()).append(": ").append(e.getMessage()).append('\n');
                 tally[2]++;
             }
-            cb.workTask(1);
+            tick(cb);
         }
         cb.endTask();
         report.append("\n").append(tally[0]).append(" converted, ").append(tally[1]).append(" skipped, ")
@@ -206,6 +207,18 @@ public final class BlueprintMigration {
             for (Path p : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
                 Files.delete(p);
             }
+        }
+    }
+
+    /**
+     * Advances the progress bar. Cancel makes {@code workTask} throw; here it is checked at the top of
+     * the loop instead, so the report of what was already done is still written.
+     */
+    private static void tick(IPluginCallback cb) {
+        try {
+            cb.workTask(1);
+        } catch (PluginProgressDlg.Cancelled e) {
+            // the loop stops at its next pass
         }
     }
 }
