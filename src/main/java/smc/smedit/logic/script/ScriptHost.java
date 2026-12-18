@@ -5,6 +5,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Collection;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -12,6 +13,7 @@ import java.util.function.Supplier;
 import smc.smedit.data.Blocks;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.logic.PluginUtils;
+import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.scene.SceneModel;
 import smc.smedit.scene.SceneObject;
@@ -194,6 +196,9 @@ public final class ScriptHost {
         }
         final SparseMatrix<Block> result = Tools.run(name, target, args, kwargs);
         if (result == null || result == target) {
+            if (active) {
+                selectAfter(name, target);
+            }
             return target;
         }
         if (Tools.makesNewObject(name)) {
@@ -206,8 +211,21 @@ public final class ScriptHost {
                 PluginUtils.handOver(StarMadeLogic.getInstance(), target, result); // keep wiring and meta
                 StarMadeLogic.setModel(result);
             });
+            selectAfter(name, result);
         }
         return result;
+    }
+
+    /** As the menu does: selects what the tool points at afterwards (e.g. Select Core's core), in Blocks mode. */
+    private static void selectAfter(String name, SparseMatrix<Block> grid) {
+        final Collection<Point3i> cells = Tools.get(name).selectAfter(grid);
+        if (cells != null && !cells.isEmpty()) {
+            onEdt(() -> {
+                final SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+                sel.setMode(SelectionModel.Mode.BLOCKS);
+                sel.select(cells);
+            });
+        }
     }
 
     private static SceneModel scene() {

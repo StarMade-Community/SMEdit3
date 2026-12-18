@@ -49,15 +49,38 @@ public class ImportModelParameters {
             priority = 35)
     private boolean mRefinedShapes;
 
+    @Description(displayName = "Hollow",
+            shortDescription = "Keep only an outer shell of blocks; off leaves the whole volume solid (needs Solid Fill or Refined Shapes)",
+            priority = 37)
+    private boolean mHollow;
+
+    @Description(displayName = "Shell Thickness",
+            shortDescription = "How many blocks thick the hollow shell is", priority = 38)
+    private int mShellThickness;
+
     @Description(displayName = "Blocks",
             shortDescription = "Which StarMade blocks the import may use; click Edit to choose",
             priority = 40)
     private String mPalette;
 
+    @Description(displayName = "Core X (left/right)",
+            shortDescription = "Where the ship core goes across the model's width", priority = 50)
+    private int mCoreX;
+
+    @Description(displayName = "Core Y (up/down)",
+            shortDescription = "Where the ship core goes along the model's height", priority = 51)
+    private int mCoreY;
+
+    @Description(displayName = "Core Z (front/back)",
+            shortDescription = "Where the ship core goes along the model's length", priority = 52)
+    private int mCoreZ;
+
     public ImportModelParameters() {
         mLongestDimension = 100;
         mSolid = true;
         mRefinedShapes = true;
+        mHollow = true;
+        mShellThickness = 1;
         mPalette = ConversionPalette.defaultPalette().toText();
     }
 
@@ -99,5 +122,46 @@ public class ImportModelParameters {
 
     public void setPalette(String palette) {
         mPalette = palette;
+    }
+
+    /** A {@link CorePlacement} ordinal. */
+    public int getCoreX() {
+        return mCoreX;
+    }
+
+    public void setCoreX(int coreX) {
+        mCoreX = coreX;
+    }
+
+    public int getCoreY() {
+        return mCoreY;
+    }
+
+    public void setCoreY(int coreY) {
+        mCoreY = coreY;
+    }
+
+    public int getCoreZ() {
+        return mCoreZ;
+    }
+
+    public void setCoreZ(int coreZ) {
+        mCoreZ = coreZ;
+    }
+
+    public boolean isHollow() {
+        return mHollow;
+    }
+
+    public void setHollow(boolean hollow) {
+        mHollow = hollow;
+    }
+
+    public int getShellThickness() {
+        return mShellThickness;
+    }
+
+    public void setShellThickness(int shellThickness) {
+        mShellThickness = shellThickness;
     }
 }

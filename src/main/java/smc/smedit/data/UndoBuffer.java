@@ -34,6 +34,7 @@ import smc.smedit.ship.data.GroupEntry;
 import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ship.logic.Smbp5Logic;
+import smc.smedit.vecmath.Matrix4f;
 
 /**
  * Undo/redo history for the block grid, as two stacks of serialized snapshots.
@@ -64,9 +65,11 @@ public class UndoBuffer {
      * {@code kind} is the entity type, which Change Entity Type edits along with the core.
      * {@code dockTag} is the rail tag on the dock parent that holds this entity (null when it isn't
      * rail-docked): edits that shift the docker, like the Move operation, change it too.
+     * {@code pose} is a free-standing entity's transform (null when docked or not in the scene): moving
+     * the core with the gizmo shifts it along with the blocks, so the hull stays put on screen.
      */
     private record Snapshot(byte[] grid, List<ControllerEntry> controllers, BlueprintMeta meta,
-            Smbp5Logic.EntityKind kind, byte[] dockTag) {
+            Smbp5Logic.EntityKind kind, byte[] dockTag, Matrix4f pose) {
     }
 
     private final Deque<Snapshot> mUndo = new ArrayDeque<>();
@@ -199,8 +202,11 @@ public class UndoBuffer {
             byte[] t = parent.getMeta().getRailTag(PluginUtils.owner(sm, grid).getAttachedName());
             tag = t == null ? null : t.clone();
         }
+        SceneObject owner = PluginUtils.owner(sm, grid);
+        Matrix4f pose = owner == null || parent != null || owner.getDockParentId() != null ? null
+                : new Matrix4f(owner.getTransform());
         return new Snapshot(GridLogic.toBytes(grid), logic == null ? null : copy(logic.getControllers()),
-                meta == null ? null : meta.copy(), PluginUtils.getKind(sm, grid), tag);
+                meta == null ? null : meta.copy(), PluginUtils.getKind(sm, grid), tag, pose);
     }
 
     /** The parent whose rail holds {@code grid}'s object, when it's rail-docked; else null. */
@@ -237,6 +243,9 @@ public class UndoBuffer {
                 parent.getMeta().setRailTag(owner.getAttachedName(), s.dockTag().clone());
                 sm.getSceneModel().reposeChildren(parent);
             } else if (owner != null && sm.getSceneModel() != null) {
+                if (s.pose() != null && owner.getDockParentId() == null) {
+                    owner.getTransform().set(s.pose());
+                }
                 sm.getSceneModel().reposeChildren(owner);
             }
         }

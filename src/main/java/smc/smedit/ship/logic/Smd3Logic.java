@@ -98,6 +98,8 @@ public final class Smd3Logic {
     static final int VERSION_2 = 2;
     /** HP the game gives every block when migrating v4 → v5 records (SegmentDataIntArray.repairAll). */
     static final short REPAIRED_HP = 127;
+    /** The 7-bit hit-point field's value for an undamaged block of any type. */
+    static final int FULL_HP = 0x7F;
 
     static final int REGION_DIM = 16;
     static final int SLOT_COUNT = REGION_DIM * REGION_DIM * REGION_DIM;   // 4096
@@ -403,7 +405,10 @@ public final class Smd3Logic {
         if (id == 0) {
             return 0;
         }
-        final int hp = Math.max(0, Math.min(0x7F, blk.getHitPoints()));
+        // The field is a fraction of the type's max HP (127 = full, ElementInformation.getMaxHitPointsByte),
+        // not the config HP: a block with none stored is new and so undamaged.
+        final short stored = blk.getStoredHitPoints();
+        final int hp = stored < 0 ? FULL_HP : Math.min(FULL_HP, stored);
         final int active = blk.isActive() ? 1 : 0;
         final int orient = blk.getOrientation() & 0x1F;
         if (version == VERSION) {

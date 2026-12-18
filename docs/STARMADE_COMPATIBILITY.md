@@ -129,7 +129,7 @@ The core sits at **(16,16,16)** (`Ship.core` = `SEG_HALF`³). Only ships get a
 core: tools that re-place it don't add one to stations or shops. **Change Entity
 Type** adds the core when converting to a ship (reporting a block it
 overwrote), and removes it, plus the wiring it heads, otherwise; a rail-docked
-child must stay a ship. **Move** (relocate the core) shifts wiring, block text,
+child must stay a ship. **Move Core** (relocate the core) shifts wiring, block text,
 docked children's rail tags and the entity's own dock on its parent with the
 hull (checked on 1069 real rail tags). Not moved: other manager state keyed by
 position (inventories, factory settings) and pre-rail DOCKING sections — Move

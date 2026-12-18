@@ -20,6 +20,7 @@ package smc.smedit.plugins.ship.imp;
 import smc.smedit.mods.Subtype;
 import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
+import java.util.Collection;
 import java.util.List;
 import java.io.File;
 import java.io.FileInputStream;
@@ -109,6 +110,13 @@ public class ImportModelPlugin implements IBlocksPlugin {
         return CLASSIFICATIONS;
     }
 
+    /** Selects the core afterwards, so it's visible where it ended up (outlined through the hull). */
+    @Override
+    public Collection<Point3i> selectAfter(SparseMatrix<Block> result) {
+        Point3i core = ShipLogic.findCore(result);
+        return core == null ? null : List.of(core);
+    }
+
     @Override
     public SparseMatrix<Block> modify(SparseMatrix<Block> original, Object p, StarMade sm, IPluginCallback cb) {
         ImportModelParameters params = (ImportModelParameters) p;
@@ -140,11 +148,12 @@ public class ImportModelPlugin implements IBlocksPlugin {
                             ImportModelPlugin::shapeVariant, cb);
                 }
             }
-            SparseMatrix<Block> modified = VoxelBlockMapper.toBlocks(grid, true, shaped, cb);
+            SparseMatrix<Block> modified = VoxelBlockMapper.toBlocks(grid,
+                    params.isHollow() ? Math.max(1, params.getShellThickness()) : 0, shaped, cb);
             if (modified.size() == 0) {
                 throw new IllegalArgumentException("Voxelization produced no blocks; try a larger longest dimension.");
             }
-            return centerAndCore(modified, cb);
+            return centerAndCore(modified, params, cb);
         } catch (IOException | IllegalArgumentException e) {
             cb.setError(e);
             return null;
@@ -204,16 +213,18 @@ public class ImportModelPlugin implements IBlocksPlugin {
         }
     }
 
-    /** Centers the ship on the build box and drops in a core, as the old importers did. */
-    private SparseMatrix<Block> centerAndCore(SparseMatrix<Block> modified, IPluginCallback cb) {
-        cb.setStatus("Centering hull");
-        Point3i lower = new Point3i();
-        Point3i upper = new Point3i();
-        modified.getBounds(lower, upper);
-        int dx = (upper.x + lower.x) / 2 - 8;
-        int dy = (upper.y + lower.y) / 2 - 8;
-        int dz = (upper.z + lower.z) / 2 - 8;
-        modified = MovePlugin.shift(modified, dx, dy, dz, cb);
+    /**
+     * Moves the hull so the chosen core spot lands on the core position (16,16,16), and drops in a core.
+     */
+    private SparseMatrix<Block> centerAndCore(SparseMatrix<Block> modified, ImportModelParameters params,
+            IPluginCallback cb) {
+        cb.setStatus("Placing core");
+        Point3i at = CorePlacement.locate(modified, new CorePlacement[] {
+            CorePlacement.of(params.getCoreX()),
+            CorePlacement.of(params.getCoreY()),
+            CorePlacement.of(params.getCoreZ())});
+        Point3i core = ShipLogic.core();
+        modified = MovePlugin.shift(modified, at.x - core.x, at.y - core.y, at.z - core.z, cb);
         ShipLogic.ensureCore(modified);
         return modified;
     }

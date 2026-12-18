@@ -54,6 +54,7 @@ public final class ShelfIcons {
         {"delete", Feather.TRASH_2},
         {"select all", Feather.CHECK_SQUARE},
         {"select none", Feather.SQUARE},
+        {"select core", Feather.TARGET},
         {"select", Feather.CROSSHAIR},
         {"move", Feather.MOVE},
         {"rotate", Feather.ROTATE_CW},

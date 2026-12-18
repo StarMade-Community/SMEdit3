@@ -15,7 +15,7 @@ import smc.smedit.ship.data.Block;
 import smc.smedit.ui.act.plugin.DescribedBeanInfo;
 
 /**
- * SMEdit's menu tools by script name ({@code smedit.ops.mod_move}): the menu
+ * SMEdit's menu tools by script name ({@code smedit.ops.mod_move_core}): the menu
  * ({@code edit}, {@code file}, {@code gen}, {@code mod}, {@code paint},
  * {@code view}) and the tool's name in snake_case. Settings are the tool
  * dialog's fields, positionally in dialog order or by property name.
@@ -23,6 +23,9 @@ import smc.smedit.ui.act.plugin.DescribedBeanInfo;
 public final class Tools {
 
     private static Map<String, IBlocksPlugin> sTools;
+
+    /** {old script name, current script name}. */
+    private static final String[][] ALIASES = {{"mod_move", "mod_move_core"}};
 
     private Tools() {
     }
@@ -34,6 +37,13 @@ public final class Tools {
                     Subtype.GENERATE, Subtype.MODIFY, Subtype.PAINT, Subtype.VIEW}) {
                 for (IBlocksPlugin p : StarMadeLogic.getBlocksPlugins(EntityType.ALL, subtype)) {
                     sTools.putIfAbsent(prefix(subtype) + "_" + snake(p.getName()), p);
+                }
+            }
+            // Script names of renamed tools, so older scripts keep working.
+            for (String[] alias : ALIASES) {
+                IBlocksPlugin p = sTools.get(alias[1]);
+                if (p != null) {
+                    sTools.putIfAbsent(alias[0], p);
                 }
             }
         }

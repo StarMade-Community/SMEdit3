@@ -22,6 +22,7 @@ import smc.smedit.mods.EntityType;
 import smc.smedit.mods.Classification;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -37,6 +38,8 @@ import smc.smedit.mods.IBlocksPlugin;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.logic.PluginUtils;
 import smc.smedit.scene.SceneModel;
+import smc.smedit.logic.script.NullPluginCallback;
+import smc.smedit.plugins.ship.imp.CorePlacement;
 import smc.smedit.scene.SceneObject;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ship.data.ControllerEntry;
@@ -44,13 +47,14 @@ import smc.smedit.ship.data.GroupEntry;
 import smc.smedit.ship.data.Logic;
 import smc.smedit.ship.logic.BlueprintMeta;
 import smc.smedit.ship.logic.RailTag;
+import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.vecmath.Point3s;
 import smc.smedit.vecmath.Point3i;
 
 
 public class MovePlugin implements IBlocksPlugin {
 
-    public static final String NAME = "Move";
+    public static final String NAME = "Move Core";
     public static final String DESC = "Move the ship's core within the hull (the hull, wiring, text and docks shift around it).";
     public static final String AUTH = "Jo Jaquinta";
     public static final List<Classification> CLASSIFICATIONS
@@ -152,6 +156,40 @@ public class MovePlugin implements IBlocksPlugin {
         return CLASSIFICATIONS;
     }
 
+    /**
+     * The {@link #shift} amount for these parameters: per axis the typed offset, or, for a placement,
+     * how far the chosen spot of the hull (core left out) is from the core.
+     */
+    static Point3i offset(SparseMatrix<Block> grid, Point3i core, MoveParameters params) {
+        int[] place = {params.getXPlace(), params.getYPlace(), params.getZPlace()};
+        int[] typed = {params.getXMove(), params.getYMove(), params.getZMove()};
+        CorePlacement[] axes = new CorePlacement[3];
+        boolean any = false;
+        for (int a = 0; a < 3; a++) {
+            axes[a] = place[a] == MoveParameters.OFFSET ? CorePlacement.CENTER : CorePlacement.of(place[a] - 1);
+            any |= place[a] != MoveParameters.OFFSET;
+        }
+        int[] c = {core.x, core.y, core.z};
+        int[] d = typed.clone();
+        if (any) {
+            Point3i at = CorePlacement.locate(grid, axes, core);
+            int[] t = {at.x, at.y, at.z};
+            for (int a = 0; a < 3; a++) {
+                if (place[a] != MoveParameters.OFFSET) {
+                    d[a] = t[a] - c[a];
+                }
+            }
+        }
+        return new Point3i(d[0], d[1], d[2]);
+    }
+
+    /** Selects the core afterwards, so it's visible where it ended up (outlined through the hull). */
+    @Override
+    public Collection<Point3i> selectAfter(SparseMatrix<Block> result) {
+        Point3i core = ShipLogic.findCore(result);
+        return core == null ? null : List.of(core);
+    }
+
     @Override
     public SparseMatrix<Block> modify(SparseMatrix<Block> original, Object p, StarMade sm, IPluginCallback cb) {
         MoveParameters params = (MoveParameters) p;
@@ -161,17 +199,36 @@ public class MovePlugin implements IBlocksPlugin {
             cb.setErrorDescription("This entity has no core to move.");
             return null;
         }
-        if (params.getXMove() == 0 && params.getYMove() == 0 && params.getZMove() == 0) {
+        Point3i d = offset(original, core, params);
+        if (d.x == 0 && d.y == 0 && d.z == 0) {
             return null;
         }
-        SparseMatrix<Block> modified = shift(original, params.getXMove(), params.getYMove(), params.getZMove(), cb);
+        SparseMatrix<Block> modified = shift(original, d.x, d.y, d.z, cb);
         modified.set(core, original.get(core)); // the core stays where the game needs it; the hull moves
         List<String> notes = moveAttachments(sm, original, core,
-                new Point3i(-params.getXMove(), -params.getYMove(), -params.getZMove()));
+                new Point3i(-d.x, -d.y, -d.z));
         if (!notes.isEmpty()) {
             cb.setErrorTitle("Core moved");
             cb.setErrorDescription(String.join("<br/>", notes));
         }
+        return modified;
+    }
+
+    /**
+     * Moves the core by {@code d} relative to the hull, as the viewport's Move gizmo does when the core
+     * is dragged: the hull, wiring, text and docks shift by {@code -d} around it (the core stays at the
+     * game's fixed position). Notes about what couldn't follow go into {@code notes}. Returns the new
+     * grid, or {@code null} if there's no core or nothing to do.
+     */
+    public static SparseMatrix<Block> moveCore(SparseMatrix<Block> original, Point3i d, StarMade sm,
+            List<String> notes) {
+        Point3i core = findCore(original);
+        if (core == null || (d.x == 0 && d.y == 0 && d.z == 0)) {
+            return null;
+        }
+        SparseMatrix<Block> modified = shift(original, d.x, d.y, d.z, new NullPluginCallback());
+        modified.set(core, original.get(core));
+        notes.addAll(moveAttachments(sm, original, core, new Point3i(-d.x, -d.y, -d.z)));
         return modified;
     }
 

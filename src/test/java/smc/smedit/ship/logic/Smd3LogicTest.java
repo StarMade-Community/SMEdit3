@@ -529,4 +529,17 @@ class Smd3LogicTest {
         assertTrue(Arrays.equals(bytes, Files.readAllBytes(after[0].toPath())),
                 "the old block data is untouched");
     }
+
+    @Test
+    void newBlocksSaveAtFullHealth() throws Exception {
+        // The game reads this field as a fraction of max HP (127 = full); a new block has no stored HP
+        // and must not be written with its config HP, which saved cores and the like damaged.
+        Block core = new Block((short) 1);
+        for (int version : new int[] {Smd3Logic.VERSION, Smd3Logic.VERSION_6}) {
+            Block rt = Smd3Logic.decode(Smd3Logic.encode(core, version), version);
+            assertEquals(127, rt.getHitPoints(), "v" + version);
+        }
+        Block hurt = block(1, 40, false, 0);
+        assertEquals(40, Smd3Logic.decode(Smd3Logic.encode(hurt, Smd3Logic.VERSION), Smd3Logic.VERSION).getHitPoints());
+    }
 }

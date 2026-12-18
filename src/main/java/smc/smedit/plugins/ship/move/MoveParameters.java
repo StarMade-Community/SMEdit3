@@ -22,15 +22,25 @@ import smc.smedit.ui.act.plugin.Description;
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
  **/
-@Description(displayName = "Move Ship's Core")
+@Description(displayName = "Move Core")
 public class MoveParameters {
 
-    @Description(displayName = "Starboard/Port", shortDescription = "How far along X axis")
+    @Description(displayName = "Starboard/Port", shortDescription = "How far along X axis", priority = 10)
     private int mXMove;
-    @Description(displayName = "Dorsal/Ventral", shortDescription = "How far along Y axis")
+    @Description(displayName = "Dorsal/Ventral", shortDescription = "How far along Y axis", priority = 11)
     private int mYMove;
-    @Description(displayName = "Fore/Aft", shortDescription = "How far along Z axis")
+    @Description(displayName = "Fore/Aft", shortDescription = "How far along Z axis", priority = 12)
     private int mZMove;
+
+    @Description(displayName = "X Placement",
+            shortDescription = "Offset uses Starboard/Port; otherwise put the core there across the hull's width", priority = 20)
+    private int mXPlace;
+    @Description(displayName = "Y Placement",
+            shortDescription = "Offset uses Dorsal/Ventral; otherwise put the core there along the hull's height", priority = 21)
+    private int mYPlace;
+    @Description(displayName = "Z Placement",
+            shortDescription = "Offset uses Fore/Aft; otherwise put the core there along the hull's length", priority = 22)
+    private int mZPlace;
 
     public MoveParameters() {
         mXMove = 0;
@@ -62,4 +72,31 @@ public class MoveParameters {
         mZMove = zMove;
     }
 
+    /** {@link #OFFSET}, or 1 + a {@link smc.smedit.plugins.ship.imp.CorePlacement} ordinal. */
+    public int getXPlace() {
+        return mXPlace;
+    }
+
+    public void setXPlace(int xPlace) {
+        mXPlace = xPlace;
+    }
+
+    public int getYPlace() {
+        return mYPlace;
+    }
+
+    public void setYPlace(int yPlace) {
+        mYPlace = yPlace;
+    }
+
+    public int getZPlace() {
+        return mZPlace;
+    }
+
+    public void setZPlace(int zPlace) {
+        mZPlace = zPlace;
+    }
+
+    /** Placement value meaning "move by the typed offset". */
+    public static final int OFFSET = 0;
 }

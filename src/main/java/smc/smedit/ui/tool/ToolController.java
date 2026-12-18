@@ -35,6 +35,9 @@ import java.util.logging.Logger;
 import javax.swing.JOptionPane;
 
 import smc.smedit.ship.logic.ShipLogic;
+import smc.smedit.data.StarMade;
+import smc.smedit.logic.PluginUtils;
+import smc.smedit.plugins.ship.move.MovePlugin;
 import smc.smedit.data.Blocks;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ui.BlockShapes;
@@ -1225,6 +1228,11 @@ public final class ToolController {
         if (lifted.isEmpty()) {
             return false;
         }
+        if (lifted.size() == 1 && lifted.keySet().contains(ShipLogic.core())
+                && isProtectedCore(lifted.values().iterator().next())) {
+            // The core can't leave the game's fixed position: move the hull around it instead.
+            return moveCore(panel, grid, off);
+        }
         Set<Point3i> movingSet = lifted.keySet();
         int overlaps = 0;
         int coreOverlaps = 0;
@@ -1277,6 +1285,42 @@ public final class ToolController {
         StarMadeLogic.getInstance().getSelection().select(moved);
         panel.updateTiles();
         fireEdited();
+        return true;
+    }
+
+    /**
+     * Moves the ship core by {@code off} within its hull (Move Core): the hull, wiring, text and docks
+     * shift the other way around it. A free-standing entity's transform shifts by {@code off} to match,
+     * so on screen the hull stays put and the core lands where it was dropped; a docked one stays put
+     * through its updated dock. One undo step (the grid's snapshot carries the pose).
+     */
+    private boolean moveCore(LWJGLRenderPanel panel, SparseMatrix<Block> grid, Point3i off) {
+        StarMade sm = StarMadeLogic.getInstance();
+        SceneObject obj = PluginUtils.owner(sm, grid);
+        panel.getUndoer().checkpoint(grid);
+        List<String> notes = new ArrayList<>();
+        SparseMatrix<Block> moved = MovePlugin.moveCore(grid, off, sm, notes);
+        if (moved == null) {
+            return false;
+        }
+        PluginUtils.handOver(sm, grid, moved);
+        StarMadeLogic.setModel(moved);
+        if (obj != null && obj.getDockParentId() == null) {
+            Matrix4f tr = obj.getTransform();
+            Vector3f w = new Vector3f(off.x, off.y, off.z);
+            tr.transform(w);   // rotation only
+            tr.m03 += w.x;
+            tr.m13 += w.y;
+            tr.m23 += w.z;
+            sm.getSceneModel().reposeChildren(obj);
+        }
+        sm.getSelection().select(List.of(ShipLogic.core()));
+        panel.updateTiles();
+        fireEdited();
+        if (!notes.isEmpty()) {
+            JOptionPane.showMessageDialog(panel, String.join("\n", notes), "Core moved",
+                    JOptionPane.INFORMATION_MESSAGE);
+        }
         return true;
     }
 

@@ -25,11 +25,15 @@ import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.MethodDescriptor;
 import java.beans.PropertyDescriptor;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.JFileChooser;
 
+import smc.smedit.ui.act.plugin.ComboPropertyDescriptor;
 import smc.smedit.ui.act.plugin.FilePropertyDescriptor;
 import smc.smedit.ui.act.plugin.FilePropertyInfo;
 import smc.smedit.ui.act.plugin.PalettePropertyDescriptor;
@@ -44,6 +48,24 @@ import smc.smedit.ui.act.plugin.PalettePropertyDescriptor;
 public class ImportModelParametersBeanInfo implements BeanInfo {
 
     private static final Logger log = Logger.getLogger(ImportModelParametersBeanInfo.class.getName());
+
+    /** Per-axis core placement choices, labelled for that axis, keyed by property name. */
+    private static final Map<String, Map<String, Object>> CORE_AXES = new HashMap<>();
+
+    static {
+        CORE_AXES.put("coreX", placements("Left side", "Right side"));
+        CORE_AXES.put("coreY", placements("Bottom", "Top"));
+        CORE_AXES.put("coreZ", placements("Back", "Front"));
+    }
+
+    private static Map<String, Object> placements(String low, String high) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("Center", CorePlacement.CENTER.ordinal());
+        m.put("Center of mass", CorePlacement.MASS.ordinal());
+        m.put(low, CorePlacement.LOW.ordinal());
+        m.put(high, CorePlacement.HIGH.ordinal());
+        return m;
+    }
 
     private final BeanInfo mRootBeanInfo;
     private final FilePropertyInfo mInfo;
@@ -73,6 +95,10 @@ public class ImportModelParametersBeanInfo implements BeanInfo {
                 if (props[i].getName().equals("file")) {
                     props[i] = new FilePropertyDescriptor(props[i].getName(),
                             props[i].getReadMethod(), props[i].getWriteMethod(), mInfo);
+                } else if (CORE_AXES.containsKey(props[i].getName())) {
+                    props[i] = new ComboPropertyDescriptor(props[i].getName(),
+                            props[i].getReadMethod(), props[i].getWriteMethod(),
+                            CORE_AXES.get(props[i].getName()));
                 } else if (props[i].getName().equals("palette")) {
                     props[i] = new PalettePropertyDescriptor(props[i].getName(),
                             props[i].getReadMethod(), props[i].getWriteMethod());

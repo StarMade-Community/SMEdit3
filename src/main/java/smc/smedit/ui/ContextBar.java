@@ -27,6 +27,7 @@ import org.kordamp.ikonli.feather.Feather;
 import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IBlocksPlugin;
+import smc.smedit.plugins.ship.move.SelectCorePlugin;
 import smc.smedit.ui.act.plugin.BlocksPluginAction;
 import smc.smedit.ui.shelf.PluginCategories;
 import smc.smedit.ui.shelf.ShelfIcons;
@@ -72,7 +73,8 @@ final class ContextBar {
                 addSelectionModeBox(true);
                 break;
             case MOVE:
-                innerToolBar.add(hint("Drag the gizmo or the object to move it. Switch to Blocks to move just the selection."));
+                innerToolBar.add(hint("Drag the gizmo or the object to move it. Switch to Blocks to move just the selection; "
+                        + "with the core selected, the hull moves around it."));
                 addSelectionModeBox(false);
                 break;
             case FILL:
@@ -165,6 +167,15 @@ final class ContextBar {
             innerToolBar.addSeparator();
             for (IBlocksPlugin plugin : ops) {
                 innerToolBar.add(operationButton(plugin, category));
+            }
+        }
+        if (tool == EditorTool.MOVE) {
+            // The core is usually buried in the hull: one click selects it for the gizmo to drag.
+            for (IBlocksPlugin plugin : byCategory.getOrDefault("Select", List.of())) {
+                if (SelectCorePlugin.NAME.equals(plugin.getName())) {
+                    innerToolBar.addSeparator();
+                    innerToolBar.add(operationButton(plugin, "Select"));
+                }
             }
         }
 

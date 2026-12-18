@@ -18,9 +18,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import smc.smedit.data.SparseMatrix;
+import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.plugins.BuiltinPlugins;
 import smc.smedit.ship.data.Block;
+import smc.smedit.vecmath.Point3i;
 
 /** Runs the console and scripts on the pinned GraalPy jars (Gradle passes their paths in). */
 class ScriptingTest {
@@ -93,10 +95,24 @@ class ScriptingTest {
     @Test
     void opsRunToolsOnTheActiveGrid() throws Exception {
         assertEquals("True", console("'mod_move' in dir(smedit.ops)"));
+        assertEquals("True", console("'mod_move_core' in dir(smedit.ops)"));
         console("smedit.ops.mod_move(0, 0, 2)");
         SparseMatrix<Block> moved = StarMadeLogic.getModel();
         assertNull(moved.get(8, 8, 12), "Move should shift the hull block");
         assertEquals(1, moved.get(8, 8, 8).getBlockID(), "Move keeps the core where it was");
+    }
+
+    @Test
+    void selectCoreSelectsTheCoreInBlocksMode() throws Exception {
+        SparseMatrix<Block> grid = new SparseMatrix<>();
+        grid.set(16, 16, 16, new Block((short) 1));
+        grid.set(16, 16, 17, new Block((short) 5));
+        StarMadeLogic.setModel(grid);
+        SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+        sel.setMode(SelectionModel.Mode.ENTITY);
+        console("smedit.ops.edit_select_core()");
+        assertEquals(SelectionModel.Mode.BLOCKS, sel.getMode());
+        assertEquals(List.of(new Point3i(16, 16, 16)), sel.getSelected());
     }
 
     @Test

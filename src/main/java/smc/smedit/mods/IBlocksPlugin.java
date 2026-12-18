@@ -17,9 +17,12 @@ package smc.smedit.mods;
  * License for the specific language governing permissions and limitations under
  * the License.
  **/
+import java.util.Collection;
+
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.ship.data.Block;
+import smc.smedit.vecmath.Point3i;
 
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
@@ -29,4 +32,13 @@ public interface IBlocksPlugin extends IStarMadePlugin {
     public void initParameterBean(SparseMatrix<Block> original, Object params, StarMade sm, IPluginCallback cb);
 
     public SparseMatrix<Block> modify(SparseMatrix<Block> original, Object params, StarMade sm, IPluginCallback cb);
+
+    /**
+     * Blocks to select once the result is in place, so the user can see what the tool did (e.g. where
+     * a core ended up); {@code null} or empty leaves the selection alone. {@code result} is the grid
+     * after the run: what {@link #modify} returned, or the unchanged grid if it returned {@code null}.
+     */
+    default Collection<Point3i> selectAfter(SparseMatrix<Block> result) {
+        return null;
+    }
 }

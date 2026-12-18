@@ -2,7 +2,7 @@
 
     smedit.context   what you're working on: .object, .grid, .selection
     smedit.data      the scene: .objects, .new_object(name)
-    smedit.ops       every menu tool, e.g. smedit.ops.mod_move(0, 0, 2)
+    smedit.ops       every menu tool, e.g. smedit.ops.mod_move_core(0, 0, 2)
     smedit.blocks    block ids by name, e.g. smedit.blocks.GREY_STANDARD_ARMOR
     smedit.menu_item(label, fn)   adds a Scripts-menu entry that calls fn()
 

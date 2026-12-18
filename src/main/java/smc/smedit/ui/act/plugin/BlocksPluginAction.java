@@ -24,14 +24,17 @@ import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.InvocationTargetException;
+import java.util.Collection;
 import java.util.Properties;
 
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.StarMade;
 import smc.smedit.logic.PluginUtils;
 import smc.smedit.logic.RunnableLogic;
+import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.logic.utils.ConvertLogic;
 import smc.smedit.mods.IBlocksPlugin;
@@ -43,6 +46,7 @@ import smc.smedit.ship.data.Block;
 import smc.smedit.ui.DlgError;
 import smc.smedit.ui.RenderPanel;
 import smc.smedit.ui.act.GenericAction;
+import smc.smedit.vecmath.Point3i;
 
 /**
  * @Auther Jo Jaquinta for SMEdit Classic - version 1.0
@@ -99,6 +103,7 @@ public class BlocksPluginAction extends GenericAction {
                             } else {
                                 mPanel.updateTiles();
                             }
+                            selectAfter(modified != null ? modified : original);
                         }
                         if (((((PluginProgressDlg) cb).getErrorTitle() != null))
                                 || (((PluginProgressDlg) cb).getErrorDescription() != null)) {
@@ -125,6 +130,23 @@ public class BlocksPluginAction extends GenericAction {
             DlgError.showError(getFrame(), "Error launching plugin",
                     composeDescription(null), t);
         }
+    }
+
+    /**
+     * Selects what the plugin points at after its run (e.g. the core after Move Core). Done on the EDT,
+     * after the model swap's own events, and in Blocks mode so the viewport outlines the cells
+     * (Whole Entity mode draws one box around everything) through the hull.
+     */
+    private void selectAfter(SparseMatrix<Block> result) {
+        Collection<Point3i> cells = mPlugin.selectAfter(result);
+        if (cells == null || cells.isEmpty()) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            SelectionModel sel = StarMadeLogic.getInstance().getSelection();
+            sel.setMode(SelectionModel.Mode.BLOCKS);
+            sel.select(cells);
+        });
     }
 
     /** Whether this is a file-import/export plugin — a returned grid is a new entity, not an edit. */
