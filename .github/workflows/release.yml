@@ -31,6 +31,8 @@ jobs:
             extra: --win-menu --win-shortcut --win-dir-chooser --win-upgrade-uuid e5383064-7499-4406-ad95-d61d3acec1de
           # ponytail: no macOS .dmg; hosted Mac runners never picked up jobs for this org. Macs use the jar.
     runs-on: ${{ matrix.os }}
+    # A hung test fails the job instead of holding the runner for 6 hours.
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash

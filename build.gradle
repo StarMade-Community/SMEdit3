@@ -140,8 +140,12 @@ test {
     def graalpyJars = configurations.graalpy.filter { it.name.endsWith('.jar') }
     jvmArgumentProviders.add({ ["-Dsmedit.graalpy.classpath=${graalpyJars.asPath}".toString()] } as CommandLineArgumentProvider)
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // A hung test fails after 3 minutes, named in the log, instead of stalling CI for hours.
+    // SEPARATE_THREAD so even a test stuck in native/GraalPy code is abandoned, not just interrupted.
+    systemProperty 'junit.jupiter.execution.timeout.default', '3 m'
+    systemProperty 'junit.jupiter.execution.timeout.thread.mode.default', 'SEPARATE_THREAD'
     testLogging {
-        events 'passed', 'skipped', 'failed'
+        events 'started', 'passed', 'skipped', 'failed'
         exceptionFormat 'full'
     }
 }
