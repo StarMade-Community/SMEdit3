@@ -17,6 +17,7 @@
  **/
 package smc.smedit.ui.lwjgl;
 
+import java.awt.Toolkit;
 import java.awt.image.BufferedImage;
 import java.util.Collection;
 import java.util.HashSet;
@@ -45,6 +46,7 @@ import smc.smedit.data.BlockGroups;
 import smc.smedit.data.RenderPoly;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.data.UndoBuffer;
+import smc.smedit.logic.RunnableLogic;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ship.data.Block;
 import smc.smedit.ui.RenderPanel;
@@ -162,6 +164,8 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     /** True while a model swap is a mere edit-target change (click-to-focus): don't re-frame. */
     private boolean mSuppressReframe;
+    /** Set (from any thread) around a model swap that must keep the view: see {@link #runKeepingView}. */
+    private volatile boolean mKeepView;
 
     public LWJGLRenderPanel() {
         mUndoer = new UndoBuffer();
@@ -229,7 +233,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         // scene is unchanged and re-framing would jarringly snap the view — so only
         // refresh the geometry in that case.
         StarMadeLogic.getInstance().addPropertyChangeListener("model", ev -> {
-            if (mSuppressReframe) {
+            if (mSuppressReframe || mKeepView) {
                 updateTiles();
             } else {
                 reframePanes();
@@ -1780,7 +1784,21 @@ public class LWJGLRenderPanel extends RenderPanel {
     }
 
     @Override
+    public void runKeepingView(Runnable change) {
+        mKeepView = true;
+        try {
+            change.run();
+        } finally {
+            mKeepView = false;
+        }
+    }
+
+    @Override
     public void undo() {
+        if (RunnableLogic.isBusy()) {
+            Toolkit.getDefaultToolkit().beep(); // an operation is still working on the model
+            return;
+        }
         SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
         if (sm != null && sm.undoDockIfLatest(mUndoer)) {
             updateTiles(); // a dock edit was the latest: it spans objects, so it has its own history
@@ -1791,6 +1809,10 @@ public class LWJGLRenderPanel extends RenderPanel {
 
     @Override
     public void redo() {
+        if (RunnableLogic.isBusy()) {
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
         SceneModel sm = StarMadeLogic.getInstance().getSceneModel();
         if (sm != null && sm.redoDockIfNext(mUndoer)) {
             updateTiles();

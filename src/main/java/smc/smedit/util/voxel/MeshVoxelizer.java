@@ -78,6 +78,16 @@ public final class MeshVoxelizer {
      */
     public static VoxelGrid voxelize(Hull3f hull, int longestDim, boolean solid,
             ColorPalette palette, short baseColor, IPluginCallback cb) {
+        return voxelize(hull, longestDim, solid, 0, palette, baseColor, cb);
+    }
+
+    /**
+     * As {@link #voxelize(Hull3f, int, boolean, ColorPalette, short, IPluginCallback)}, with the solid
+     * fill tolerating holes in the mesh: gaps up to {@code 2 * holeTolerance} blocks wide are treated as
+     * closed (and plugged), at the cost of also filling crevices that narrow.
+     */
+    public static VoxelGrid voxelize(Hull3f hull, int longestDim, boolean solid, int holeTolerance,
+            ColorPalette palette, short baseColor, IPluginCallback cb) {
         if (hull == null || hull.getTriangles().isEmpty()) {
             throw new IllegalArgumentException("Model has no triangles to voxelize.");
         }
@@ -132,7 +142,11 @@ public final class MeshVoxelizer {
         cb.endTask();
 
         if (solid) {
-            fillInterior(grid, baseColor, cb);
+            if (holeTolerance > 0) {
+                fillInteriorClosing(grid, baseColor, holeTolerance, cb);
+            } else {
+                fillInterior(grid, baseColor, cb);
+            }
         }
         log.log(Level.INFO, "Voxelized {0} triangles into {1} surface voxels",
                 new Object[] {hull.getTriangles().size(), grid.occupiedCount()});
@@ -261,6 +275,141 @@ public final class MeshVoxelizer {
                 }
             }
         }
+    }
+
+    /**
+     * Hole-tolerant interior fill (a morphological close of the outside). The surface is dilated by
+     * {@code r} voxels (cube kernel), which seals any gap up to {@code 2r} wide; the outside is
+     * flood-filled through what remains, then dilated back by {@code r} to recover the space next to
+     * the hull. Unblocked cells are more than {@code r} from any surface voxel, so growing them back by
+     * {@code r} can't cross a wall. Every empty cell left unreached, the plugged holes included, is
+     * interior and gets {@code baseColor}.
+     */
+    static void fillInteriorClosing(VoxelGrid grid, short baseColor, int r, IPluginCallback cb) {
+        cb.setStatus("Filling interior (closing holes up to " + (2 * r) + " blocks)");
+        int sx = grid.getSizeX();
+        int sy = grid.getSizeY();
+        int sz = grid.getSizeZ();
+        BitSet blocked = new BitSet(grid.cellCount());
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    if (grid.isSet(x, y, z)) {
+                        blocked.set(grid.index(x, y, z));
+                    }
+                }
+            }
+        }
+        blocked = dilate(blocked, sx, sy, sz, r);
+
+        // Flood the outside from the border through unblocked cells; space beyond the grid is all outside.
+        BitSet outside = new BitSet(grid.cellCount());
+        int[] stack = new int[1 << 16];
+        int top = 0;
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    boolean border = x == 0 || y == 0 || z == 0 || x == sx - 1 || y == sy - 1 || z == sz - 1;
+                    int idx = (x * sy + y) * sz + z;
+                    if (border && !blocked.get(idx)) {
+                        outside.set(idx);
+                        if (top == stack.length) {
+                            stack = Arrays.copyOf(stack, growCapacity(top));
+                        }
+                        stack[top++] = idx;
+                    }
+                }
+            }
+        }
+        int[][] dirs = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        while (top > 0) {
+            int cur = stack[--top];
+            int pz = cur % sz;
+            int py = (cur / sz) % sy;
+            int px = cur / sz / sy;
+            for (int[] d : dirs) {
+                int nx = px + d[0];
+                int ny = py + d[1];
+                int nz = pz + d[2];
+                if (!grid.inBounds(nx, ny, nz)) {
+                    continue;
+                }
+                int idx = (nx * sy + ny) * sz + nz;
+                if (!blocked.get(idx) && !outside.get(idx)) {
+                    outside.set(idx);
+                    if (top == stack.length) {
+                        stack = Arrays.copyOf(stack, growCapacity(top));
+                    }
+                    stack[top++] = idx;
+                }
+            }
+        }
+        blocked = null;
+        // Border cells the dilation covered are still outside (the void beyond the grid touches them).
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    boolean border = x == 0 || y == 0 || z == 0 || x == sx - 1 || y == sy - 1 || z == sz - 1;
+                    if (border && !grid.isSet(x, y, z)) {
+                        outside.set((x * sy + y) * sz + z);
+                    }
+                }
+            }
+        }
+        outside = dilate(outside, sx, sy, sz, r);
+
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    if (!grid.isSet(x, y, z) && !outside.get((x * sy + y) * sz + z)) {
+                        grid.set(x, y, z, baseColor);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Dilates {@code in} by a (2r+1)^3 cube, as three separable 1D passes, each linear in the cell count. */
+    static BitSet dilate(BitSet in, int sx, int sy, int sz, int r) {
+        BitSet a = dilateAxis(in, sx, sy, sz, r, 0);
+        BitSet b = dilateAxis(a, sx, sy, sz, r, 1);
+        return dilateAxis(b, sx, sy, sz, r, 2);
+    }
+
+    private static BitSet dilateAxis(BitSet in, int sx, int sy, int sz, int r, int axis) {
+        BitSet out = new BitSet(sx * sy * sz);
+        int len = axis == 0 ? sx : axis == 1 ? sy : sz;
+        int stride = axis == 0 ? sy * sz : axis == 1 ? sz : 1;
+        int linesA = axis == 0 ? sy : sx; // the two other axes
+        int linesB = axis == 2 ? sy : sz;
+        for (int a = 0; a < linesA; a++) {
+            for (int b = 0; b < linesB; b++) {
+                int base;
+                if (axis == 0) {
+                    base = a * sz + b; // x varies: (0*sy + a)*sz + b
+                } else if (axis == 1) {
+                    base = a * sy * sz + b; // y varies: (a*sy + 0)*sz + b
+                } else {
+                    base = (a * sy + b) * sz; // z varies
+                }
+                // Forward: within r after a set cell; backward: within r before one.
+                int since = Integer.MAX_VALUE / 2;
+                for (int i = 0; i < len; i++) {
+                    since = in.get(base + i * stride) ? 0 : since + 1;
+                    if (since <= r) {
+                        out.set(base + i * stride);
+                    }
+                }
+                since = Integer.MAX_VALUE / 2;
+                for (int i = len - 1; i >= 0; i--) {
+                    since = in.get(base + i * stride) ? 0 : since + 1;
+                    if (since <= r) {
+                        out.set(base + i * stride);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     private static int growCapacity(int current) {

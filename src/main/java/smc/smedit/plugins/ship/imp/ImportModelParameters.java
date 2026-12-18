@@ -44,6 +44,11 @@ public class ImportModelParameters {
             priority = 30)
     private boolean mSolid;
 
+    @Description(displayName = "Hole Tolerance",
+            shortDescription = "Treat gaps in the mesh up to 2x this many blocks wide as closed, so the interior still fills (0 = off; also fills crevices that narrow)",
+            priority = 32)
+    private int mHoleTolerance;
+
     @Description(displayName = "Refined Shapes",
             shortDescription = "Fit wedges, corners, tetras, heptas and slabs to the model's slopes (needs a closed mesh)",
             priority = 35)
@@ -79,6 +84,7 @@ public class ImportModelParameters {
         mLongestDimension = 100;
         mSolid = true;
         mRefinedShapes = true;
+        mHoleTolerance = 1;
         mHollow = true;
         mShellThickness = 1;
         mPalette = ConversionPalette.defaultPalette().toText();
@@ -163,5 +169,13 @@ public class ImportModelParameters {
 
     public void setShellThickness(int shellThickness) {
         mShellThickness = shellThickness;
+    }
+
+    public int getHoleTolerance() {
+        return mHoleTolerance;
+    }
+
+    public void setHoleTolerance(int holeTolerance) {
+        mHoleTolerance = holeTolerance;
     }
 }

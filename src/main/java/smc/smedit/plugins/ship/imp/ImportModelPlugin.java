@@ -141,7 +141,7 @@ public class ImportModelPlugin implements IBlocksPlugin {
                 boolean refined = params.isRefinedShapes();
                 // Refinement reasons about the model's volume, so it always starts from a solid grid.
                 grid = MeshVoxelizer.voxelize(hull, params.getLongestDimension(), params.isSolid() || refined,
-                        palette, baseColor, cb);
+                        Math.max(0, params.getHoleTolerance()), palette, baseColor, cb);
                 if (refined) {
                     shaped = ShapeRefiner.refine(grid,
                             MeshVoxelizer.toVoxelSpace(hull, params.getLongestDimension()),

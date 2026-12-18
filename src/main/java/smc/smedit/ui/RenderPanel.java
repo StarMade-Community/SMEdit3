@@ -78,6 +78,14 @@ public abstract class RenderPanel extends JPanel {
     public abstract void resetCamera();
 
     /**
+     * Runs {@code change} (typically a model swap) without the re-frame a new model normally
+     * gets, so the camera stays where the user had it. Safe to call from a worker thread.
+     */
+    public void runKeepingView(Runnable change) {
+        change.run();
+    }
+
+    /**
      * Switches to an orthographic 2D view looking at the scene from direction
      * ({@code x}, {@code y}, {@code z}), e.g. (0, 1, 0) for top. Orbiting leaves it.
      * No-op where unsupported.

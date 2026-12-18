@@ -35,6 +35,7 @@ smc.smedit.plugins.ship.move.MovePlugin
 smc.smedit.plugins.ship.move.SelectCorePlugin
 smc.smedit.plugins.ship.reflect.DuplicatePlugin
 smc.smedit.plugins.ship.reflect.ReflectPlugin
+smc.smedit.plugins.ship.reflect.SymmetrizePlugin
 smc.smedit.plugins.ship.replace.ReplaceBlocksPlugin
 smc.smedit.plugins.ship.replace.ReplacePlugin
 smc.smedit.plugins.ship.rotate.RotatePlugin

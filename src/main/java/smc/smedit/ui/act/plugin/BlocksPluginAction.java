@@ -18,6 +18,7 @@
 package smc.smedit.ui.act.plugin;
 
 import java.awt.Component;
+import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.beans.BeanInfo;
 import java.beans.IntrospectionException;
@@ -71,6 +72,10 @@ public class BlocksPluginAction extends GenericAction {
 
     @Override
     public void actionPerformed(ActionEvent ev) {
+        if (RunnableLogic.isBusy()) {
+            Toolkit.getDefaultToolkit().beep(); // one operation at a time: they all edit the model
+            return;
+        }
         try {
             final Object params = mPlugin.newParameterBean();
             loadProps(params);
@@ -97,8 +102,11 @@ public class BlocksPluginAction extends GenericAction {
                                     sm.getSceneModel().openEntity(importName(), modified, null);
                                     mPanel.getUndoer().clear(); // no cross-object undo yet
                                 } else {
-                                    PluginUtils.handOver(sm, original, modified); // keep wiring and meta
-                                    StarMadeLogic.setModel(modified);
+                                    // An edit of what's on screen: leave the camera where the user had it.
+                                    mPanel.runKeepingView(() -> {
+                                        PluginUtils.handOver(sm, original, modified); // keep wiring and meta
+                                        StarMadeLogic.setModel(modified);
+                                    });
                                 }
                             } else {
                                 mPanel.updateTiles();
@@ -113,19 +121,22 @@ public class BlocksPluginAction extends GenericAction {
                                 description.append("<hr/>").append(((PluginProgressDlg) cb).getErrorDescription());
                             }
                             description.append(composeDescription(params));
-                            DlgError.showError(getFrame(), ((PluginProgressDlg) cb).getErrorTitle(),
-                                    description.toString(), ((PluginProgressDlg) cb).getError());
+                            String title = ((PluginProgressDlg) cb).getErrorTitle();
+                            Throwable error = ((PluginProgressDlg) cb).getError();
+                            SwingUtilities.invokeLater(() -> DlgError.showError(getFrame(), title,
+                                    description.toString(), error));
                         } else {
                         }
                     } catch (PluginProgressDlg.Cancelled c) {
                         throw c; // a stop the user asked for, not an error
                     } catch (Throwable t) {
-                        DlgError.showError(getFrame(), "Error executing plugin",
-                                composeDescription(params), t);
+                        String description = composeDescription(params);
+                        SwingUtilities.invokeLater(() -> DlgError.showError(getFrame(),
+                                "Error executing plugin", description, t));
                     }
                 }
             };
-            RunnableLogic.run(getFrame(), mPlugin.getName(), t);
+            RunnableLogic.runInBackground(getFrame(), mPlugin.getName(), t);
         } catch (Throwable t) {
             DlgError.showError(getFrame(), "Error launching plugin",
                     composeDescription(null), t);

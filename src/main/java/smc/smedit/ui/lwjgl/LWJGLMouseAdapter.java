@@ -19,6 +19,7 @@ package smc.smedit.ui.lwjgl;
 
 import java.awt.Component;
 import java.awt.Point;
+import java.awt.Toolkit;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -31,6 +32,7 @@ import smc.smedit.logic.SelectionModel;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ui.BlockInfoPanel;
 import smc.smedit.ui.CursorStatus;
+import smc.smedit.logic.RunnableLogic;
 import smc.smedit.ui.tool.DockPick;
 import smc.smedit.ui.tool.EditorTool;
 import smc.smedit.ui.tool.ToolController;
@@ -162,6 +164,11 @@ public class LWJGLMouseAdapter extends MouseAdapter {
             // Dock to rail…: this click picks the rail (it never re-targets or edits).
             mMouseMode = MOUSE_MODE_NULL;
             DockPick.get().click(mPanel, p.x, p.y);
+        } else if (RunnableLogic.isBusy()) {
+            // An operation is running in the background: the view can still be moved, but
+            // tool edits would race it (and be overwritten by its result).
+            mMouseMode = MOUSE_MODE_NULL;
+            Toolkit.getDefaultToolkit().beep();
         } else {
             // Left button. Resolve which ENTITY is under the cursor across the whole
             // scene and make it the edit target, so tools act on whatever you click —
@@ -317,7 +324,7 @@ public class LWJGLMouseAdapter extends MouseAdapter {
     private void doMouseUp(Point p, int modifiers) {
         if (mMouseMode == MOUSE_MODE_PIVOT) {
             doMouseMove(p, modifiers);
-            if (mRightDownAt != null && !mRightDragged) {
+            if (mRightDownAt != null && !mRightDragged && !RunnableLogic.isBusy()) {
                 showBlockMenu(p);
             }
             mRightDownAt = null;

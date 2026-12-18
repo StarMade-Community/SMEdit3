@@ -10,6 +10,7 @@ package smc.smedit.util.voxel;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.BitSet;
 import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,49 @@ class MeshVoxelizerTest {
                 "solid fill must reach the center — which only works if the shell is watertight");
         assertTrue(solid.occupiedCount() > hollow.occupiedCount(),
                 "solid fill must add interior voxels");
+    }
+
+    /** A one-voxel-thick box shell spanning [2,17] in a 20^3 grid, with a {@code hole}x{@code hole} gap in its +X face. */
+    private static VoxelGrid holedBox(int hole) {
+        VoxelGrid g = new VoxelGrid(20, 20, 20);
+        for (int x = 2; x <= 17; x++) {
+            for (int y = 2; y <= 17; y++) {
+                for (int z = 2; z <= 17; z++) {
+                    boolean face = x == 2 || x == 17 || y == 2 || y == 17 || z == 2 || z == 17;
+                    boolean inHole = x == 17 && y >= 9 && y < 9 + hole && z >= 9 && z < 9 + hole;
+                    if (face && !inHole) {
+                        g.set(x, y, z, (short) 1);
+                    }
+                }
+            }
+        }
+        return g;
+    }
+
+    @Test
+    void holeToleranceFillsLeakyShell() {
+        VoxelGrid g = holedBox(2);
+        MeshVoxelizer.fillInteriorClosing(g, BASE, 1, cb());
+        assertTrue(g.isSet(10, 10, 10), "interior fills despite a 2-wide hole");
+        assertTrue(g.isSet(17, 9, 9) && g.isSet(17, 10, 10), "the hole itself is plugged");
+        assertFalse(g.isSet(1, 1, 1) || g.isSet(18, 10, 10) || g.isSet(10, 18, 10),
+                "nothing outside the hull is filled");
+    }
+
+    @Test
+    void holeWiderThanToleranceStillLeaks() {
+        VoxelGrid g = holedBox(4);
+        MeshVoxelizer.fillInteriorClosing(g, BASE, 1, cb());
+        assertFalse(g.isSet(10, 10, 10), "a 4-wide hole is beyond tolerance 1");
+    }
+
+    @Test
+    void dilateMatchesCubeKernel() {
+        BitSet b = new BitSet(7 * 7 * 7);
+        b.set((3 * 7 + 3) * 7 + 3);
+        BitSet d = MeshVoxelizer.dilate(b, 7, 7, 7, 1);
+        assertTrue(d.cardinality() == 27, "one voxel dilated by 1 is a 3x3x3 cube");
+        assertTrue(d.get((2 * 7 + 4) * 7 + 2), "corner of the kernel is set");
     }
 
     @Test
