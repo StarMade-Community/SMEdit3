@@ -102,6 +102,7 @@ values. Settings you leave out keep their defaults.
 ```python
 smedit.ops.mod_move(0, 0, 2)                 # runs on the active object
 smedit.ops.edit_harden()
+smedit.ops.paint_camo(style="Digital", scale=1.5, turn=30)
 smedit.ops.file_import_3d_model(file="/path/to/model.obj")   # adds a new object
 ```
 

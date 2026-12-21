@@ -17,6 +17,7 @@ smc.smedit.plugins.planet.select.SelectNonePlugin
 smc.smedit.plugins.planet.select.SelectPasteFromPlugin
 smc.smedit.plugins.planet.select.SelectPastePlugin
 smc.smedit.plugins.planet.select.SelectSpecificPlugin
+smc.smedit.plugins.ship.camo.CamoPlugin
 smc.smedit.plugins.ship.edit.HardenPlugin
 smc.smedit.plugins.ship.edit.SmoothPlugin
 smc.smedit.plugins.ship.edit.SoftenPlugin

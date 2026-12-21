@@ -198,7 +198,7 @@ automatically; Windows uses the driver profile. Opt out with `-igpu` or
 Each tool is a triad: `XxxPlugin` + `XxxParameters` + `XxxParametersBeanInfo`
 (the last drives the auto-generated Swing dialog). The tools cover selection,
 editing (harden/smooth/soften), fill and decks, hulls, move/rotate/scale/
-reflect, painting (stripes/ombre/text/image), terrain generators, a unified
+reflect, painting (stripes/ombre/camo/text/image), terrain generators, a unified
 **Import/3D Model** importer (OBJ, VRML, DAE and Binvox, voxelized in-house by
 `smc.smedit.util.voxel`), Minecraft `.schematic` and template import, and OBJ,
 DAE, image and template export.

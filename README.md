@@ -47,6 +47,7 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 - Modern block shapes (wedges, corners, tetras, heptas), with LOD models for non-cube blocks
 - Rail docking: dock any ship onto a rail, undock, set turret aim and rotator angles, drag docked objects from rail to rail, or dock a blueprint straight from the library
 - Cross-sections: show only a slab of the model along X, Y or Z, edit inside it, and export each layer as a PNG
+- Camo tool: paint hull in slanted bands, woodland or digital camouflage of two to four blocks (armor tiers can be mixed), with scale and rotation; slabs and shapes keep their form
 - Built-in tools for generating, filling, hulling, smoothing, mirroring, replacing, painting text and images, and more
 
 **Logic, weapons and displays**
