@@ -199,7 +199,11 @@ public final class Updater {
         final String appPath = System.getProperty("jpackage.app-path");
         final String f = file.toString();
         if (isWindows()) {
-            final StringBuilder ps = new StringBuilder("Wait-Process -Id " + pid + " -ErrorAction SilentlyContinue\n");
+            final StringBuilder ps = new StringBuilder("Wait-Process -Id " + pid
+                    // The process that restarted us with the saved heap has the files open too.
+                    + (HeapSetting.restarted()
+                            ? ProcessHandle.current().parent().map(p -> "," + p.pid()).orElse("") : "")
+                    + " -ErrorAction SilentlyContinue\n");
             if (appPath != null) {
                 ps.append("Start-Process msiexec -ArgumentList '/i',").append(psq('"' + f + '"'))
                   .append(",'/passive' -Wait\n")

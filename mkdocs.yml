@@ -24,6 +24,7 @@ nav:
   - Tutorials:
       - Overview: tutorials/index.md
       - Opening a blueprint: tutorials/opening-a-blueprint.md
+      - Turning a 3D model into a draft: tutorials/model-to-draft.md
       - Your first Python script: tutorials/first-script.md
   - Python scripting: scripting.md
   - Reference:

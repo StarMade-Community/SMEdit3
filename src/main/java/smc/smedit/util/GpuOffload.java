@@ -59,7 +59,7 @@ public final class GpuOffload {
     private static final Logger log = Logger.getLogger(GpuOffload.class.getName());
     /** Set on the relaunched child so it does not relaunch again. */
     private static final String OFFLOAD_MARKER = "SMEDIT_GPU_OFFLOAD";
-    private static final String MAIN_CLASS = "smc.smedit.SMEdit";
+    static final String MAIN_CLASS = "smc.smedit.SMEdit";
 
     private GpuOffload() {
     }
@@ -153,7 +153,7 @@ public final class GpuOffload {
      * runs before the toolkit / StarMadeLogic are initialised). Returns null on
      * any problem.
      */
-    private static String pref(final String key) {
+    static String pref(final String key) {
         try {
             final File f = new File(System.getProperty("user.home"), ".josm");
             if (!f.isFile()) {

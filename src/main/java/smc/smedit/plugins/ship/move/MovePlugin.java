@@ -250,6 +250,11 @@ public class MovePlugin implements IBlocksPlugin {
             } catch (IOException e) {
                 notes.add("Block text couldn't be moved: " + e.getMessage());
             }
+            try {
+                meta.moveDraft(delta);
+            } catch (IOException e) {
+                notes.add("The draft couldn't be moved: " + e.getMessage());
+            }
             for (String child : meta.railChildren()) {
                 byte[] tag = RailTag.shifted(meta.getRailTag(child), true, delta);
                 if (tag != null) {

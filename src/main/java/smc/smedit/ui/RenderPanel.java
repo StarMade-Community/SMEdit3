@@ -188,6 +188,14 @@ public abstract class RenderPanel extends JPanel {
     public void setGrid(boolean grid) {
     }
 
+    /** Whether the drafts saved with the entities are shown. */
+    public boolean isDrafts() {
+        return false;
+    }
+
+    public void setDrafts(boolean drafts) {
+    }
+
     /** Whether the renderer's frame-stats line (backend, fps, ms/frame) shows. */
     public boolean isStatsVisible() {
         return false;

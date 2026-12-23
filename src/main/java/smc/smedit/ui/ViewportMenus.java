@@ -25,6 +25,7 @@ import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 
 import smc.smedit.logic.StarMadeLogic;
+import smc.smedit.ui.act.view.DraftsAction;
 import smc.smedit.ui.keymap.CommandIds;
 import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
 import smc.smedit.ui.lwjgl.ViewportOverlay;
@@ -188,6 +189,14 @@ final class ViewportMenus {
         syncs.add(() -> axis.setSelected(getClient().isAxis()));
         menu.add(axis);
 
+        JCheckBoxMenuItem drafts = new JCheckBoxMenuItem("Drafts");
+        drafts.addActionListener(e -> DraftsAction.toggle(getClient()));
+        syncs.add(() -> {
+            drafts.setEnabled(getClient() instanceof LWJGLRenderPanel);
+            drafts.setSelected(getClient().isDrafts());
+        });
+        menu.add(drafts);
+
         JCheckBoxMenuItem stats = new JCheckBoxMenuItem("Frame Stats");
         stats.setToolTipText("The renderer, frame rate and frame time under the viewport");
         stats.addActionListener(e -> {
@@ -298,6 +307,8 @@ final class ViewportMenus {
                 () -> getClient().isGrid(), null, () -> getClient().setGrid(!getClient().isGrid()), true));
         list.add(new ViewportOverlay.Action("Axis", ViewportOverlay.AXIS,
                 () -> getClient().isAxis(), null, () -> getClient().setAxis(!getClient().isAxis()), false));
+        list.add(new ViewportOverlay.Action("Drafts", ViewportOverlay.DRAFTS,
+                () -> getClient().isDrafts(), hw, () -> DraftsAction.toggle(getClient()), false));
 
         ViewportOverlay.Glyph[] shadingGlyphs = {
             ViewportOverlay.TEXTURED, ViewportOverlay.SOLID, ViewportOverlay.WIREFRAME,

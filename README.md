@@ -71,6 +71,7 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 - Snap steps for the Move tool (Shift for fine steps, Ctrl to drag freely, step sizes in Preferences › Snapping), plus keys to nudge one block, turn an entity 90°, rotate the brush's block orientation and cycle the slab step
 
 **Import and export**
+- Convert a 3D model (OBJ, VRML, DAE) to a draft for the game's drafting tools, simplified to fit and mirrored where the model is, ready to save as a blueprint
 - Mesh import with voxelization and shape refinement (slopes and corners, not stair-steps)
 - StarMade templates (`.smtpl`), OBJ, DAE and image export
 

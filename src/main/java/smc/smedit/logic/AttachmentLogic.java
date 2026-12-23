@@ -63,6 +63,9 @@ public final class AttachmentLogic {
             if (meta.hasLegacyDocking()) {
                 notes.add("Old-style (pre-rail) docks weren't moved; re-dock them in game.");
             }
+            if (meta.getDraft() != null) {
+                notes.add("The draft stays as it was.");
+            }
             if (meta.hasManagerData()) {
                 notes.add("Inventories and other per-block settings (cargo, factory and display settings) "
                         + "stay at their old positions; check them in game.");

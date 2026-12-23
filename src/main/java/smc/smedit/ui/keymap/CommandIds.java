@@ -56,6 +56,7 @@ public final class CommandIds {
 
     public static final String VIEW_AXIS = "view.axis";
     public static final String VIEW_GRID = "view.grid";
+    public static final String VIEW_DRAFTS = "view.drafts";
     public static final String VIEW_RESET_CAMERA = "view.reset-camera";
     public static final String VIEW_FRONT = "view.front";
     public static final String VIEW_BACK = "view.back";

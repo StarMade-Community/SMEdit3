@@ -47,6 +47,7 @@ import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.mods.IPluginCallback;
 import smc.smedit.mods.IRunnableWithProgress;
 import smc.smedit.ship.logic.SaveFormat;
+import smc.smedit.ui.act.view.DraftsAction;
 import smc.smedit.ui.keymap.BuiltinCommands;
 import smc.smedit.ui.keymap.Keymap;
 import smc.smedit.ui.logic.ShipSpec;
@@ -156,6 +157,7 @@ public class RenderFrame extends JFrame {
             hw.getCanvas().setFatalHandler(this::switchToSoftwareRenderer);
             hw.setStatsVisible(ViewportMenus.savedStatsVisible());
             hw.setShading(ViewportMenus.savedShading());
+            hw.setDrafts(DraftsAction.saved());
             mClient = hw;
             // After mClient: the buttons read their state through getClient().
             hw.setQuickActions(mViewportMenus.quickActions());

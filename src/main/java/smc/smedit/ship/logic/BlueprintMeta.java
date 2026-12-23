@@ -22,6 +22,7 @@ import java.util.zip.InflaterInputStream;
 import smc.smedit.logic.utils.FileUtils;
 import smc.smedit.data.SparseMatrix;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.data.Draft;
 import smc.smedit.vecmath.Point3i;
 
 /**
@@ -31,8 +32,8 @@ import smc.smedit.vecmath.Point3i;
  * <p>Layout (game {@code BlueprintEntry.readMeta/writeMeta}): {@code int version}, then typed sections
  * until {@code FINISH (1)} or {@code SEG_MANAGER (2)}, which is followed by the manager tag to end of
  * file. Sections are only parsed far enough to find their boundaries and the child blueprints they
- * reference. Text is member 6 of the manager's {@code container} struct; only that member is ever
- * rewritten, everything else is copied as read.
+ * reference. Of the manager's {@code container} struct only text (member 6) and the builder's draft
+ * (member 23) are ever rewritten, everything else is copied as read.
  */
 public final class BlueprintMeta {
 
@@ -46,9 +47,15 @@ public final class BlueprintMeta {
     static final byte CARGO = 7;
     /** Index of the text-block map in the manager's {@code container} struct (ManagerContainer.toTagStructure). */
     static final int TEXT_MEMBER = 6;
+    /** Index of the builder's draft there: BYTE_ARRAY, or a BYTE when there is none. */
+    static final int DRAFT_MEMBER = 23;
 
     private static final byte T_FINISH = 0;
+    private static final byte T_BYTE = 1;
+    private static final byte T_INT = 3;
     private static final byte T_LONG = 4;
+    private static final byte T_FLOAT = 5;
+    private static final byte T_BYTES = 7;
     private static final byte T_STRING = 8;
     private static final byte T_STRUCT = 13;
     private static final byte T_SERIALIZABLE = 14;
@@ -562,9 +569,24 @@ public final class BlueprintMeta {
 
     /** Byte range [start, end) of the container's text member (type byte included), or null. */
     private int[] textSpan() {
+        List<int[]> members = memberSpans();
+        if (members == null || members.size() <= TEXT_MEMBER) {
+            return null;
+        }
+        int[] span = members.get(TEXT_MEMBER);
+        return Math.abs(manager[span[0]]) == T_STRUCT ? span : null;
+    }
+
+    /**
+     * Byte ranges [start, end) of the container's members (type byte included), without the FINISH; as far
+     * as {@link #skipPayload} gets, so there may be more. Null without a container.
+     */
+    private List<int[]> memberSpans() {
         if (manager == null) {
             return null;
         }
+        List<int[]> spans = new ArrayList<>();
+        membersComplete = false;
         try {
             ByteBuffer in = ByteBuffer.wrap(manager);
             in.getShort(); // tag version
@@ -575,23 +597,175 @@ public final class BlueprintMeta {
             if (root > 0) {
                 utf(in);
             }
-            for (int i = 0;; i++) {
+            while (true) {
                 int start = in.position();
                 byte t = in.get();
                 if (t == T_FINISH) {
-                    return null; // container too short to have text
+                    membersComplete = true;
+                    return spans;
                 }
                 if (t > 0) {
                     utf(in);
                 }
                 skipPayload(in, (byte) Math.abs(t));
-                if (i == TEXT_MEMBER) {
-                    return Math.abs(t) == T_STRUCT ? new int[]{start, in.position()} : null;
-                }
+                spans.add(new int[]{start, in.position()});
             }
         } catch (BufferUnderflowException | IllegalArgumentException | IOException e) {
+            return spans;
+        }
+    }
+
+    /** Whether the last {@link #memberSpans} got to the container's end. */
+    private boolean membersComplete;
+
+    /** The builder's draft saved with this entity, or null if there is none or it can't be read. */
+    public Draft getDraft() {
+        if (draftOf != manager) {
+            draftOf = manager;
+            draft = readDraft();
+        }
+        return draft;
+    }
+
+    /** {@link #getDraft} as read from the manager bytes {@link #draftOf}, which are never changed in place. */
+    private Draft draft;
+    private byte[] draftOf;
+
+    private Draft readDraft() {
+        List<int[]> members = memberSpans();
+        if (members == null || members.size() <= DRAFT_MEMBER) {
             return null;
         }
+        int[] span = members.get(DRAFT_MEMBER);
+        try {
+            ByteBuffer in = ByteBuffer.wrap(manager, span[0], span[1] - span[0]);
+            byte t = in.get();
+            if (Math.abs(t) != T_BYTES) {
+                return null;
+            }
+            if (t > 0) {
+                utf(in);
+            }
+            byte[] data = new byte[in.getInt()];
+            in.get(data);
+            return DraftLogic.decode(data);
+        } catch (BufferUnderflowException | IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Saves {@code to} with this entity in place of the draft it has; null for none. Manager data that has
+     * no room for one yet gets it, with the members in between as the game writes them for a new entity.
+     */
+    public void setDraft(Draft to) throws IOException {
+        List<int[]> members = memberSpans();
+        if (manager != null && (members == null || !membersComplete)) {
+            throw new IOException("This blueprint's manager data can't be edited safely; draft left unchanged");
+        }
+        if (to == null && (members == null || members.size() <= DRAFT_MEMBER)) {
+            return;
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        int count = 0;
+        if (manager == null) {
+            out.writeShort(0); // tag version
+            out.writeByte(T_STRUCT);
+            out.writeUTF("container");
+        } else {
+            count = members.size();
+            int upTo = count > DRAFT_MEMBER ? members.get(DRAFT_MEMBER)[0] : manager.length - 1; // the FINISH
+            out.write(manager, 0, upTo);
+        }
+        for (int i = count; i < DRAFT_MEMBER; i++) {
+            writeDefaultMember(out, i);
+        }
+        if (to == null || to.isEmpty()) {
+            out.writeByte(-T_BYTE);
+            out.writeByte(0);
+        } else {
+            byte[] data = DraftLogic.encode(to);
+            out.writeByte(-T_BYTES);
+            out.writeInt(data.length);
+            out.write(data);
+        }
+        if (count > DRAFT_MEMBER) {
+            int from = members.get(DRAFT_MEMBER)[1];
+            out.write(manager, from, manager.length - from);
+        } else {
+            out.writeByte(T_FINISH);
+        }
+        manager = bytes.toByteArray();
+    }
+
+    /** Moves the draft by {@code delta} blocks, for when all blocks moved. Does nothing without one. */
+    public void moveDraft(Point3i delta) throws IOException {
+        Draft d = getDraft();
+        if (d != null) {
+            setDraft(DraftLogic.moved(d, delta.x, delta.y, delta.z));
+        }
+    }
+
+    /** Container member {@code i} as the game (SM: {@code ManagerContainer.toTagStructure}) writes it with nothing in it. */
+    private static void writeDefaultMember(DataOutputStream out, int i) throws IOException {
+        switch (i) {
+            case 0, 6, 7, 9, 13, 14, 19, 20 -> writeStruct(out, null); // inventories, text, block counts, modules, ...
+            case 1 -> {
+                out.writeByte(T_INT);
+                out.writeUTF("shipMan0");
+                out.writeInt(0);
+            }
+            case 5 -> { // activation state
+                out.writeByte(T_STRUCT);
+                out.writeUTF("a");
+                for (int k = 0; k < 3; k++) {
+                    writeStruct(out, null);
+                }
+                out.writeByte(T_FINISH);
+            }
+            case 11 -> { // hotbar slots
+                out.writeByte(-T_STRUCT);
+                writeByte(out, 0);
+                writeStruct(out, null);
+                out.writeByte(T_FINISH);
+            }
+            case 15 -> { // reactors: none chosen, none there, default priorities, in use, no cooldowns
+                out.writeByte(-T_STRUCT);
+                writeByte(out, 1);
+                out.writeByte(-T_LONG);
+                out.writeLong(Long.MIN_VALUE);
+                out.writeByte(-T_STRUCT);
+                writeByte(out, 0);
+                writeStruct(out, null);
+                out.writeByte(T_FINISH);
+                writeByte(out, 1);
+                writeByte(out, 1);
+                for (int k = 0; k < 2; k++) {
+                    out.writeByte(-T_FLOAT);
+                    out.writeFloat(0);
+                }
+                out.writeByte(T_FINISH);
+            }
+            case 16 -> writeByte(out, 1); // pull permission: ask
+            case 17 -> writeStruct(out, "ModMCModules");
+            case 18 -> writeStruct(out, "blockCustomData");
+            default -> writeByte(out, 0); // the game takes a BYTE as "none" for the others
+        }
+    }
+
+    private static void writeByte(DataOutputStream out, int value) throws IOException {
+        out.writeByte(-T_BYTE);
+        out.writeByte(value);
+    }
+
+    /** An empty struct. */
+    private static void writeStruct(DataOutputStream out, String name) throws IOException {
+        out.writeByte(name == null ? -T_STRUCT : T_STRUCT);
+        if (name != null) {
+            out.writeUTF(name);
+        }
+        out.writeByte(T_FINISH);
     }
 
     /** Steps over one tag payload (game {@code Tag.readPayload}). */

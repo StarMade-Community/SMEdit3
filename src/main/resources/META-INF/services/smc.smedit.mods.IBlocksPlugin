@@ -29,6 +29,7 @@ smc.smedit.plugins.ship.fill.DeckPlugin
 smc.smedit.plugins.ship.fill.FillBlockPlugin
 smc.smedit.plugins.ship.fill.FillPlugin
 smc.smedit.plugins.ship.hull.HullPlugin
+smc.smedit.plugins.ship.imp.ImportDraftPlugin
 smc.smedit.plugins.ship.imp.ImportModelPlugin
 smc.smedit.plugins.ship.imp.ImportSchematicPlugin
 smc.smedit.plugins.ship.imp.ImportTemplatePlugin

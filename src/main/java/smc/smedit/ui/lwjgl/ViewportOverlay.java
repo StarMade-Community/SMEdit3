@@ -278,6 +278,16 @@ public final class ViewportOverlay {
         g.drawLine(6, 11, 1, 15);
     };
 
+    /** A drafted outline with its corner points. */
+    public static final Glyph DRAFTS = (g, ink) -> {
+        int[] xs = {3, 9, 13, 5};
+        int[] ys = {6, 3, 11, 13};
+        g.drawPolygon(xs, ys, xs.length);
+        for (int i = 0; i < xs.length; i++) {
+            g.fillOval(xs[i] - 2, ys[i] - 2, 4, 4);
+        }
+    };
+
     /** The cube's outline points: top, upper right, lower right, bottom, lower left, upper left, centre. */
     private static final float[][] CUBE = {{8, 1.5f}, {14, 4.8f}, {14, 11.2f}, {8, 14.5f}, {2, 11.2f}, {2, 4.8f}, {8, 8.1f}};
 

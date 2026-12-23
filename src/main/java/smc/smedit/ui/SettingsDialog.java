@@ -10,6 +10,9 @@ import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
+import java.text.NumberFormat;
+import java.text.ParseException;
+import java.text.ParsePosition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +25,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -38,6 +42,7 @@ import smc.smedit.ui.keymap.KeyStrokes;
 import smc.smedit.ui.keymap.KeymapPanel;
 import smc.smedit.ui.lwjgl.sky.SkyPreset;
 import smc.smedit.ui.tool.Snapping;
+import smc.smedit.util.HeapSetting;
 import smc.smedit.util.ThemeManager;
 import smc.smedit.util.lwjgl.win.Backend;
 import smc.smedit.util.lwjgl.win.GraphicsSettings;
@@ -279,8 +284,11 @@ public class SettingsDialog extends JDialog {
 
     private JPanel performanceTab() {
         JPanel p = form();
-        int heap = parseInt(props.getProperty("memory", "8"), 8);
-        heapSpinner = new JSpinner(new SpinnerNumberModel(Math.min(Math.max(heap, 1), 64), 1, 64, 1));
+        // Never saved: show what SMEdit is running with.
+        int running = HeapSetting.parse(
+                String.valueOf(Math.round(Runtime.getRuntime().maxMemory() / (double) (1L << 30))), HeapSetting.DEFAULT);
+        heapSpinner = typedSpinner(new SpinnerNumberModel(HeapSetting.parse(props.getProperty(HeapSetting.PROP), running),
+                HeapSetting.MIN, HeapSetting.max(), 1));
         addRow(p, 0, "Max heap (GB):", heapSpinner);
 
         textureCombo = new JComboBox<>(texturePacks());
@@ -303,10 +311,10 @@ public class SettingsDialog extends JDialog {
 
     private JPanel snappingTab() {
         JPanel p = form();
-        rotateSnapSpinner = new JSpinner(new SpinnerNumberModel(
+        rotateSnapSpinner = typedSpinner(new SpinnerNumberModel(
                 Snapping.getRotate(), 1.0, 180.0, 1.0));
         addRow(p, 0, "Rotate step (°):", rotateSnapSpinner);
-        rotateFineSpinner = new JSpinner(new SpinnerNumberModel(
+        rotateFineSpinner = typedSpinner(new SpinnerNumberModel(
                 Snapping.getRotateFine(), 0.5, 90.0, 0.5));
         addRow(p, 1, "Fine rotate step (°):", rotateFineSpinner);
         moveFineCombo = new JComboBox<>(new String[]{"¼ block", "½ block"});
@@ -343,6 +351,9 @@ public class SettingsDialog extends JDialog {
 
     /** Writes every setting to the prefs, persists, and notes restart-only changes. */
     private void commit() {
+        takeTyped(heapSpinner);
+        takeTyped(rotateSnapSpinner);
+        takeTyped(rotateFineSpinner);
         boolean restartNeeded =
                 !homeField.getText().equals(baseHome)
                 || !heapSpinner.getValue().toString().equals(baseHeap)
@@ -362,7 +373,7 @@ public class SettingsDialog extends JDialog {
         props.setProperty("layout.default",
                 BUILTIN_LAYOUT.equals(layoutCombo.getSelectedItem()) ? "" : String.valueOf(layoutCombo.getSelectedItem()));
         props.setProperty("starmade.home", homeField.getText().trim());
-        props.setProperty("memory", heapSpinner.getValue().toString());
+        props.setProperty(HeapSetting.PROP, heapSpinner.getValue().toString());
         props.setProperty("texture", String.valueOf(textureCombo.getSelectedItem()));
         props.setProperty("gpu.offload", String.valueOf(gpuCheck.isSelected()));
         props.setProperty(Backend.PROP,
@@ -399,9 +410,39 @@ public class SettingsDialog extends JDialog {
 
     // ---- helpers ----
 
+    /** A spinner that keeps what was typed into it until {@link #takeTyped} reads it. */
+    private static JSpinner typedSpinner(SpinnerNumberModel model) {
+        JSpinner spinner = new JSpinner(model);
+        // By default leaving the field silently puts the old value back when the typed one is out of range.
+        ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField()
+                .setFocusLostBehavior(JFormattedTextField.PERSIST);
+        return spinner;
+    }
+
+    /** Takes the number typed into {@code spinner}, moved to the nearest one it allows. */
+    private static void takeTyped(JSpinner spinner) {
+        JFormattedTextField field = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+        try {
+            spinner.commitEdit();
+        } catch (ParseException e) {
+            SpinnerNumberModel m = (SpinnerNumberModel) spinner.getModel();
+            Number typed = NumberFormat.getInstance().parse(field.getText().trim(), new ParsePosition(0));
+            if (typed != null) {
+                double v = Math.min(Math.max(typed.doubleValue(), ((Number) m.getMinimum()).doubleValue()),
+                        ((Number) m.getMaximum()).doubleValue());
+                if (m.getValue() instanceof Integer) {
+                    m.setValue((int) Math.round(v));
+                } else {
+                    m.setValue(v);
+                }
+            }
+        }
+        field.setValue(spinner.getValue());
+    }
+
     private void snapshotBaseline() {
         baseHome = homeField != null ? homeField.getText() : props.getProperty("starmade.home", "");
-        baseHeap = heapSpinner != null ? heapSpinner.getValue().toString() : props.getProperty("memory", "8");
+        baseHeap = heapSpinner != null ? heapSpinner.getValue().toString() : props.getProperty(HeapSetting.PROP, "");
         baseTexture = textureCombo != null ? String.valueOf(textureCombo.getSelectedItem()) : props.getProperty("texture", "Default");
         baseGpu = gpuCheck != null ? gpuCheck.isSelected() : !"false".equalsIgnoreCase(props.getProperty("gpu.offload", "true"));
         baseRenderer = rendererCombo != null ? rendererCombo.getSelectedItem() : null;
@@ -470,13 +511,5 @@ public class SettingsDialog extends JDialog {
             }
         }
         return -1;
-    }
-
-    private static int parseInt(String s, int def) {
-        try {
-            return Integer.parseInt(s.trim());
-        } catch (RuntimeException e) {
-            return def;
-        }
     }
 }

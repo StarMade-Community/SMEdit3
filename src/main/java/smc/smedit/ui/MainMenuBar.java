@@ -34,6 +34,7 @@ import smc.smedit.ui.act.file.SaveAsSceneAction;
 import smc.smedit.ui.act.file.SaveSceneAction;
 import smc.smedit.ui.act.view.AxisAction;
 import smc.smedit.ui.act.view.CameraModeAction;
+import smc.smedit.ui.act.view.DraftsAction;
 import smc.smedit.ui.act.view.GridAction;
 import smc.smedit.ui.keymap.CommandIds;
 import smc.smedit.ui.lwjgl.LWJGLRenderPanel;
@@ -132,6 +133,9 @@ final class MainMenuBar {
                 menuCommand(CommandIds.VIEW_GRID, "Toggle Grid", "View", new GridAction(mFrame)));
         menuView.add(axisItem);
         menuView.add(gridItem);
+        JCheckBoxMenuItem draftsItem = new JCheckBoxMenuItem(
+                menuCommand(CommandIds.VIEW_DRAFTS, "Toggle Drafts", "View", new DraftsAction(mFrame)));
+        menuView.add(draftsItem);
         // Where the axis/grid guide is centred.
         JMenu axisOrigin = new JMenu("Axis Origin");
         ButtonGroup anchorGroup = new ButtonGroup();
@@ -179,6 +183,8 @@ final class MainMenuBar {
             public void menuSelected(MenuEvent e) {
                 axisItem.setSelected(getClient().isAxis());
                 gridItem.setSelected(getClient().isGrid());
+                draftsItem.setSelected(getClient().isDrafts());
+                draftsItem.setEnabled(getClient() instanceof LWJGLRenderPanel);
                 fpItem.setSelected(getClient().getCameraMode() == RenderPanel.CameraMode.FIRST_PERSON);
                 orthoItem.setSelected(getClient().isOrthographic());
                 quadItem.setSelected(getClient().isQuadView());

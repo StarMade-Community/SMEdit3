@@ -26,6 +26,7 @@ import smc.smedit.ui.BugReport;
 import smc.smedit.ui.EditorLauncher;
 import smc.smedit.util.GlobalConfiguration;
 import smc.smedit.util.GpuOffload;
+import smc.smedit.util.HeapSetting;
 import smc.smedit.util.Paths;
 import smc.smedit.util.ThemeManager;
 
@@ -64,6 +65,8 @@ public class SMEdit {
         // any AWT/GL init (may exit this process). No-op elsewhere / with -igpu.
         // Must run on the main thread, before the toolkit starts.
         GpuOffload.preferDiscreteGpu(args);
+        // Likewise restarts when Preferences asks for another heap size than this JVM's.
+        HeapSetting.apply(args);
 
         // Everything below touches Swing (look-and-feel, the folder chooser, and
         // the editor window), so it must run on the Event Dispatch Thread.

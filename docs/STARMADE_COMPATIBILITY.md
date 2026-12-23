@@ -77,7 +77,14 @@ Fixed references in code use the generated `Blocks` enum.
   byte-for-byte — docks, rails, AI, cargo, rail dockers and the manager tag
   (inventories, text, power, …). Checked against 2140 real blueprints: all
   round-trip exactly. Pre-v4 meta gets an empty default on save.
-- **Block text** is the only part of the meta that is rewritten: the manager
+- **Drafts** (`DraftLogic`) are the manager tag's `container[23]`: a byte array in
+  the format of the game's `Draft.encode`, in half blocks from the core's centre.
+  The game refuses more than 8192 corners in all or 64 in one polygon. They are
+  shown in the viewport (View › Drafts), written by Operations › Import › 3D Model as Draft,
+  and move along when the core is relocated; rotating, mirroring or scaling
+  leaves them as they are. A meta without manager data gets a container with the
+  members the game writes for an empty entity.
+- **Block text** is the only other part of the meta that is rewritten: the manager
   tag's text member (`container[6]`, a struct of
   `{long getIndex4(pos, orientation), String}`). Other entries are copied as-is,
   including older builds' duplicates keyed by block *type* instead of

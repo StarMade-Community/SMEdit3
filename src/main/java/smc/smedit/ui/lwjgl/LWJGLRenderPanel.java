@@ -49,6 +49,8 @@ import smc.smedit.data.UndoBuffer;
 import smc.smedit.logic.RunnableLogic;
 import smc.smedit.logic.StarMadeLogic;
 import smc.smedit.ship.data.Block;
+import smc.smedit.ship.data.Draft;
+import smc.smedit.ship.logic.ShipLogic;
 import smc.smedit.ui.RenderPanel;
 import smc.smedit.ui.keymap.Keymap;
 import smc.smedit.ui.lwjgl.sky.SkyPreset;
@@ -99,6 +101,9 @@ public class LWJGLRenderPanel extends RenderPanel {
     /** Where the axis/grid guide is centred. */
     private AxisAnchor mAxisAnchor = AxisAnchor.SCENE;
     private boolean mShowGrid = true;
+    private boolean mShowDrafts = true;
+    /** Each visible object's draft, a child of its mesh group so that it moves along in drags. */
+    private final List<JGLGroup> mDrafts = new ArrayList<>();
 
     private CameraMode mCameraMode = CameraMode.ORBIT;
 
@@ -676,6 +681,16 @@ public class LWJGLRenderPanel extends RenderPanel {
             for (SceneObject o : scene.getObjects()) {
                 if (o.isVisible() && o.getGrid() != null && o.getGrid().size() > 0) {
                     accumulateBounds(o.getGrid(), o.getTransform(), lo, hi, any);
+                    Draft draft = shownDraft(o);
+                    if (draft != null) {
+                        for (Draft.Shape s : draft.shapes()) {
+                            for (int i = 0; i < s.size(); i++) {
+                                Point3f p = draftPoint(s.corners(), i);
+                                o.getTransform().transform(p);
+                                accumulate(p, lo, hi, any);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -700,18 +715,64 @@ public class LWJGLRenderPanel extends RenderPanel {
             Point3f c = new Point3f((i & 1) == 0 ? gl.x : gh.x,
                     (i & 2) == 0 ? gl.y : gh.y, (i & 4) == 0 ? gl.z : gh.z);
             world.transform(c);
-            if (!any[0]) {
-                lo.set(c);
-                hi.set(c);
-                any[0] = true;
-            } else {
-                lo.x = Math.min(lo.x, c.x);
-                lo.y = Math.min(lo.y, c.y);
-                lo.z = Math.min(lo.z, c.z);
-                hi.x = Math.max(hi.x, c.x);
-                hi.y = Math.max(hi.y, c.y);
-                hi.z = Math.max(hi.z, c.z);
+            accumulate(c, lo, hi, any);
+        }
+    }
+
+    private static void accumulate(Point3f c, Point3f lo, Point3f hi, boolean[] any) {
+        if (!any[0]) {
+            lo.set(c);
+            hi.set(c);
+            any[0] = true;
+        } else {
+            lo.x = Math.min(lo.x, c.x);
+            lo.y = Math.min(lo.y, c.y);
+            lo.z = Math.min(lo.z, c.z);
+            hi.x = Math.max(hi.x, c.x);
+            hi.y = Math.max(hi.y, c.y);
+            hi.z = Math.max(hi.z, c.z);
+        }
+    }
+
+    private static final Color3f DRAFT_LINE = new Color3f(0.75f, 0.78f, 0.82f);
+
+    /** The object's draft if drafts are shown, else null. */
+    private Draft shownDraft(SceneObject o) {
+        return mShowDrafts && o.getMeta() != null ? o.getMeta().getDraft() : null;
+    }
+
+    /** A draft coordinate (half blocks from the core) in the object's grid space. */
+    private static Point3f draftPoint(int[] corners, int i) {
+        Point3i core = ShipLogic.core();
+        return new Point3f(core.x + corners[i * 3] / 2f, core.y + corners[i * 3 + 1] / 2f,
+                core.z + corners[i * 3 + 2] / 2f);
+    }
+
+    /** Draws the object's draft as the outlines of its shapes; edges they share are drawn once. */
+    private void addDraft(JGLGroup grp, SceneObject o) {
+        Draft draft = shownDraft(o);
+        if (draft == null) {
+            return;
+        }
+        List<Point3f> verts = new ArrayList<>();
+        List<Color3f> cols = new ArrayList<>();
+        Set<Set<Point3f>> drawn = new HashSet<>();
+        for (Draft.Shape s : draft.shapes()) {
+            int n = s.size();
+            for (int i = 0; i < (n < 3 ? n - 1 : n); i++) {
+                Point3f a = draftPoint(s.corners(), i);
+                Point3f b = draftPoint(s.corners(), (i + 1) % n);
+                if (!a.equals(b) && drawn.add(Set.of(a, b))) {
+                    LWJGLRenderLogic.addLine(verts, cols, a, b, DRAFT_LINE);
+                }
             }
+        }
+        JGLObj obj = LWJGLRenderLogic.linesToObj(verts, cols);
+        if (obj != null) {
+            JGLGroup lines = new JGLGroup();
+            lines.add(obj);
+            grp.add(lines);
+            mDrafts.add(lines);
         }
     }
 
@@ -767,6 +828,7 @@ public class LWJGLRenderPanel extends RenderPanel {
         updateContentBounds();
         mBlocks.getChildren().clear();
         mObjectGroups.clear();
+        mDrafts.clear();
         mContext.getChildren().clear(); // retired: every object now renders under mBlocks
         if (mDontDraw) {
             mFilteredGrid = new SparseMatrix<>();
@@ -799,6 +861,7 @@ public class LWJGLRenderPanel extends RenderPanel {
                 m.set(o.getTransform());
                 grp.setTransform(m);
                 LWJGLRenderLogic.addBlocks(grp, g, mShading);
+                addDraft(grp, o);
                 mBlocks.getChildren().add(grp);
                 mObjectGroups.put(o, grp);
             }
@@ -1753,6 +1816,17 @@ public class LWJGLRenderPanel extends RenderPanel {
     }
 
     @Override
+    public boolean isDrafts() {
+        return mShowDrafts;
+    }
+
+    @Override
+    public void setDrafts(boolean drafts) {
+        mShowDrafts = drafts;
+        updateTiles();
+    }
+
+    @Override
     public boolean isGrid() {
         return mShowGrid;
     }
@@ -1886,9 +1960,12 @@ public class LWJGLRenderPanel extends RenderPanel {
     @Override
     public CompletableFuture<BufferedImage> renderImage(
             int width, int height, boolean hideOverlays) {
-        JGLGroup[] overlays = hideOverlays
-                ? new JGLGroup[]{mSelection, mRails, mAxis, mGrid, mGizmo}
-                : new JGLGroup[0];
+        List<JGLGroup> hidden = new ArrayList<>();
+        if (hideOverlays) {
+            hidden.addAll(List.of(mSelection, mRails, mAxis, mGrid, mGizmo));
+            hidden.addAll(mDrafts);
+        }
+        JGLGroup[] overlays = hidden.toArray(new JGLGroup[0]);
         boolean[] wasCulled = new boolean[overlays.length];
         // Both run on the render thread, around the offscreen frame only.
         return mCanvas.capture(width, height, () -> {

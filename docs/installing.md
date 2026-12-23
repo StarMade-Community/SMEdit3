@@ -44,6 +44,12 @@ big blueprints use a lot of memory:
 java -Xmx8g -jar SMEdit-<version>.jar
 ```
 
+## Memory
+
+To change how much memory SMEdit may use, set **Preferences → Performance → Max
+heap** and restart. Once saved, that value is used however SMEdit is started,
+including over an `-Xmx` on the command line.
+
 ## Updating
 
 SMEdit checks GitHub for a newer release each time it starts, and you can check
