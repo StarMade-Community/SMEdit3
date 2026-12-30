@@ -74,6 +74,7 @@ Original SMEdit by bobbybighoof, tambry, and csnewman.
 - Convert a 3D model (OBJ, VRML, DAE) to a draft for the game's drafting tools, simplified to fit and mirrored where the model is, ready to save as a blueprint
 - Mesh import with voxelization and shape refinement (slopes and corners, not stair-steps)
 - StarMade templates (`.smtpl`), OBJ, DAE and image export
+- Image to Stencil: turn a picture into a design for the game's Paint tool, saved where its Load list finds it (one simplified stencil, or a full-detail set to paste in order)
 
 **Scripting and plugins**
 - Python 3 scripting with a Blender-style console and the `smedit` API (GraalPy, downloaded on first use)
